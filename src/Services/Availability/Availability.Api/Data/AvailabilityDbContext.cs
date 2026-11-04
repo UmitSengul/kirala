@@ -11,7 +11,11 @@ public sealed class AvailabilityDbContext(DbContextOptions<AvailabilityDbContext
     {
         var hold = modelBuilder.Entity<Hold>();
 
-        hold.ToTable("holds");
+        hold.ToTable("holds", table =>
+        {
+            // F2: ters aralık DB'de reddedilir; aksi halde generated tstzrange boş aralık üretir.
+            table.HasCheckConstraint("ck_holds_period", "end_at > start_at");
+        });
         hold.HasKey(entity => entity.Id);
 
         hold.Property(entity => entity.Id).HasColumnName("id").ValueGeneratedNever();
@@ -37,8 +41,10 @@ public sealed class AvailabilityDbContext(DbContextOptions<AvailabilityDbContext
 
         // NOT: "period" generated column'dır; EF eşlemez (migration'da elle eklenir).
 
+        // Terminal kayıtlar (expired/released) aynı anahtarla yeniden kullanılabilir (D-P2-7).
         hold.HasIndex(entity => entity.IdempotencyKey)
             .IsUnique()
+            .HasFilter("status IN ('held','confirmed')")
             .HasDatabaseName("ux_holds_idempotency_key");
         hold.HasIndex(entity => new { entity.ItemId, entity.Status })
             .HasDatabaseName("ix_holds_item_id_status");

@@ -82,12 +82,16 @@ namespace Availability.Api.Data.Migrations
 
                     b.HasIndex("IdempotencyKey")
                         .IsUnique()
-                        .HasDatabaseName("ux_holds_idempotency_key");
+                        .HasDatabaseName("ux_holds_idempotency_key")
+                        .HasFilter("status IN ('held','confirmed')");
 
                     b.HasIndex("ItemId", "Status")
                         .HasDatabaseName("ix_holds_item_id_status");
 
-                    b.ToTable("holds", (string)null);
+                    b.ToTable("holds", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_holds_period", "end_at > start_at");
+                        });
                 });
 #pragma warning restore 612, 618
         }

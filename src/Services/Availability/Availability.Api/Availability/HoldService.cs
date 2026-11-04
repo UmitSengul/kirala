@@ -82,14 +82,17 @@ public sealed class HoldService(AvailabilityDbContext db, TimeProvider timeProvi
 
         await ExpireOverdueAsync(cancellationToken);
 
-        // D-P2-7: aynı anahtar + aynı item/period → mevcut hold döner.
+        // D-P2-7: yalnız aktif (held/confirmed) hold replay edilir; terminal kayıt yeni hold üretir.
         var existing = await db.Holds
             .AsNoTracking()
-            .SingleOrDefaultAsync(hold => hold.IdempotencyKey == idempotencyKey, cancellationToken);
+            .SingleOrDefaultAsync(
+                hold => hold.IdempotencyKey == idempotencyKey
+                    && (hold.Status == HoldStatus.Held || hold.Status == HoldStatus.Confirmed),
+                cancellationToken);
 
         if (existing is not null)
         {
-            return ResolveExisting(existing, parsedItemId, period);
+            return ResolveActive(existing, parsedItemId, period);
         }
 
         var now = timeProvider.GetUtcNow();
@@ -123,16 +126,19 @@ public sealed class HoldService(AvailabilityDbContext db, TimeProvider timeProvi
         }
         catch (DbUpdateException exception) when (HasSqlState(exception, "23505"))
         {
-            // Aynı idempotency_key eşzamanlı yazıldı; mevcut kaydı oku ve döndür (D-P2-7).
+            // Aynı idempotency_key eşzamanlı yazıldı; aktif kaydı oku ve döndür (D-P2-7).
             db.ChangeTracker.Clear();
 
             var concurrent = await db.Holds
                 .AsNoTracking()
-                .SingleOrDefaultAsync(hold => hold.IdempotencyKey == idempotencyKey, cancellationToken);
+                .SingleOrDefaultAsync(
+                    hold => hold.IdempotencyKey == idempotencyKey
+                        && (hold.Status == HoldStatus.Held || hold.Status == HoldStatus.Confirmed),
+                    cancellationToken);
 
             return concurrent is null
                 ? Result<Hold>.Failure("already_exists")
-                : ResolveExisting(concurrent, parsedItemId, period);
+                : ResolveActive(concurrent, parsedItemId, period);
         }
     }
 
@@ -251,7 +257,7 @@ public sealed class HoldService(AvailabilityDbContext db, TimeProvider timeProvi
                 cancellationToken);
     }
 
-    private static Result<Hold> ResolveExisting(Hold existing, Guid itemId, Period period)
+    private static Result<Hold> ResolveActive(Hold existing, Guid itemId, Period period)
         => existing.ItemId == itemId
             && existing.StartAt == period.Start
             && existing.EndAt == period.End

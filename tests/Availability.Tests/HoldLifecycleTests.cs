@@ -247,5 +247,71 @@ public class HoldLifecycleTests(AvailabilityFixture fixture)
         Assert.Equal("already_exists", second.Error);
     }
 
+    [Fact]
+    public async Task D_P2_7_suresi_dolmus_hold_yeni_hold_uretir()
+    {
+        var time = fixture.CreateClock();
+        await using var db = fixture.CreateDbContext();
+        var service = new HoldService(db, time);
+        var itemId = Guid.NewGuid().ToString();
+        var start = AvailabilityFixture.Now;
+        var period = new Period(start, start.AddHours(1));
+        var key = NewKey();
+
+        var first = await service.CreateHoldAsync(itemId, period, "customer-1", 60, key);
+        Assert.True(first.IsSuccess);
+
+        time.SetUtcNow(first.Value!.ExpiresAt.AddSeconds(1));
+
+        var second = await service.CreateHoldAsync(itemId, period, "customer-1", 60, key);
+
+        Assert.True(second.IsSuccess);
+        Assert.NotEqual(first.Value.Id, second.Value!.Id);
+
+        var statuses = await db.Holds
+            .AsNoTracking()
+            .Where(hold => hold.ItemId == Guid.Parse(itemId) && hold.IdempotencyKey == key)
+            .Select(hold => hold.Status)
+            .ToListAsync();
+
+        Assert.Equal(2, statuses.Count);
+        Assert.Equal(1, statuses.Count(status => status == HoldStatus.Expired));
+        Assert.Equal(1, statuses.Count(status => status == HoldStatus.Held));
+    }
+
+    [Fact]
+    public async Task D_P2_7_birakilan_hold_yeni_hold_uretir()
+    {
+        var time = fixture.CreateClock();
+        await using var db = fixture.CreateDbContext();
+        var service = new HoldService(db, time);
+        var itemId = Guid.NewGuid().ToString();
+        var start = AvailabilityFixture.Now;
+        var period = new Period(start, start.AddHours(1));
+        var key = NewKey();
+
+        var first = await service.CreateHoldAsync(itemId, period, "customer-1", 480, key);
+        Assert.True(first.IsSuccess);
+
+        var released = await service.ReleaseHoldAsync(first.Value!.Id.ToString());
+        Assert.True(released.IsSuccess);
+        Assert.True(released.Value);
+
+        var second = await service.CreateHoldAsync(itemId, period, "customer-1", 480, key);
+
+        Assert.True(second.IsSuccess);
+        Assert.NotEqual(first.Value.Id, second.Value!.Id);
+
+        var statuses = await db.Holds
+            .AsNoTracking()
+            .Where(hold => hold.ItemId == Guid.Parse(itemId) && hold.IdempotencyKey == key)
+            .Select(hold => hold.Status)
+            .ToListAsync();
+
+        Assert.Equal(2, statuses.Count);
+        Assert.Equal(1, statuses.Count(status => status == HoldStatus.Released));
+        Assert.Equal(1, statuses.Count(status => status == HoldStatus.Held));
+    }
+
     private static string NewKey() => Guid.NewGuid().ToString("N");
 }
