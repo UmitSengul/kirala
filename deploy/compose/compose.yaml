@@ -67,10 +67,10 @@ services:
 
   nginx:
     image: nginx:1.29
-    ports: ["8080:80", "8443:443"]
+    # Yerel gelistirme HTTP; TLS desktop/P8 asamasinda eklenecek.
+    ports: ["8080:80"]
     volumes:
       - ../../infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro,Z
-      - ../../infra/nginx/certs:/etc/nginx/certs:ro,Z
     depends_on: [keycloak]
 
 volumes:

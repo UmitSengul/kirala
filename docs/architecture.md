@@ -83,7 +83,7 @@ Kapsam dışı: gerçek ödeme sağlayıcısı, KYC, kargo, mobil, eyalet bazlı
 | Postgres | 5432–5436 (yerel) |
 | Mongo / Redis / RabbitMQ | 27017 / 6379 / 5672 |
 
-- Günlük geliştirme ve VPS: Docker Compose.
+- Günlük geliştirme ve VPS: Docker Compose. Yerelde HTTP; TLS desktop/P8 aşamasında.
 - P8: Podman compose + kind (aynı imajlar, yalnız `deploy/` değişir).
 
 ## 9. Gözlemlenebilirlik

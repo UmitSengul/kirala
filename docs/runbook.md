@@ -22,8 +22,9 @@ docker compose -f compose.yaml -f compose.db-split.yaml --profile split up -d
 | Keycloak açılmıyor | 8081 dolu | `KEYCLOAK_PORT` ile değiştir |
 | Postgres init çalışmadı | volume önceden var | `docker compose down -v` (veri kaybı!) |
 
-## Sertifika
-`scripts/dev-certs` → `infra/nginx/certs/`; hosts kaydı gerekli.
+## Sertifika (opsiyonel)
+Yerel geliştirme **HTTP** ile yapılır; mkcert gerekmez. TLS yalnızca desktop/P8 aşamasında:
+`scripts/dev-certs` → `infra/nginx/certs/`, sonra Nginx'e 443 server bloğu eklenir.
 
 ## Log / trace
 P6'da Jaeger + OTel eklenecek; şimdilik `docker compose logs -f <servis>`.
