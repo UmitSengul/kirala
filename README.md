@@ -8,21 +8,50 @@
 - **Pazarlar:** `us.` (USD), `de.` (EUR), `tr.` (TRY), `ru.` (RUB); dil yolu `/en`, `/de`, `/tr`, `/ru`.
 
 ## Durum
-**P0 — temel ve sözleşmeler.** İş mantığı kodu P1'de başlar.
+
+| Faz | Kapsam | Durum |
+|---|---|---|
+| P0 | Repo, mimari, ADR 0001–0006, sözleşmeler, compose, nginx, frontend kabuğu | ✅ |
+| P1 | Catalog (liste, detay, görseller, kalıcılık), `/items` + sayfalama, edge alt alan adları, servisler compose'da | ✅ |
+| P2 | Availability (hold, yarış, TTL, DST), gRPC yüzeyi, Keycloak realm | ✅ (takvim ucu P2c) |
+| P3 | Booking + saga + outbox | ⬜ sırada |
+
+**Kanıt:** `./scripts/test.sh` → **92/92** (Catalog 46 + Availability 46). Ayrıntılı kayıt ve
+olay günlüğü: `docs/projectstatus.md`.
+
+Açık uçlar (bilinçli):
+- `GetCalendar` yüzeyi `Unimplemented` — ekipman saat dilimi kaynağı (Catalog `time_zone`) yok (D-P2-3).
+- Hold süresi Postgres'te; Redis yalnız hızlandırıcı olarak P2c'de (ADR-0006).
 
 ## Yapı
 ```
-docs/        mimari, kurallar, ADR, sözleşmeler, roller, AP
-specs/       spec şablonu ve dilim spec'leri
-src/         servisler (P1'den itibaren)
-tests/       servis testleri
-frontend/    Next.js uygulaması (P1)
-deploy/      compose ve k8s
-infra/       nginx, keycloak, otel, k6
+docs/        mimari, kurallar, ADR, sözleşmeler, roller, AP, runbook, durum kaydı
+specs/       spec şablonu ve dilim spec'leri (+ planlar)
+src/         servisler: Catalog.Api, Availability.Api, Contracts
+tests/       servis testleri (Catalog.Tests, Availability.Tests)
+frontend/    Next.js uygulaması
+deploy/      compose (tek Postgres / bölünmüş)
+infra/       nginx, keycloak
 ```
+
+## Hızlı başlangıç (yerel)
+```bash
+# 1) Altyapı + servisler (kod desktop'ta ise orada)
+cd deploy/compose && cp .env.example .env
+# İmajlar host ağıyla derlenir (INC-27/28): Docker Desktop köprü ağında dış DNS yok.
+docker build --network=host -f ../../src/Services/Catalog/Catalog.Api/Dockerfile -t kirala-catalog ../..
+docker build --network=host -f ../../frontend/Dockerfile -t kirala-web ../../frontend
+docker compose -f compose.yaml --profile single up -d
+
+# 2) Edge
+curl -s localhost:8080/healthz
+curl -s -H 'Host: de.kirala.test' localhost:8080/de/items | head -5
+```
+Ayrıntı ve sorun giderme: `docs/runbook.md`.
 
 ## Uzak geliştirme
 Kod burada, container'lar desktop'ta: `docs/remote-dev.md` + `scripts/sync-desktop.sh`.
 
 ## Başlangıç
 `AGENTS.md` → `docs/architecture.md` → `docs/agent-brief.md` sırasıyla oku.
+Durum ve geçmiş kararlar için: `docs/projectstatus.md`, `docs/decisions/`.
