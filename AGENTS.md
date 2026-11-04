@@ -26,6 +26,7 @@
 | Kurtarma (AP) | `docs/ap.md` |
 | Görev paketi | `docs/agent-brief.md` |
 | Bağlam haritası | `docs/context-map.md` |
+| Proje durumu, olay kaydı (INC-*) | `docs/projectstatus.md` |
 | Sözleşmeler | `docs/contracts/` |
 | Kararlar (ADR) | `docs/decisions/` |
 

@@ -1,0 +1,215 @@
+# Proje Durumu — Kirala
+
+> **Amaç:** Projenin tek parça durum kaydı. Ne bitti, ne kırıldı, nasıl düzeltildi, ne öğrenildi.
+> **Kural:** Bu dosya **ekleme** ile büyür; geçmiş silinmez. Her olay `INC-<no>` alır, tarih + belirti + kök neden + çözüm + ders + kanıt (commit) içerir.
+> **Güncelleme:** Yeni bir olay yaşandığında ya da bir faz kapandığında ajan değil **insan/lead** yazar (`docs/` ajan sahipliğinde değil).
+
+---
+
+## 1. Şu an neredeyiz
+
+| Faz | Kapsam | Durum |
+|---|---|---|
+| P0 | Repo, AGENTS, ADR 0001–0005, sözleşmeler, compose, CI, nginx, frontend kabuğu (4 dil) | ✅ |
+| P1 | Catalog: liste + kalıcılık + görseller + detay sayfası | ✅ 46 test |
+| P2 | Availability çekirdeği (hold, yarış, TTL, DST) | ✅ 40 test |
+| P2 | Keycloak realm + roller + istemciler + smoke | ✅ |
+| P2 | gRPC yüzeyi (AC-10) | 🚧 devam ediyor |
+| P3 | Booking + saga + outbox | ⬜ |
+| P4–P7 | Payment, Search, Notification, Gateway, Web/BFF | ⬜ |
+
+**Kapılar:** `./scripts/test.sh` → **86/86** (Catalog 46 + Availability 40). Mutasyon: `ex_holds_period` kaldırılınca AC-4 kırmızı (1 yerine 50 kazanan).
+
+**Çalışan ortam:** Kod laptop'ta (`~/Belgeler/.../kirala`), çalıştırma desktop'ta (`umit@10.200.0.2:~/kirala`).
+- Desktop: 5 Postgres DB (`catalog`, `availability`, `booking`, `payment`, `keycloak`), Redis 8, RabbitMQ 4, Keycloak 26 (healthy, `kirala` realm yüklü), nginx 1.29.
+- Laptop: Next.js `:3000` (`CATALOG_API_URL=http://10.200.0.2:5080`), Catalog API desktop `:5080`, Availability API yerel doğrulama `:5081`.
+
+**Git:** `main` üzerinde çalışılır; dilim başına `feature/<spec>-<ad>` branch + worktree, insan incelemesi sonrası `--no-ff` merge.
+
+---
+
+## 2. Nasıl çalışıyoruz
+
+- **Spec-first:** `specs/<no>-*.md` (AC'ler) → `specs/plans/<no>-plan.md` (kararlar D-*) → görev paketi `docs/tasks/` → ajan.
+- **Ajan akışı:** Developer paketi alır, Kural 0 ile durur (max 3 soru), kendi branch'inde commit atar, kanıt paketi verir. QA/lead inceler, bulgu varsa **aynı branch'te düzeltme turu** ister.
+- **İzolasyon:** Aynı anda N ajan → N git worktree (`../kirala-a1`), paylaşılan NuGet cache. Ana ağaç her zaman temiz kalır.
+- **Sandbox gerçeği:** Ajan sandbox'ında **docker yok**. DB testleri `KIRALA_TEST_DB` ile desktop Postgres'e bağlanır (`availability_test_<12hex>` geçici DB, sonra `DROP ... WITH (FORCE)`). Docker gerektiren doğrulama (compose, Keycloak container) **desktop'ta** yapılır.
+
+---
+
+## 3. Olay günlüğü
+
+### INC-01 — SSH her komutta hata verdi (P0)
+- **Belirti:** `ssh umit@10.200.0.2` → `Bad owner or permissions on /etc/ssh/ssh_config.d/20-systemd-ssh-proxy.conf`.
+- **Kök neden:** Sistem geneli ssh config dosya izinleri bu makinede geçersiz.
+- **Çözüm:** Tüm ssh/rsync çağrıları `-F /dev/null` ile (config yok sayılır). `scripts/sync-desktop.sh` `SSH_OPTS` env'i ile bunu geçirir.
+- **Ders:** Ortam kusurunu düzeltmeye çalışmak yerine etrafından dolan; komutları tek yerde (script) topla.
+
+### INC-02 — Desktop senkronizasyonu code 255 (P0)
+- **Belirti:** `./scripts/sync-desktop.sh` → rsync exit 255.
+- **Kök neden:** `SSH_OPTS` verilmeden çağrıldı; INC-01 devreye girdi.
+- **Çözüm:** `SSH_OPTS="-F /dev/null" ./scripts/sync-desktop.sh`.
+- **Ders:** Varsayılanı doğru yap: script `SSH_OPTS` yoksa uyarı versin (yapılacaklar listesinde).
+
+### INC-03 — Workspace dışına yazma reddedildi (P0)
+- **Belirti:** Plan dosyası `~/Masaüstü/mikroservice.md` yazılamadı: `sandbox: file access denied`.
+- **Kök neden:** Dosya politikası `workspace-write`; masaüstü kapsam dışı.
+- **Çözüm:** Tek seferlik `danger-full-access` onayı ile yazıldı; bundan sonra tüm üretim workspace içinde.
+- **Ders:** Teslimatlar çalışma alanında; dışarı yazma onay gerektirir.
+
+### INC-04 — `/tmp` yedekleri kayboldu (P1)
+- **Belirti:** Aynı turda `/tmp`'ye yazılan yedek dosyalar sonraki komutta yok.
+- **Kök neden:** Sandbox'ta `/tmp` çağrı başına geçici.
+- **Çözüm:** Geçici dosyalar workspace içinde (`.tmp/` veya repo dışı bir worktree).
+- **Ders:** Sandbox'ta kalıcılık varsayımı yalnız workspace için geçerli.
+
+### INC-05 — Testcontainers API'si değişmiş (P1, `5e7cbde`)
+- **Belirti:** `new PostgreSqlBuilder().WithImage("postgres:17")` obsolete; `container.Database` derlenmiyor.
+- **Kök neden:** Testcontainers 4.16 imajı constructor'dan alıyor, `WithDatabase` ayrı.
+- **Çözüm:** `new PostgreSqlBuilder("postgres:17").WithDatabase("kirala_test")`.
+- **Ders:** Kütüphane sürümü paket dosyasında sabit; API'yi sürümle birlikte oku.
+
+### INC-06 — EF tool 10.0.3 ↔ runtime 10.0.4 uyarısı (P1)
+- **Belirti:** `dotnet ef` her çağrıda sürüm uyuşmazlığı uyarısı; migration üretimi güvenilmez.
+- **Kök neden:** `Microsoft.EntityFrameworkCore.Design` 10.0.4'e çıkarken `dotnet-tools.json` 10.0.3'te kalmıştı.
+- **Çözüm:** Tool 10.0.4'e sabitlendi, migration yeniden üretildi.
+- **Ders:** Tool sürümü = runtime sürümü; `dotnet tool restore` sonrası doğrula.
+
+### INC-07 — Testler desktop Postgres'e bağlanamadı (P1)
+- **Belirti:** Bağlantı reddi / kimlik doğrulama hatası.
+- **Kök neden:** Varsayılan şifre `kirala_dev`, desktop `.env`'de `change_me`.
+- **Çözüm:** `KIRALA_TEST_DB='Host=10.200.0.2;Port=5432;Database=postgres;Username=kirala;Password=change_me'`.
+- **Ders:** Sırlar repoda değil `.env`'de; test bağlantısı env ile enjekte edilir.
+
+### INC-08 — Seed testi yanlış varsayım (P1)
+- **Belirti:** `P_1` 9 satır bekliyordu, ara sıra 10+ görüyordu.
+- **Kök neden:** Aynı veritabanında başka testler satır ekliyor; toplam sayı kararsız.
+- **Çözüm:** Toplam sayı yerine **seed GUID'lerinin varlığı** ve pazar öneki doğrulandı.
+- **Ders:** Paylaşılan DB'de test, "toplam" değil "kimlik" üzerinden assert eder.
+
+### INC-09 — `git checkout` iş lenmiş değişikliği sildi (P1)
+- **Belirti:** `git checkout -- ItemsEndpoints.cs` sonrası EF değişiklikleri gitti.
+- **Kök neden:** Dosya commit edilmemiş değişiklik içeriyordu; restore hepsini attı.
+- **Çözüm:** Değişiklikler yeniden yazıldı. Kural: kirli dosyada `checkout`/`restore` yok.
+- **Ders:** Geri alma gerekiyorsa worktree kopyası üzerinde çalış (bkz. INC-20).
+
+### INC-10 — `pkill -f Catalog.Api` kendi kabuğumu öldürdü (P1)
+- **Belirti:** ssh oturumu düştü, komut yarıda kaldı.
+- **Kök neden:** `-f` desen kendi komut satırıyla eşleşti.
+- **Çözüm:** Port bazlı: `fuser -k 5080/tcp`.
+- **Ders:** Süreç öldürmede desen değil port/kimlik kullan.
+
+### INC-11 — Detay sayfası hata verdi: bayat API + yanlış doğrulama (P1, `4e9d36d`)
+- **Belirti:** `/[locale]/items/[id]` "Something went wrong" gösterdi.
+- **Kök neden (iki katmanlı):** (1) desktop'taki Catalog API eski derleme, `/api/items/{id}` yok → 404. (2) İlk kontrolümde HTML'de "Item not found" metnini görüp "çalışıyor" sandım; oysa metin her sayfada giden çeviri paketinde var.
+- **Çözüm:** API yeniden derlenip başlatıldı; doğrulama DOM işaretleriyle yapıldı (`<h1…>Kamera</h1>`, `45,00 €`).
+- **Ders:** Çalışan süreç ≠ güncel süreç. Doğrulama **ayırt edici** işaretle yapılır, çeviri metniyle değil.
+
+### INC-12 — 404'ler 200 dönüyordu (P1, `4e9d36d`)
+- **Belirti:** Yanlış pazar / geçersiz id → HTTP 200 + "bulunamadı" ekranı.
+- **Kök neden:** `app/[locale]/loading.tsx` tüm locale segmentine Suspense sınırı koyuyordu; yanıt başlığı `notFound()`'dan önce gönderiliyordu.
+- **Çözüm:** `page.tsx` + `loading.tsx` `(home)` route group'una taşındı. Artık `/de/items/<de-id>` 200, yanlış pazar ve bozuk id **gerçek 404**.
+- **Bedel:** Detay sayfasında iskelet yok (fetch ~10 ms). SEO için doğru durum kodu tercih edildi.
+- **Ders:** Streaming/Suspense HTTP durum kodunu kilitleyebilir; sınırı sayfa bazında kur.
+
+### INC-13 — Görsel sağlayıcıları scraper'ı engelledi (P1, `fecb2a2`)
+- **Belirti:** Unsplash 401, StockSnap Cloudflare challenge.
+- **Kök neden:** Doğrudan bağlantı (hotlink) ve tarayıcı UA'sı olmayan istekler engelli.
+- **Çözüm:** StockSnap CC0 görselleri indirildi (9 adet, 800×600, toplam ~628 KB), `frontend/public/items/`, lisanslar `CREDITS.md`.
+- **Ders:** Dış kaynağa runtime bağımlılık kurma; lisansı kanıtla birlikte sakla.
+
+### INC-14 — Doküman ile gerçek uyuşmuyor: FluentAssertions (P1, açık)
+- **Belirti:** `docs/testing.md` "xUnit + FluentAssertions" diyor; repoda paket yok, testler `Assert` kullanıyor.
+- **Kök neden:** Doküman ideal durumu yazıyor, uygulama sade kaldı.
+- **Çözüm (geçici):** Testler `Assert` ile yazılıyor; paket eklenmedi (Kural 7).
+- **Durum:** Açık — ya doküman düzeltilecek ya paket onaylanacak.
+- **Ders:** Yeşil testin önkoşulu paket değil; dokümanı gerçeğe hizala.
+
+### INC-15 — Sandbox'ta docker yok (P2)
+- **Belirti:** Testcontainers ve `docker compose` sandbox'ta çalışmıyor.
+- **Kök neden:** Ajan sandbox'ı konteyner çalıştırmıyor.
+- **Çözüm:** DB testleri `KIRALA_TEST_DB` ile desktop Postgres'e; docker gerektiren doğrulama desktop'ta ssh ile.
+- **Ders:** "Test geçti" ifadesi ortama bağlıdır; hangi ortamda geçtiğini yaz.
+
+### INC-16 — Keycloak admin şifresi bilinmiyordu (P2)
+- **Belirti:** `admin/admin` → `invalid_grant`.
+- **Kök neden:** Şifre desktop `.env`'de (`change_me`), varsayılan değil.
+- **Çözüm:** Değer desktop `.env`'den okundu ve ajana **yalnız komut satırı env'i** olarak verildi; hiçbir dosyaya/commit'e yazılmadı.
+- **Ders:** Sır taşıma kanalı = env; doküman/paket/commit sır içermez.
+
+### INC-17 — Keycloak healthcheck hiç geçmiyordu (P2, `e3fa044`)
+- **Belirti:** Container `starting`'de takılı; compose uyarısı `The "line" variable is not set`.
+- **Kök neden:** Healthcheck komutunda `"$line"` yazılmış; Compose değişken interpolasyonu yapıp **boşaltıyor** → `[[ "" == *" 200 "* ]]` hep false.
+- **Çözüm:** `"$$line"` (Compose kaçışı). Taze container + `--import-realm` → `healthy`, realm 200, smoke yeşil.
+- **Neden ajan yakalayamadı:** Sandbox'ta docker yok; healthcheck'i yerel stub'la test edip "geçti" dedi.
+- **Ders:** Altyapı değişikliği stub'la doğrulanmaz; `docs/testing.md`'ye kapı olarak eklendi.
+
+### INC-18 — İdempotency ölü hold'u diriltiyordu (P2, `c437e54`)
+- **Belirti:** Süresi dolmuş hold, aynı `idempotency_key` ile gelen yeni istekte "başarılı" dönüyordu (yeni kilit yok, ölü kilit var).
+- **Kök neden:** Idempotency sorgusu durum filtresi içermiyordu; plan D-P2-7 literal uygulandı.
+- **Çözüm:** Replay yalnız `held`/`confirmed` için; terminal kayıt yeni hold üretir. Unique index **kısmi** oldu (`WHERE status IN ('held','confirmed')`), `23505` kolu da aktif hold okuyor. 3 test eklendi.
+- **Nasıl bulundu:** Ajan bunu "literal sonuç" diye risk listesine yazdı, **soru sormadı**; insan incelemesi gerçek hata olduğunu belirledi.
+- **Ders:** Spec literal ama ürün açısından yanlışsa **sorulur** (Kural 0 yaması: `docs/agent-brief.md`).
+
+### INC-19 — DB'de period koruması yoktu (P2, `c437e54`)
+- **Belirti:** `end_at <= start_at` yalnız uygulama katmanında engelleniyordu; DB'de karşılığı yoktu.
+- **Kök neden:** Generated `tstzrange` ters aralıkta boş aralık üretir; `EXCLUDE` sessizce devre dışı kalır.
+- **Çözüm:** `ck_holds_period CHECK (end_at > start_at)` + test. Nuance: `end_at == start_at` → **23514** (check), `end_at < start_at` → **22000** (generated column `tstzrange` daha erken hata verir). İkisi de reddedilir.
+- **Ders:** "DB korur" iddiası testle kanıtlanır; SQLSTATE farkı dokümanda yazılmalı.
+
+### INC-20 — `git worktree add ... main` reddedildi (P2)
+- **Belirti:** `fatal: 'main' is already used by worktree`.
+- **Kök neden:** `main` zaten ana ağaçta checkout; worktree aynı branch'i ikinci kez açamaz.
+- **Çözüm:** Mutasyon testleri için `git worktree add --detach ../kirala-mut HEAD`.
+- **Ders:** Mutasyon deneyi ana ağaca dokunmadan, ayrı detached worktree'de yapılır.
+
+### INC-21 — Mutasyon düzenlemesi C# literal'ini bozdu (P2)
+- **Belirti:** `error CS1010: Newline in constant`.
+- **Kök neden:** Python ile aralık keserken çok satırlı string sabitinin ortasından kesildi.
+- **Çözüm:** Artık `");` satırı kaldırılarak düzeltildi; mutasyon beklendiği gibi kırmızı verdi (1 yerine 50 kazanan).
+- **Ders:** Otomatik metin kesme yerine `edit` aracıyla hedefli değişiklik.
+
+### INC-22 — Ajan soru sormadı, risk yazdı (P2)
+- **Belirti:** İki ajan da (A1, B) 0 soru sordu; belirsizlikleri kendi risk listelerinde raporladı.
+- **Kök neden:** Kural 0 yalnız "kod yazmayı durduran" durumlar için yazılmış; "literal ama yanlış" kategorisi yoktu.
+- **Çözüm:** `docs/agent-brief.md` §4'e eklendi: literal-ama-yanlış görünen durum **soru olarak** sorulur.
+- **Ders:** Soru sayısı 0 olması her zaman iyi değil; **doğru soruyu sormak** kalibrasyon metriği.
+
+### INC-23 — P0.5 pilotunda QA ajanı üç kez takıldı (P0.5)
+- **Belirti:** QA ajanı görev ortasında 3 kez durdu/boşa döndü.
+- **Kök neden:** Salt-okunur QA rolüne rağmen uygulama yapmaya çalıştı; görev paketi genişti.
+- **Çözüm:** Paket daraltıldı (dosya listesi + kapılar), QA'ya yazma izni açıkça yasaklandı.
+- **Ders:** Paket sınırı = kalite. Geniş paket, ajanı mimar olmaya iter.
+
+---
+
+## 4. Açık borçlar ve riskler
+
+| # | Konu | Etki | Plan |
+|---|---|---|---|
+| 1 | `image_url` web-göreli (`/items/...`) | CDN/MinIO'ya taşınınca kırılır | P4 MinIO |
+| 2 | Backend hata metinleri yerelleşmiyor (yalnız `code`) | İstemci eşlemesi zorunlu | Kabul edilen tasarım |
+| 3 | Frontend test çerçevesi yok | UI regresyonu görünmez | Paket onayı gerekir |
+| 4 | Availability: item varlığı kontrol edilmiyor (D-P2-5) | Var olmayan item'a hold açılabilir | Catalog gRPC `GetItem` |
+| 5 | Ekipman saat diliminin kaynağı yok (D-P2-3) | Takvim yalnız parametreyle çalışır | Catalog'a `time_zone` |
+| 6 | Hold TTL Redis'e taşınmadı (D-P2-1) | Süre dolması istek anında fark edilir | P2c |
+| 7 | Nginx pazar alt alanları servislere bağlı değil | `us/de/tr/ru.kirala.test` yönlenmiyor | P4 Gateway |
+| 8 | `docs/testing.md` ↔ FluentAssertions uyuşmazlığı (INC-14) | Doküman yanıltıcı | Karar bekliyor |
+| 9 | `sync-desktop.sh` `SSH_OPTS` yoksa sessizce 255 (INC-02) | Kullanım hatası | Script'e uyarı |
+| 10 | TLS yok (HTTP-only) | P8'de mkcert/gerçek sertifika | P8 |
+
+---
+
+## 5. Sıradaki işler
+
+1. **A2 — gRPC yüzeyi** (AC-10): `Grpc.AspNetCore` 2.85.0, `Grpc.Tools` 2.85.0, `Google.Protobuf` 3.36.2, `Grpc.Net.Client` 2.85.0 — paketler onaylandı, ajan çalışıyor.
+2. **P1 kalanı:** `/items` liste sayfası + sayfalama; Nginx pazar alt alanları; Catalog servisinin compose'a girmesi.
+3. **P3 — Booking:** hold → rezervasyon, saga, outbox, idempotency (`Idempotency-Key`), Payment iskeleti.
+4. **ADR-0006:** hold TTL'in Postgres'te tutulması (D-P2-1) — Redis ertelendi, yazılmalı.
+
+---
+
+## 6. Bu dosyayı güncelleme kuralı
+
+Yeni olay → `### INC-<no> — <tek cümle>` başlığı + şu dört alan: **Belirti / Kök neden / Çözüm / Ders**. Kanıt varsa commit hash'i eklenir.
+Faz kapandığında §1 tablosu güncellenir; borç kapanınca §4'ten silinir (geçmişi §3'te kalır).
