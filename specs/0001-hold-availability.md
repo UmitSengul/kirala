@@ -1,6 +1,6 @@
 # 0001 — Müsaitlik ve hold
 
-> Durum: TASLAK (P0). Onaydan sonra P2'de uygulanır.
+> Durum: rev 2 — P2'de uygulanıyor (plan: `specs/plans/0001-plan.md`, D-P2-1…D-P2-8).
 
 ## Intent
 Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmadığını anında görsün; ödeme adımına geçerken ekipman kısa süreliğine onun için kilitlensin. Aynı aralık iki kişiye satılmasın. Başarı: yoğun saatte 50 eşzamanlı istekte tek kazanan; süresi dolan kilit envanteri kendi serbest bırakır.
@@ -36,11 +36,12 @@ Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmad
 | AC-7 | `ConfirmHold` sonrası aynı aralık başka hold'a kapalı | |
 | AC-8 | `end <= start` → `INVALID_ARGUMENT`; geçersiz `item_id` → `NOT_FOUND` | |
 | AC-9 | DST geçiş gününde (Europe/Berlin) gün sınırı doğru hesaplanır | |
+| AC-10 | gRPC çağrısı deadline olmadan reddedilir; iş hatası `google.rpc.Status` koduyla döner (`already_exists`, `invalid_argument`, `not_found`) | |
 
 ## Definition of Done
-- [ ] AC-1…AC-9 testli ve yeşil
+- [ ] AC-1…AC-10 testli ve yeşil
 - [ ] Çakışma testi DB kısıtını da kanıtlıyor (kısıt kaldırılınca kırmızı)
-- [ ] Sınır değerler: 0 dk, 1 dk, 8 dk, TTL+1 sn
+- [ ] Sınır değerler: 0 dk, 1 dk, 90 gün, TTL+1 sn (D-P2-4)
 - [ ] Trace: Booking → Availability tek trace
 - [ ] Docs/ADR güncel
 
