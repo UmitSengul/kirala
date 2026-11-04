@@ -7,8 +7,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Grpc.AspNetCore, üretilen sunucu/istemci kodunun ihtiyaç duyduğu Grpc.Core.Api'yi getirir. -->
-    <PackageReference Include="Grpc.AspNetCore" />
+    <!-- Sözleşme projesi yalnız üretilen kodun ihtiyacı olanı referans eder (sunucu paketi yok). -->
+    <PackageReference Include="Grpc.Core.Api" />
     <PackageReference Include="Google.Protobuf" />
     <PackageReference Include="Grpc.Tools" PrivateAssets="all" />
   </ItemGroup>
