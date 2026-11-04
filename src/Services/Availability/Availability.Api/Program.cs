@@ -1,5 +1,6 @@
 using Availability.Api.Availability;
 using Availability.Api.Data;
+using Availability.Api.Grpc;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -17,9 +18,17 @@ builder.Services.AddDbContext<AvailabilityDbContext>((services, options) =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<HoldService>();
 
+// AC-10: deadline kontrolü yalnız bu servisin çağrılarına uygulanır.
+builder.Services.AddSingleton<DeadlineInterceptor>();
+builder.Services
+    .AddGrpc()
+    .AddServiceOptions<AvailabilityGrpcService>(options =>
+        options.Interceptors.Add<DeadlineInterceptor>());
+
 var app = builder.Build();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGrpcService<AvailabilityGrpcService>();
 
 app.Run();
 
