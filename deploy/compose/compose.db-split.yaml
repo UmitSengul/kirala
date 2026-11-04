@@ -1,0 +1,70 @@
+# Yerel geliştirme: servis başına ayrı Postgres (plan K6).
+# Tek Postgres topolojisi için compose.yaml --profile single kullanılır.
+
+services:
+  postgres-catalog:
+    image: postgres:17
+    profiles: ["split"]
+    environment: { POSTGRES_USER: catalog, POSTGRES_PASSWORD: catalog_dev, POSTGRES_DB: catalog }
+    ports: ["5432:5432"]
+    volumes: [pg_catalog:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catalog"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres-availability:
+    image: postgres:17
+    profiles: ["split"]
+    environment: { POSTGRES_USER: availability, POSTGRES_PASSWORD: availability_dev, POSTGRES_DB: availability }
+    ports: ["5433:5432"]
+    volumes: [pg_availability:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U availability"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres-booking:
+    image: postgres:17
+    profiles: ["split"]
+    environment: { POSTGRES_USER: booking, POSTGRES_PASSWORD: booking_dev, POSTGRES_DB: booking }
+    ports: ["5434:5432"]
+    volumes: [pg_booking:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U booking"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres-payment:
+    image: postgres:17
+    profiles: ["split"]
+    environment: { POSTGRES_USER: payment, POSTGRES_PASSWORD: payment_dev, POSTGRES_DB: payment }
+    ports: ["5435:5432"]
+    volumes: [pg_payment:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payment"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres-keycloak:
+    image: postgres:17
+    profiles: ["split"]
+    environment: { POSTGRES_USER: keycloak, POSTGRES_PASSWORD: keycloak_dev, POSTGRES_DB: keycloak }
+    ports: ["5436:5432"]
+    volumes: [pg_keycloak:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pg_catalog:
+  pg_availability:
+  pg_booking:
+  pg_payment:
+  pg_keycloak:

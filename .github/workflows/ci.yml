@@ -1,0 +1,57 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Sözleşme dosyaları
+        run: |
+          test -f docs/contracts/availability.proto
+          test -f docs/contracts/openapi/booking.yaml
+          python3 -m json.tool docs/contracts/events/booking-confirmed.v1.json > /dev/null
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build
+        run: |
+          if ls *.sln *.slnx >/dev/null 2>&1; then
+            dotnet build -warnaserror
+          else
+            echo "P0: çözüm dosyası yok, atlandı"
+          fi
+      - name: Test
+        run: |
+          if ls *.sln *.slnx >/dev/null 2>&1; then
+            dotnet test --no-build
+          else
+            echo "P0: test yok, atlandı"
+          fi
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install & build
+        working-directory: frontend
+        run: |
+          if [ -f package.json ]; then
+            npm ci
+            npm run lint --if-present
+            npm run build
+          else
+            echo "P0: frontend yok, atlandı"
+          fi

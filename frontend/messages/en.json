@@ -1,0 +1,42 @@
+{
+  "brand": "kirala.",
+  "nav": { "discover": "Discover", "how": "How it works", "vendor": "Become a vendor", "login": "Sign in" },
+  "hero": {
+    "eyebrow": "Cameras · Camping · Parties · Hobbies",
+    "title": "Rent the gear. Skip the wait.",
+    "subtitle": "Rent from local vendors by the day. See availability instantly, hold it for 8 minutes, pay securely.",
+    "searchWhat": "What are you looking for?",
+    "searchWhere": "City",
+    "searchWhen": "Dates",
+    "searchButton": "Search"
+  },
+  "trust": {
+    "holdTitle": "8-minute hold",
+    "holdText": "The gear is locked for you while you pay.",
+    "payTitle": "Secure payment",
+    "payText": "Card details never reach the vendor.",
+    "cancelTitle": "Flexible cancellation",
+    "cancelText": "Cancel before pickup under the policy."
+  },
+  "featured": { "title": "Featured gear", "all": "See all" },
+  "how": {
+    "title": "How it works",
+    "step1Title": "Pick dates",
+    "step1Text": "See exactly which days are free.",
+    "step2Title": "Hold for 8 minutes",
+    "step2Text": "Complete payment while it is reserved.",
+    "step3Title": "Pick up and return",
+    "step3Text": "The deposit is released after return."
+  },
+  "cta": { "title": "Gear sitting idle?", "text": "List it, set availability, get paid.", "button": "Become a vendor" },
+  "market": { "label": "Market", "US": "United States", "DE": "Germany", "TR": "Türkiye", "RU": "Russia" },
+  "language": { "label": "Language" },
+  "states": {
+    "emptyTitle": "No gear yet",
+    "emptyText": "Try another city or date range.",
+    "errorTitle": "Something went wrong",
+    "errorText": "Please try again.",
+    "retry": "Try again",
+    "loading": "Loading gear…"
+  }
+}

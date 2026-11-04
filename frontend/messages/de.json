@@ -1,0 +1,42 @@
+{
+  "brand": "kirala.",
+  "nav": { "discover": "Entdecken", "how": "So funktioniert's", "vendor": "Anbieter werden", "login": "Anmelden" },
+  "hero": {
+    "eyebrow": "Kameras · Camping · Partys · Hobbys",
+    "title": "Miete die Ausrüstung. Spare das Warten.",
+    "subtitle": "Miete tageweise von Anbietern in deiner Nähe. Verfügbarkeit sofort sehen, 8 Minuten reservieren, sicher bezahlen.",
+    "searchWhat": "Wonach suchst du?",
+    "searchWhere": "Stadt",
+    "searchWhen": "Zeitraum",
+    "searchButton": "Suchen"
+  },
+  "trust": {
+    "holdTitle": "8 Minuten reserviert",
+    "holdText": "Die Ausrüstung ist für dich blockiert, während du zahlst.",
+    "payTitle": "Sichere Zahlung",
+    "payText": "Kartendaten erreichen den Anbieter nie.",
+    "cancelTitle": "Flexible Stornierung",
+    "cancelText": "Storniere vor der Abholung gemäß Richtlinie."
+  },
+  "featured": { "title": "Ausgewählte Ausrüstung", "all": "Alle ansehen" },
+  "how": {
+    "title": "So funktioniert's",
+    "step1Title": "Termine wählen",
+    "step1Text": "Sieh genau, welche Tage frei sind.",
+    "step2Title": "8 Minuten reservieren",
+    "step2Text": "Zahle, solange die Ausrüstung reserviert ist.",
+    "step3Title": "Abholen und zurückgeben",
+    "step3Text": "Die Kaution wird nach der Rückgabe freigegeben."
+  },
+  "cta": { "title": "Ausrüstung steht ungenutzt?", "text": "Stelle sie ein, verwalte Verfügbarkeit, verdiene Geld.", "button": "Anbieter werden" },
+  "market": { "label": "Markt", "US": "USA", "DE": "Deutschland", "TR": "Türkei", "RU": "Russland" },
+  "language": { "label": "Sprache" },
+  "states": {
+    "emptyTitle": "Noch keine Ausrüstung",
+    "emptyText": "Versuche eine andere Stadt oder einen anderen Zeitraum.",
+    "errorTitle": "Etwas ist schiefgelaufen",
+    "errorText": "Bitte versuche es erneut.",
+    "retry": "Erneut versuchen",
+    "loading": "Ausrüstung wird geladen…"
+  }
+}

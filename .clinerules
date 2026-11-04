@@ -1,0 +1,16 @@
+# Kirala — ajan çalışma kuralları
+
+## Asla atlanmaz
+1. Onaysız mutating işlem yok: migration, silme, volume, force push, paket ekleme.
+2. Spec tek kaynak: `specs/<no>-*.md`; spec dışı alan/uç yok.
+3. **Kural 0:** şüphedeysen dur ve sor; rastgele deneme/varsayım yok.
+4. Plan onaysız build yok; plan dosyası `specs/plans/<no>-plan.md`.
+5. Test silme/skip/zayıflatma yasak.
+6. Commit `tip(kapsam): özet [plan X/N]`; push yalnız istenirse.
+7. Kanıt: build + test + diff + AC↔test.
+
+## Kapsam
+Yalnız görev paketindeki dizinlere yaz. `docs/` ve `specs/` ajan tarafından değiştirilmez.
+
+## Durma koşulları
+Spec boşluğu, docs çelişkisi, yeni bağımlılık, yıkıcı işlem, erişim belirsizliği.

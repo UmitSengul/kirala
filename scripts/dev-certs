@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Yerel geliştirme sertifikaları: *.kirala.test
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p infra/nginx/certs
+if ! command -v mkcert >/dev/null 2>&1; then
+  echo "mkcert gerekli: https://github.com/FiloSottile/mkcert" >&2
+  exit 1
+fi
+mkcert -install
+mkcert \
+  -key-file infra/nginx/certs/kirala.test.key \
+  -cert-file infra/nginx/certs/kirala.test.crt \
+  "kirala.test" "*.kirala.test" localhost 127.0.0.1
+echo "Sertifikalar hazır: infra/nginx/certs/"
+echo "Hosts dosyasına ekleyin:"
+echo "127.0.0.1 us.kirala.test de.kirala.test tr.kirala.test ru.kirala.test api.kirala.test id.kirala.test"
