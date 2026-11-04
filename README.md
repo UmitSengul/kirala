@@ -21,5 +21,8 @@ deploy/      compose ve k8s
 infra/       nginx, keycloak, otel, k6
 ```
 
+## Uzak geliştirme
+Kod burada, container'lar desktop'ta: `docs/remote-dev.md` + `scripts/sync-desktop.sh`.
+
 ## Başlangıç
 `AGENTS.md` → `docs/architecture.md` → `docs/agent-brief.md` sırasıyla oku.
