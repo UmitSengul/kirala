@@ -17,4 +17,10 @@ public sealed class Item
     public required string Currency { get; init; }
 
     public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>
+    /// Kart görseli. Şimdilik web uygulamasındaki statik yol (<c>/items/...</c>);
+    /// ürün fotoğrafları MinIO'ya taşındığında mutlak adres olacak.
+    /// </summary>
+    public string? ImageUrl { get; init; }
 }

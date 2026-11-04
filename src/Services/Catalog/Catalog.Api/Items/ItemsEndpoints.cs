@@ -71,7 +71,8 @@ public static class ItemsEndpoints
                 .Select(item => new ItemDto(
                     item.Id,
                     item.Title,
-                    new MoneyDto(item.Amount, item.Currency)))
+                    new MoneyDto(item.Amount, item.Currency),
+                    item.ImageUrl))
                 .ToListAsync(cancellationToken);
 
         return Results.Ok(new ItemsResponse(items, page, pageSize, totalCount));

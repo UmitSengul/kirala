@@ -25,6 +25,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
         item.Property(i => i.Amount).HasColumnName("amount").HasPrecision(18, 2);
         item.Property(i => i.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
         item.Property(i => i.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
+        item.Property(i => i.ImageUrl).HasColumnName("image_url").HasMaxLength(300);
 
         // Sayfalama her zaman (market, id) üzerinden okur.
         item.HasIndex(i => new { i.Market, i.Id }).HasDatabaseName("ix_items_market_id");

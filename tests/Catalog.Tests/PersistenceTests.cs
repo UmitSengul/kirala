@@ -106,4 +106,40 @@ public class PersistenceTests : IClassFixture<CatalogFixture>
         Assert.Equal(0.01m, stored.Amount);
         Assert.Equal("USD", stored.Currency);
     }
+
+    [Fact]
+    public async Task P_4_Seeded_Items_Have_Distinct_Card_Images()
+    {
+        await using var db = _fixture.Database.CreateDbContext();
+
+        var imageUrls = await db.Items
+            .AsNoTracking()
+            .Select(item => item.ImageUrl)
+            .ToListAsync();
+
+        Assert.All(imageUrls, url => Assert.False(string.IsNullOrWhiteSpace(url)));
+        Assert.All(imageUrls, url => Assert.StartsWith("/items/", url!));
+        Assert.Equal(imageUrls.Count, imageUrls.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task P_5_Api_Returns_Image_Url()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/items");
+        request.Headers.TryAddWithoutValidation(MarketHeader, "DE");
+
+        using var response = await _fixture.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var items = body.RootElement.GetProperty("items");
+
+        Assert.True(items.GetArrayLength() > 0);
+        Assert.All(items.EnumerateArray(), item =>
+        {
+            var imageUrl = item.GetProperty("imageUrl").GetString();
+            Assert.False(string.IsNullOrWhiteSpace(imageUrl));
+            Assert.StartsWith("/items/", imageUrl!);
+        });
+    }
 }

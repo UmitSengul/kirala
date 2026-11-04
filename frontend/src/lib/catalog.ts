@@ -4,7 +4,12 @@ import type { Market } from "./market";
 /** API ondalık parayı JSON number olarak döndürür; burada yalnızca gösterim yapılır. */
 export type Money = { amount: number; currency: string };
 
-export type Item = { id: string; title: string; price: Money };
+export type Item = {
+  id: string;
+  title: string;
+  price: Money;
+  imageUrl: string | null;
+};
 
 export type ItemsPage = {
   items: Item[];

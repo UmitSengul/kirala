@@ -43,6 +43,11 @@ namespace Catalog.Api.Data.Migrations
                         .HasColumnType("character varying(3)")
                         .HasColumnName("currency");
 
+                    b.Property<string>("ImageUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("image_url");
+
                     b.Property<string>("Market")
                         .IsRequired()
                         .HasMaxLength(2)
@@ -76,6 +81,7 @@ namespace Catalog.Api.Data.Migrations
                             Amount = 45.00m,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Currency = "EUR",
+                            ImageUrl = "/items/de-camera.jpg",
                             Market = "DE",
                             Title = "Kamera"
                         },
@@ -85,6 +91,7 @@ namespace Catalog.Api.Data.Migrations
                             Amount = 18.00m,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Currency = "EUR",
+                            ImageUrl = "/items/de-tent.jpg",
                             Market = "DE",
                             Title = "Çadır"
                         },
@@ -94,6 +101,7 @@ namespace Catalog.Api.Data.Migrations
                             Amount = 90.00m,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Currency = "EUR",
+                            ImageUrl = "/items/de-drone.jpg",
                             Market = "DE",
                             Title = "Drone"
                         },
@@ -103,6 +111,7 @@ namespace Catalog.Api.Data.Migrations
                             Amount = 50.00m,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Currency = "USD",
+                            ImageUrl = "/items/us-camera.jpg",
                             Market = "US",
                             Title = "Camera"
                         },
@@ -112,6 +121,7 @@ namespace Catalog.Api.Data.Migrations
                             Amount = 20.00m,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Currency = "USD",
+                            ImageUrl = "/items/us-tent.jpg",
                             Market = "US",
                             Title = "Tent"
                         },
@@ -121,6 +131,7 @@ namespace Catalog.Api.Data.Migrations
                             Amount = 1500.00m,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Currency = "TRY",
+                            ImageUrl = "/items/tr-camera.jpg",
                             Market = "TR",
                             Title = "Kamera"
                         },
@@ -130,6 +141,7 @@ namespace Catalog.Api.Data.Migrations
                             Amount = 600.00m,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Currency = "TRY",
+                            ImageUrl = "/items/tr-tent.jpg",
                             Market = "TR",
                             Title = "Çadır"
                         },
@@ -139,6 +151,7 @@ namespace Catalog.Api.Data.Migrations
                             Amount = 4500.00m,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Currency = "RUB",
+                            ImageUrl = "/items/ru-camera.jpg",
                             Market = "RU",
                             Title = "Камера"
                         },
@@ -148,6 +161,7 @@ namespace Catalog.Api.Data.Migrations
                             Amount = 1800.00m,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             Currency = "RUB",
+                            ImageUrl = "/items/ru-tent.jpg",
                             Market = "RU",
                             Title = "Палатка"
                         });
