@@ -59,11 +59,27 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
-    command: ["start-dev", "--http-port=8081"]
+    # --import-realm: infra/keycloak altındaki realm tanımını ilk açılışta içe aktarır.
+    command: ["start-dev", "--http-port=8081", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      # Health uçları management portunda (9000) açılır; imajda curl yok.
+      KC_HEALTH_ENABLED: "true"
     ports: ["8081:8081"]
+    volumes:
+      - ../../infra/keycloak:/opt/keycloak/data/import:ro,Z
+    healthcheck:
+      # curl yerine bash /dev/tcp: /health/ready durum satırında 200 aranır.
+      test:
+        - CMD
+        - bash
+        - -c
+        - 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "HEAD /health/ready HTTP/1.0\r\n\r\n" >&3 && IFS= read -r line <&3 && [[ "$line" == *" 200 "* ]]'
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
 
   nginx:
     image: nginx:1.29

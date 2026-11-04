@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# P2-B — kirala realm smoke testi (idempotent kurulum + doğrulama).
+#
+# Kullanım:
+#   KC_URL=http://localhost:8081 \
+#   KC_ADMIN_PASSWORD=... \
+#   ./scripts/keycloak-smoke.sh
+#
+# Ortam değişkenleri:
+#   KC_URL             varsayılan http://localhost:8081
+#   KC_ADMIN_USER      varsayılan admin
+#   KC_ADMIN_PASSWORD  varsayılan admin (gerçek ortamda env ile geçin)
+#   KC_DEMO_PASSWORD   varsayılan kirala_dev
+#   REALM_FILE         varsayılan infra/keycloak/realm-kirala.json
+#
+# Sır politikası: admin/demo şifreleri yalnız env'den okunur; hiçbir sır dosyaya
+# yazılmaz. `kirala-smoke` istemcisinin secret'ı JSON'da yoktur — Keycloak üretir,
+# script çalışma anında admin API'den okur.
+set -euo pipefail
+
+KC_URL="${KC_URL:-http://localhost:8081}"
+KC_ADMIN_USER="${KC_ADMIN_USER:-admin}"
+KC_ADMIN_PASSWORD="${KC_ADMIN_PASSWORD:-admin}"
+KC_DEMO_PASSWORD="${KC_DEMO_PASSWORD:-kirala_dev}"
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REALM_FILE="${REALM_FILE:-$ROOT/infra/keycloak/realm-kirala.json}"
+BASE="${KC_URL%/}"
+
+[[ -f "$REALM_FILE" ]] || { echo "✗ realm dosyası yok: $REALM_FILE" >&2; exit 1; }
+
+REALM="$(jq -r '.realm' "$REALM_FILE")"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+ok()  { printf '✓ %s\n' "$*"; }
+die() { printf '✗ %s\n' "$*" >&2; exit 1; }
+
+last_error() {
+  jq -r '.errorMessage // .error_description // .error // empty' "$tmp/body" 2>/dev/null || true
+}
+
+# req METHOD PATH [JSON] — yanıt gövdesi $tmp/body, HTTP kodu $status.
+status=""
+req() {
+  local method="$1" path="$2" data="${3:-}"
+  local curl_args=(-sS -X "$method" -H "Authorization: Bearer $admin_token" -o "$tmp/body" -w '%{http_code}')
+  if [[ -n "$data" ]]; then
+    curl_args+=(-H 'Content-Type: application/json' --data-binary "$data")
+  fi
+  status="$(curl "${curl_args[@]}" "$BASE$path")" || die "Keycloak'a erişilemedi: $method $path"
+}
+
+ok "hedef: $BASE (realm: $REALM)"
+
+# 1) Admin token (master / admin-cli)
+admin_resp="$(curl -sS -X POST "$BASE/realms/master/protocol/openid-connect/token" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=password' \
+  --data-urlencode 'client_id=admin-cli' \
+  --data-urlencode "username=$KC_ADMIN_USER" \
+  --data-urlencode "password=$KC_ADMIN_PASSWORD")"
+admin_token="$(jq -r '.access_token // empty' <<<"$admin_resp")"
+[[ -n "$admin_token" ]] || die "admin token alınamadı (kullanıcı: $KC_ADMIN_USER): $(jq -r '.error_description // .error // "yanıt yok"' <<<"$admin_resp" 2>/dev/null || true)"
+ok "admin token alındı (master/admin-cli)"
+
+# 2) Realm: yoksa POST, varsa PUT (idempotent).
+realm_json="$(cat "$REALM_FILE")"
+req GET "/admin/realms/$REALM"
+case "$status" in
+  200)
+    req PUT "/admin/realms/$REALM" "$realm_json"
+    [[ "$status" == "204" ]] || die "realm güncellenemedi (HTTP $status): $(last_error)"
+    ok "realm '$REALM' güncellendi (PUT)"
+    ;;
+  404)
+    req POST "/admin/realms" "$realm_json"
+    [[ "$status" == "201" ]] || die "realm oluşturulamadı (HTTP $status): $(last_error)"
+    ok "realm '$REALM' oluşturuldu (POST)"
+    ;;
+  *)
+    die "realm sorgusu beklenmeyen HTTP kodu döndü: $status"
+    ;;
+esac
+
+# 3) Kullanıcılar: eksikse oluştur, rolünü garanti et, şifreyi env'den ayarla.
+mapfile -t usernames < <(jq -r '.users[]?.username' "$REALM_FILE")
+[[ "${#usernames[@]}" -gt 0 ]] || die "realm JSON'da kullanıcı tanımı yok"
+
+for username in "${usernames[@]}"; do
+  role="$(jq -r --arg u "$username" '.users[] | select(.username == $u) | .realmRoles[0] // empty' "$REALM_FILE")"
+  [[ -n "$role" ]] || die "kullanıcı için realm rolü tanımsız: $username"
+  enc="$(jq -rn --arg v "$username" '$v | @uri')"
+
+  req GET "/admin/realms/$REALM/users?username=$enc&exact=true"
+  [[ "$status" == "200" ]] || die "kullanıcı sorgusu başarısız ($username, HTTP $status)"
+  user_id="$(jq -r '.[0].id // empty' "$tmp/body")"
+
+  if [[ -z "$user_id" ]]; then
+    user_body="$(jq -c --arg u "$username" '.users[] | select(.username == $u) | del(.realmRoles)' "$REALM_FILE")"
+    req POST "/admin/realms/$REALM/users" "$user_body"
+    [[ "$status" == "201" ]] || die "kullanıcı oluşturulamadı ($username, HTTP $status): $(last_error)"
+    req GET "/admin/realms/$REALM/users?username=$enc&exact=true"
+    user_id="$(jq -r '.[0].id // empty' "$tmp/body")"
+    [[ -n "$user_id" ]] || die "oluşturulan kullanıcı bulunamadı: $username"
+    ok "kullanıcı oluşturuldu: $username"
+  fi
+
+  # Rol eşlemesini garanti et (import sırası/var olan realm fark etmez).
+  req GET "/admin/realms/$REALM/roles/$role"
+  [[ "$status" == "200" ]] || die "realm rolü bulunamadı: $role"
+  role_json="$(jq -c . "$tmp/body")"
+  req GET "/admin/realms/$REALM/users/$user_id/role-mappings/realm"
+  [[ "$status" == "200" ]] || die "rol eşlemesi okunamadı ($username, HTTP $status)"
+  if ! jq -e --arg r "$role" 'map(.name) | index($r)' "$tmp/body" >/dev/null; then
+    req POST "/admin/realms/$REALM/users/$user_id/role-mappings/realm" "[$role_json]"
+    [[ "$status" == "204" ]] || die "rol atanamadı ($username/$role, HTTP $status): $(last_error)"
+  fi
+
+  pw_body="$(jq -cn --arg v "$KC_DEMO_PASSWORD" '{type: "password", value: $v, temporary: false}')"
+  req PUT "/admin/realms/$REALM/users/$user_id/reset-password" "$pw_body"
+  [[ "$status" == "204" ]] || die "şifre ayarlanamadı ($username, HTTP $status): $(last_error)"
+  ok "kullanıcı hazır: $username (rol: $role, şifre env'den)"
+done
+
+# 4) kirala-smoke secret'ını çalışma anında oku (repoda secret yok).
+req GET "/admin/realms/$REALM/clients?clientId=kirala-smoke"
+[[ "$status" == "200" ]] || die "istemci sorgusu başarısız (HTTP $status)"
+smoke_client_id="$(jq -r '.[0].id // empty' "$tmp/body")"
+[[ -n "$smoke_client_id" ]] || die "istemci bulunamadı: kirala-smoke"
+
+req GET "/admin/realms/$REALM/clients/$smoke_client_id/client-secret"
+if [[ "$status" == "200" ]]; then
+  smoke_secret="$(jq -r '.value // empty' "$tmp/body")"
+else
+  smoke_secret=""
+fi
+if [[ -z "$smoke_secret" ]]; then
+  req POST "/admin/realms/$REALM/clients/$smoke_client_id/client-secret"
+  [[ "$status" == "200" ]] || die "istemci secret'ı üretilemedi (HTTP $status): $(last_error)"
+  smoke_secret="$(jq -r '.value // empty' "$tmp/body")"
+fi
+[[ -n "$smoke_secret" ]] || die "kirala-smoke secret boş"
+ok "istemci secret okundu: kirala-smoke"
+
+# 5) Password grant + JWT payload.
+demo_user="$(jq -r '.users[] | select((.realmRoles // []) | index("customer")) | .username' "$REALM_FILE" | head -1)"
+[[ -n "$demo_user" ]] || die "customer rolüne sahip kullanıcı JSON'da yok"
+
+token_resp="$(curl -sS -X POST "$BASE/realms/$REALM/protocol/openid-connect/token" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=password' \
+  --data-urlencode 'client_id=kirala-smoke' \
+  --data-urlencode "client_secret=$smoke_secret" \
+  --data-urlencode "username=$demo_user" \
+  --data-urlencode "password=$KC_DEMO_PASSWORD" \
+  --data-urlencode 'scope=openid')"
+access_token="$(jq -r '.access_token // empty' <<<"$token_resp")"
+[[ -n "$access_token" ]] || die "password grant başarısız ($demo_user): $(jq -r '.error_description // .error // "yanıt yok"' <<<"$token_resp" 2>/dev/null || true)"
+ok "password grant başarılı: $demo_user (kirala-smoke)"
+
+payload_b64="$(cut -d. -f2 <<<"$access_token")"
+payload_b64="${payload_b64//-/+}"
+payload_b64="${payload_b64//_//}"
+case $(( ${#payload_b64} % 4 )) in
+  2) payload_b64+="==" ;;
+  3) payload_b64+="=" ;;
+esac
+payload="$(base64 -d <<<"$payload_b64" 2>/dev/null)" || die "JWT payload çözülemedi"
+
+# 6) Assert: realm_access.roles ⊇ customer, aud ⊇ kirala-api.
+jq -e --arg r "customer" '(.realm_access.roles // []) | index($r)' >/dev/null <<<"$payload" \
+  || die "realm_access.roles içinde 'customer' yok"
+ok "realm_access.roles içinde 'customer' var"
+
+jq -e '(.aud // []) | if type == "array" then index("kirala-api") else . == "kirala-api" end' >/dev/null <<<"$payload" \
+  || die "aud içinde 'kirala-api' yok"
+ok "aud içinde 'kirala-api' var"
+
+# 7) İstemci ayarlarının gerçekten uygulandığını doğrula.
+req GET "/admin/realms/$REALM/clients?clientId=kirala-web"
+[[ "$status" == "200" ]] || die "kirala-web sorgusu başarısız (HTTP $status)"
+jq -e '.[0] | (.directAccessGrantsEnabled == false) and (.attributes["pkce.code.challenge.method"] == "S256")' "$tmp/body" >/dev/null \
+  || die "kirala-web ayarları hatalı: direct grant kapalı + PKCE S256 bekleniyor"
+ok "kirala-web: direct grant kapalı, PKCE S256"
+
+req GET "/admin/realms/$REALM/clients?clientId=kirala-api"
+[[ "$status" == "200" ]] || die "kirala-api sorgusu başarısız (HTTP $status)"
+jq -e '.[0].bearerOnly == true' "$tmp/body" >/dev/null \
+  || die "kirala-api bearer-only değil"
+ok "kirala-api: bearer-only"
+
+printf '\n✓ smoke tamam: realm=%s, kullanıcı=%s\n' "$REALM" "$demo_user"

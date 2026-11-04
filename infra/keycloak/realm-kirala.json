@@ -1,0 +1,142 @@
+{
+  "realm": "kirala",
+  "displayName": "Kirala",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["en", "de", "tr", "ru"],
+  "defaultLocale": "en",
+  "roles": {
+    "realm": [
+      {
+        "name": "customer",
+        "description": "Ekipman kiralayan müşteri",
+        "composite": false
+      },
+      {
+        "name": "support",
+        "description": "Destek ekibi",
+        "composite": false
+      },
+      {
+        "name": "admin",
+        "description": "Platform yöneticisi",
+        "composite": false
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "kirala-web",
+      "name": "Kirala Web",
+      "description": "Tarayıcı istemcisi: public, standard flow + PKCE (S256); direct grant kapalı.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/*",
+        "http://*.kirala.test/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000",
+        "http://*.kirala.test"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "kirala-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "kirala-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "kirala-smoke",
+      "name": "Kirala Smoke (dev)",
+      "description": "DEV ONLY — üretimde silinir. Smoke testi için confidential direct grant istemcisi; secret JSON'da tutulmaz, Keycloak üretir ve script admin API'den okur.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "webOrigins": [],
+      "protocolMappers": [
+        {
+          "name": "kirala-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "kirala-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "kirala-api",
+      "name": "Kirala API",
+      "description": "Kaynak sunucu (bearer-only). Token'da aud=kirala-api bekler; audience mapper token isteyen istemcilerde (kirala-web, kirala-smoke) tanımlıdır.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "bearerOnly": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    }
+  ],
+  "users": [
+    {
+      "username": "demo@kirala.test",
+      "email": "demo@kirala.test",
+      "emailVerified": true,
+      "firstName": "Demo",
+      "lastName": "Customer",
+      "enabled": true,
+      "realmRoles": ["customer"]
+    },
+    {
+      "username": "support@kirala.test",
+      "email": "support@kirala.test",
+      "emailVerified": true,
+      "firstName": "Support",
+      "lastName": "Agent",
+      "enabled": true,
+      "realmRoles": ["support"]
+    },
+    {
+      "username": "admin@kirala.test",
+      "email": "admin@kirala.test",
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "User",
+      "enabled": true,
+      "realmRoles": ["admin"]
+    }
+  ]
+}
