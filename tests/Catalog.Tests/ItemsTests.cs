@@ -2,21 +2,21 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Catalog.Api.Items;
+using Catalog.Tests.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Catalog.Tests;
 
-public class ItemsTests : IClassFixture<WebApplicationFactory<Program>>
+public class ItemsTests : IClassFixture<CatalogFixture>
 {
     private const string MarketHeader = "X-Market";
     private const string ItemsPath = "/api/items";
 
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly CatalogFixture _fixture;
 
-    public ItemsTests(WebApplicationFactory<Program> factory) => _factory = factory;
+    public ItemsTests(CatalogFixture fixture) => _fixture = fixture;
 
-    private HttpClient CreateClient() => _factory.CreateClient();
+    private HttpClient CreateClient() => _fixture.Client;
 
     private static HttpRequestMessage ItemsRequest(string? market, string query = "")
     {

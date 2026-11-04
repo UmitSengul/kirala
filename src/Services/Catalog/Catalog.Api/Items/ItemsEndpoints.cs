@@ -1,4 +1,6 @@
 using System.Globalization;
+using Catalog.Api.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace Catalog.Api.Items;
 
@@ -17,7 +19,10 @@ public static class ItemsEndpoints
         return app;
     }
 
-    private static IResult GetItems(HttpRequest request)
+    private static async Task<IResult> GetItems(
+        HttpRequest request,
+        CatalogDbContext db,
+        CancellationToken cancellationToken)
     {
         var market = request.Headers.TryGetValue(MarketHeader, out var values)
             ? values.ToString().Trim().ToUpperInvariant()
@@ -48,14 +53,26 @@ public static class ItemsEndpoints
             return Problem("request.invalid", errors);
         }
 
-        var filtered = ItemsStore.ForMarket(market).ToList();
-        var totalCount = filtered.Count;
+        var filtered = db.Items
+            .AsNoTracking()
+            .Where(item => item.Market == market);
+
+        var totalCount = await filtered.CountAsync(cancellationToken);
 
         // long keeps page * pageSize from overflowing for page = int.MaxValue.
         var skip = ((long)page - 1) * pageSize;
-        var items = skip >= totalCount
-            ? new List<ItemDto>()
-            : filtered.Skip((int)skip).Take(pageSize).ToList();
+
+        List<ItemDto> items = skip >= totalCount
+            ? []
+            : await filtered
+                .OrderBy(item => item.Id)
+                .Skip((int)skip)
+                .Take(pageSize)
+                .Select(item => new ItemDto(
+                    item.Id,
+                    item.Title,
+                    new MoneyDto(item.Amount, item.Currency)))
+                .ToListAsync(cancellationToken);
 
         return Results.Ok(new ItemsResponse(items, page, pageSize, totalCount));
     }

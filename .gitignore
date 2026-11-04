@@ -20,3 +20,6 @@ volumes/
 *.log
 .DS_Store
 Thumbs.db
+.nuget-packages/
+.dotnet-home/
+.npm-cache/
