@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import type { Market } from "./market";
 
 /** API ondalık parayı JSON number olarak döndürür; burada yalnızca gösterim yapılır. */
@@ -29,4 +29,26 @@ export async function fetchItems(
       "Accept-Language": locale,
     },
   });
+}
+
+/** 404 (başka pazar / yok) → null; diğer hatalar yukarı fırlar. */
+export async function fetchItem(
+  id: string,
+  market: Market,
+  locale: string,
+): Promise<Item | null> {
+  try {
+    return await api<Item>(`/api/items/${encodeURIComponent(id)}`, {
+      headers: {
+        "X-Market": market,
+        "Accept-Language": locale,
+      },
+    });
+  } catch (error) {
+    if (error instanceof ApiError && error.problem.status === 404) {
+      return null;
+    }
+
+    throw error;
+  }
 }

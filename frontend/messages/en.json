@@ -1,6 +1,11 @@
 {
   "brand": "kirala.",
-  "nav": { "discover": "Discover", "how": "How it works", "vendor": "Become a vendor", "login": "Sign in" },
+  "nav": {
+    "discover": "Discover",
+    "how": "How it works",
+    "vendor": "Become a vendor",
+    "login": "Sign in"
+  },
   "hero": {
     "eyebrow": "Cameras · Camping · Parties · Hobbies",
     "title": "Rent the gear. Skip the wait.",
@@ -18,8 +23,16 @@
     "cancelTitle": "Flexible cancellation",
     "cancelText": "Cancel before pickup under the policy."
   },
-  "featured": { "title": "Featured gear", "all": "See all" },
-  "item": { "perDay": "day", "from": "from" },
+  "featured": {
+    "title": "Featured gear",
+    "all": "See all"
+  },
+  "item": {
+    "perDay": "day",
+    "from": "from",
+    "back": "Back to gear",
+    "detailNote": "Availability and booking arrive with the Booking service."
+  },
   "how": {
     "title": "How it works",
     "step1Title": "Pick dates",
@@ -29,15 +42,30 @@
     "step3Title": "Pick up and return",
     "step3Text": "The deposit is released after return."
   },
-  "cta": { "title": "Gear sitting idle?", "text": "List it, set availability, get paid.", "button": "Become a vendor" },
-  "market": { "label": "Market", "US": "United States", "DE": "Germany", "TR": "Türkiye", "RU": "Russia" },
-  "language": { "label": "Language" },
+  "cta": {
+    "title": "Gear sitting idle?",
+    "text": "List it, set availability, get paid.",
+    "button": "Become a vendor"
+  },
+  "market": {
+    "label": "Market",
+    "US": "United States",
+    "DE": "Germany",
+    "TR": "Türkiye",
+    "RU": "Russia"
+  },
+  "language": {
+    "label": "Language"
+  },
   "states": {
     "emptyTitle": "No gear yet",
     "emptyText": "Try another city or date range.",
     "errorTitle": "Something went wrong",
     "errorText": "Please try again.",
     "retry": "Try again",
-    "loading": "Loading gear…"
+    "loading": "Loading gear…",
+    "notFoundTitle": "Item not found",
+    "notFoundText": "This item may belong to another market or no longer exist.",
+    "backHome": "Back to home"
   }
 }

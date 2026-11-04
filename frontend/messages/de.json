@@ -1,6 +1,11 @@
 {
   "brand": "kirala.",
-  "nav": { "discover": "Entdecken", "how": "So funktioniert's", "vendor": "Anbieter werden", "login": "Anmelden" },
+  "nav": {
+    "discover": "Entdecken",
+    "how": "So funktioniert's",
+    "vendor": "Anbieter werden",
+    "login": "Anmelden"
+  },
   "hero": {
     "eyebrow": "Kameras · Camping · Partys · Hobbys",
     "title": "Miete die Ausrüstung. Spare das Warten.",
@@ -18,8 +23,16 @@
     "cancelTitle": "Flexible Stornierung",
     "cancelText": "Storniere vor der Abholung gemäß Richtlinie."
   },
-  "featured": { "title": "Ausgewählte Ausrüstung", "all": "Alle ansehen" },
-  "item": { "perDay": "Tag", "from": "ab" },
+  "featured": {
+    "title": "Ausgewählte Ausrüstung",
+    "all": "Alle ansehen"
+  },
+  "item": {
+    "perDay": "Tag",
+    "from": "ab",
+    "back": "Zurück zur Ausrüstung",
+    "detailNote": "Verfügbarkeit und Buchung folgen mit dem Booking-Service."
+  },
   "how": {
     "title": "So funktioniert's",
     "step1Title": "Termine wählen",
@@ -29,15 +42,30 @@
     "step3Title": "Abholen und zurückgeben",
     "step3Text": "Die Kaution wird nach der Rückgabe freigegeben."
   },
-  "cta": { "title": "Ausrüstung steht ungenutzt?", "text": "Stelle sie ein, verwalte Verfügbarkeit, verdiene Geld.", "button": "Anbieter werden" },
-  "market": { "label": "Markt", "US": "USA", "DE": "Deutschland", "TR": "Türkei", "RU": "Russland" },
-  "language": { "label": "Sprache" },
+  "cta": {
+    "title": "Ausrüstung steht ungenutzt?",
+    "text": "Stelle sie ein, verwalte Verfügbarkeit, verdiene Geld.",
+    "button": "Anbieter werden"
+  },
+  "market": {
+    "label": "Markt",
+    "US": "USA",
+    "DE": "Deutschland",
+    "TR": "Türkei",
+    "RU": "Russland"
+  },
+  "language": {
+    "label": "Sprache"
+  },
   "states": {
     "emptyTitle": "Noch keine Ausrüstung",
     "emptyText": "Versuche eine andere Stadt oder einen anderen Zeitraum.",
     "errorTitle": "Etwas ist schiefgelaufen",
     "errorText": "Bitte versuche es erneut.",
     "retry": "Erneut versuchen",
-    "loading": "Ausrüstung wird geladen…"
+    "loading": "Ausrüstung wird geladen…",
+    "notFoundTitle": "Artikel nicht gefunden",
+    "notFoundText": "Dieser Artikel gehört möglicherweise zu einem anderen Markt oder existiert nicht mehr.",
+    "backHome": "Zur Startseite"
   }
 }

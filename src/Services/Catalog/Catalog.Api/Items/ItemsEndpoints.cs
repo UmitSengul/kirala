@@ -16,6 +16,7 @@ public static class ItemsEndpoints
     public static IEndpointRouteBuilder MapItemsEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/items", GetItems);
+        app.MapGet("/api/items/{id}", GetItem);
         return app;
     }
 
@@ -24,24 +25,10 @@ public static class ItemsEndpoints
         CatalogDbContext db,
         CancellationToken cancellationToken)
     {
-        var market = request.Headers.TryGetValue(MarketHeader, out var values)
-            ? values.ToString().Trim().ToUpperInvariant()
-            : string.Empty;
-
-        if (market.Length == 0)
+        var marketError = ValidateMarket(request, out var market);
+        if (marketError is not null)
         {
-            return Problem("market.required", new Dictionary<string, string[]>
-            {
-                ["market"] = ["required"],
-            });
-        }
-
-        if (!SupportedMarkets.Contains(market, StringComparer.Ordinal))
-        {
-            return Problem("market.unknown", new Dictionary<string, string[]>
-            {
-                ["market"] = ["unknown"],
-            });
+            return marketError;
         }
 
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
@@ -76,6 +63,63 @@ public static class ItemsEndpoints
                 .ToListAsync(cancellationToken);
 
         return Results.Ok(new ItemsResponse(items, page, pageSize, totalCount));
+    }
+
+    /// <summary>Detay yalnızca ürünün kendi pazarında görünür; başka pazarda 404 (varlık sızdırılmaz).</summary>
+    private static async Task<IResult> GetItem(
+        string id,
+        HttpRequest request,
+        CatalogDbContext db,
+        CancellationToken cancellationToken)
+    {
+        var marketError = ValidateMarket(request, out var market);
+        if (marketError is not null)
+        {
+            return marketError;
+        }
+
+        if (!Guid.TryParse(id, out var itemId))
+        {
+            return ItemNotFound();
+        }
+
+        var item = await db.Items
+            .AsNoTracking()
+            .Where(candidate => candidate.Id == itemId && candidate.Market == market)
+            .Select(candidate => new ItemDto(
+                candidate.Id,
+                candidate.Title,
+                new MoneyDto(candidate.Amount, candidate.Currency),
+                candidate.ImageUrl))
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return item is null ? ItemNotFound() : Results.Ok(item);
+    }
+
+    /// <summary>Pazar başlığını doğrular; geçerliyse <c>null</c>, değilse 400 sonucu döner.</summary>
+    private static IResult? ValidateMarket(HttpRequest request, out string market)
+    {
+        market = request.Headers.TryGetValue(MarketHeader, out var values)
+            ? values.ToString().Trim().ToUpperInvariant()
+            : string.Empty;
+
+        if (market.Length == 0)
+        {
+            return Problem("market.required", new Dictionary<string, string[]>
+            {
+                ["market"] = ["required"],
+            });
+        }
+
+        if (!SupportedMarkets.Contains(market, StringComparer.Ordinal))
+        {
+            return Problem("market.unknown", new Dictionary<string, string[]>
+            {
+                ["market"] = ["unknown"],
+            });
+        }
+
+        return null;
     }
 
     private static int ReadPaging(
@@ -116,5 +160,14 @@ public static class ItemsEndpoints
             {
                 ["code"] = code,
                 ["errors"] = errors,
+            });
+
+    private static IResult ItemNotFound() =>
+        Results.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "item.not_found",
+            extensions: new Dictionary<string, object?>
+            {
+                ["code"] = "item.not_found",
             });
 }

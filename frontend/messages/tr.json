@@ -1,6 +1,11 @@
 {
   "brand": "kirala.",
-  "nav": { "discover": "Keşfet", "how": "Nasıl çalışır", "vendor": "Satıcı ol", "login": "Giriş yap" },
+  "nav": {
+    "discover": "Keşfet",
+    "how": "Nasıl çalışır",
+    "vendor": "Satıcı ol",
+    "login": "Giriş yap"
+  },
   "hero": {
     "eyebrow": "Kamera · Kamp · Parti · Hobi",
     "title": "Ekipmanı kirala, macera beklemesin.",
@@ -18,8 +23,16 @@
     "cancelTitle": "Esnek iptal",
     "cancelText": "Teslim almadan önce politika kadarını geri al."
   },
-  "featured": { "title": "Öne çıkan ekipmanlar", "all": "Tümünü gör" },
-  "item": { "perDay": "gün", "from": "başlangıç" },
+  "featured": {
+    "title": "Öne çıkan ekipmanlar",
+    "all": "Tümünü gör"
+  },
+  "item": {
+    "perDay": "gün",
+    "from": "başlangıç",
+    "back": "Ekipmanlara dön",
+    "detailNote": "Müsaitlik ve rezervasyon Booking servisiyle gelecek."
+  },
   "how": {
     "title": "Nasıl çalışır?",
     "step1Title": "Tarih seç",
@@ -29,15 +42,30 @@
     "step3Title": "Teslim al, iade et",
     "step3Text": "Depozito iade sonrası çözülür."
   },
-  "cta": { "title": "Ekipmanın boşta mı?", "text": "Listele, müsaitliği yönet, kazan.", "button": "Satıcı ol" },
-  "market": { "label": "Pazar", "US": "ABD", "DE": "Almanya", "TR": "Türkiye", "RU": "Rusya" },
-  "language": { "label": "Dil" },
+  "cta": {
+    "title": "Ekipmanın boşta mı?",
+    "text": "Listele, müsaitliği yönet, kazan.",
+    "button": "Satıcı ol"
+  },
+  "market": {
+    "label": "Pazar",
+    "US": "ABD",
+    "DE": "Almanya",
+    "TR": "Türkiye",
+    "RU": "Rusya"
+  },
+  "language": {
+    "label": "Dil"
+  },
   "states": {
     "emptyTitle": "Henüz ekipman yok",
     "emptyText": "Başka bir şehir veya tarih aralığı dene.",
     "errorTitle": "Bir şeyler ters gitti",
     "errorText": "Lütfen tekrar dene.",
     "retry": "Tekrar dene",
-    "loading": "Ekipmanlar yükleniyor…"
+    "loading": "Ekipmanlar yükleniyor…",
+    "notFoundTitle": "Ürün bulunamadı",
+    "notFoundText": "Bu ürün başka bir pazara ait olabilir ya da artık yok.",
+    "backHome": "Ana sayfaya dön"
   }
 }
