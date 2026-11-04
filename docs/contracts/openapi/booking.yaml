@@ -1,0 +1,124 @@
+openapi: 3.0.3
+info:
+  title: Kirala Booking API
+  version: 0.1.0
+  description: |
+    Pazar alt alan adından (us/de/tr/ru) çözülür. Dil `Accept-Language` + yol.
+    Tüm para alanları amount + currency; tek başına sayı yok.
+servers:
+  - url: https://de.kirala.local
+paths:
+  /api/bookings:
+    post:
+      summary: Rezervasyon başlat (hold + ödeme saga'sı)
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [itemId, period]
+              properties:
+                itemId: { type: string, format: uuid }
+                period:
+                  type: object
+                  required: [start, end]
+                  properties:
+                    start: { type: string, format: date-time }
+                    end: { type: string, format: date-time }
+      responses:
+        '201':
+          description: Oluşturuldu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '410': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/bookings/{id}:
+    get:
+      summary: Rezervasyon detayı (sahiplik kontrolü)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Detay
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/bookings/{id}/cancel:
+    post:
+      summary: İptal (yalnızca teslim öncesi; kısmi iade)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: İptal edildi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Booking' }
+        '409': { $ref: '#/components/responses/Problem' }
+components:
+  responses:
+    Problem:
+      description: RFC 7807
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: number, multipleOf: 0.01 }
+        currency: { type: string, enum: [USD, EUR, TRY, RUB] }
+    Booking:
+      type: object
+      required: [id, status, itemId, period, total, currency, market]
+      properties:
+        id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [PendingPayment, Confirmed, PickedUp, Returned, Completed, Cancelled, Expired, LateReturned]
+        itemId: { type: string, format: uuid }
+        market: { type: string, enum: [US, DE, TR, RU] }
+        currency: { type: string, enum: [USD, EUR, TRY, RUB] }
+        period:
+          type: object
+          properties:
+            start: { type: string, format: date-time }
+            end: { type: string, format: date-time }
+        total: { $ref: '#/components/schemas/Money' }
+        tax:
+          type: object
+          properties:
+            amount: { $ref: '#/components/schemas/Money' }
+            mode: { type: string, enum: [included, excluded] }
+            rate: { type: number }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string, example: availability.conflict }
+        traceId: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }

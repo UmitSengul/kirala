@@ -1,0 +1,83 @@
+syntax = "proto3";
+
+package kirala.availability.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option csharp_namespace = "Kirala.Contracts.Availability.V1";
+
+// Yalnızca iç ağ. Her çağrıda deadline zorunlu; hata google.rpc.Status ile.
+service AvailabilityService {
+  rpc CheckAvailability (CheckAvailabilityRequest) returns (CheckAvailabilityResponse);
+  rpc CreateHold (CreateHoldRequest) returns (CreateHoldResponse);
+  rpc ReleaseHold (ReleaseHoldRequest) returns (ReleaseHoldResponse);
+  rpc ConfirmHold (ConfirmHoldRequest) returns (ConfirmHoldResponse);
+  rpc GetCalendar (GetCalendarRequest) returns (GetCalendarResponse);
+}
+
+message Period {
+  google.protobuf.Timestamp start = 1; // UTC, dahil
+  google.protobuf.Timestamp end = 2;   // UTC, hariç
+}
+
+message CheckAvailabilityRequest {
+  string item_id = 1;
+  Period period = 2;
+}
+
+message CheckAvailabilityResponse {
+  bool available = 1;
+  string conflict_reason = 2; // "held" | "booked" | ""
+}
+
+message CreateHoldRequest {
+  string item_id = 1;
+  Period period = 2;
+  string customer_id = 3;
+  int32 ttl_seconds = 4;       // varsayılan 480
+  string idempotency_key = 5;  // zorunlu
+}
+
+message CreateHoldResponse {
+  string hold_id = 1;
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message ReleaseHoldRequest {
+  string hold_id = 1;
+}
+
+message ReleaseHoldResponse {
+  bool released = 1; // idempotent
+}
+
+message ConfirmHoldRequest {
+  string hold_id = 1;
+  string booking_id = 2;
+}
+
+message ConfirmHoldResponse {
+  string reservation_id = 1;
+}
+
+message GetCalendarRequest {
+  string item_id = 1;
+  google.protobuf.Timestamp from = 2;
+  google.protobuf.Timestamp to = 3;
+}
+
+message CalendarDay {
+  string date = 1;       // ekipmanın saat diliminde YYYY-MM-DD
+  DayStatus status = 2;
+}
+
+enum DayStatus {
+  DAY_STATUS_UNSPECIFIED = 0;
+  AVAILABLE = 1;
+  HELD = 2;
+  BOOKED = 3;
+}
+
+message GetCalendarResponse {
+  repeated CalendarDay days = 1;
+}
