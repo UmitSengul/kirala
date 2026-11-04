@@ -1,6 +1,6 @@
 # 0001 — Müsaitlik ve hold
 
-> Durum: rev 2 — P2'de uygulanıyor (plan: `specs/plans/0001-plan.md`, D-P2-1…D-P2-8).
+> Durum: rev 3 — uygulandı (A1/B/A2); açık uç: `GetCalendar` (tz kaynağı), Redis (P2c) (plan: `specs/plans/0001-plan.md`, D-P2-1…D-P2-8).
 
 ## Intent
 Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmadığını anında görsün; ödeme adımına geçerken ekipman kısa süreliğine onun için kilitlensin. Aynı aralık iki kişiye satılmasın. Başarı: yoğun saatte 50 eşzamanlı istekte tek kazanan; süresi dolan kilit envanteri kendi serbest bırakır.
@@ -15,13 +15,13 @@ Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmad
 ## Constraints
 - Envanter kararı yalnız Availability servisinde; Booking kuralı kopyalamaz.
 - Çakışma DB kısıtıyla da korunur (`EXCLUDE USING gist`), yalnız uygulama kontrolüne güvenilmez.
-- Hold TTL için Redis; Redis kaybolursa Postgres'ten kurtarılabilir.
-- Zaman `TimeProvider`; gün sınırı ekipmanın saat diliminde.
+- Hold süresi Postgres'te (`expires_at`) + expire-on-read; Redis yalnız hızlandırıcı (P2c, ADR-0006 — rev 3).
+- Zaman `TimeProvider`; gün sınırı ekipmanın saat diliminde (kaynak: Catalog `time_zone`, henüz yok).
 - gRPC iç API; deadline zorunlu.
 - KAPSAM DIŞI: ödeme, fiyat, rezervasyon yaşam döngüsü, UI.
 
 ## Context
-- ADR-0001 (servis sınırları), ADR-0004 (veri sahipliği), ADR-0005 (pazar/dil).
+- ADR-0001 (servis sınırları), ADR-0004 (veri sahipliği), ADR-0005 (pazar/dil), ADR-0006 (hold TTL).
 - `docs/contracts/availability.proto`.
 
 ## Acceptance Criteria
@@ -42,8 +42,9 @@ Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmad
 - [x] AC-1…AC-10 testli ve yeşil
 - [x] Çakışma testi DB kısıtını da kanıtlıyor (kısıt kaldırılınca kırmızı — 50/50 kazandı)
 - [x] Sınır değerler: 0 dk, 1 dk, 90 gün, TTL+1 sn (D-P2-4)
+- [x] ADR-0006 (hold TTL Postgres'te, Redis ertelendi) yazıldı
+- [ ] **GetCalendar (takvim)** — Catalog `time_zone` alanı gelince `ItemCalendar` ile bağlanacak; şimdi `Unimplemented` (D-P2-3)
 - [ ] Trace: Booking → Availability tek trace (P3)
-- [ ] Docs/ADR güncel — ADR-0006 (hold TTL Postgres'te) yazılacak
 
 ## Verification Evidence
 - `./scripts/test.sh` → **92/92** (Catalog 46 + Availability 46).

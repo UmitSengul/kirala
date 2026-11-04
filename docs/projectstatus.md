@@ -12,9 +12,11 @@
 |---|---|---|
 | P0 | Repo, AGENTS, ADR 0001–0005, sözleşmeler, compose, CI, nginx, frontend kabuğu (4 dil) | ✅ |
 | P1 | Catalog + `/items` sayfası + sayfalama + edge alt alan adları + servisler compose'da | ✅ 46 test |
-| P2 | Availability çekirdeği (hold, yarış, TTL, DST) | ✅ 40 test |
+| P2 | Availability çekirdeği (hold, yarış, TTL, DST takvimi) | ✅ 40 test |
 | P2 | Keycloak realm + roller + istemciler + smoke | ✅ |
 | P2 | gRPC yüzeyi (AC-10) | ✅ 46 test |
+| P2 | `GetCalendar` (takvim ucu) | ⏸️ `Unimplemented` — Catalog `time_zone` yok (D-P2-3) |
+| P2 | Redis ile süre dolması | ⏸️ P2c (ADR-0006) |
 | P3 | Booking + saga + outbox | ⬜ |
 | P4–P7 | Payment, Search, Notification, Gateway, Web/BFF | ⬜ |
 
@@ -229,7 +231,7 @@
 | 14 | İmaj derlemesi host ağı gerektiriyor (INC-27/28) | CI'da imaj build yok; yerelde elle build | Dockerfile'ı CI'a taşırken çöz |
 | 13 | Liste sayfası iskeleti yok (`items/` altına `loading.tsx` konamaz, INC-12) | İlk yükleme boş | Route group gerekirse |
 | 10 | TLS yok (HTTP-only) | P8'de mkcert/gerçek sertifika | P8 |
-| 11 | `GetCalendar` `Unimplemented` (INC-24) | Takvim ucu kullanılamaz | Catalog `time_zone` + bağlama |
+| 11 | `GetCalendar` `Unimplemented` (INC-24) | Takvim ucu kullanılamaz; P2 kapsamı eksik | Catalog `time_zone` + bağlama (P2c) |
 | 12 | Contracts projesi sunucu paketi referans ediyor (INC-25) | Sızıntılı bağımlılık | Paket onayı + sadeleştirme |
 
 ---
