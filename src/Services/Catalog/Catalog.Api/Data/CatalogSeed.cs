@@ -4,6 +4,7 @@ namespace Catalog.Api.Data;
 
 /// <summary>
 /// P1 tohum verisi. Kimlikler sabittir: testler ve yerel ortam aynı veriyi görür.
+/// Her pazarda 9 ürün: sayfalama (6 + 3) gerçek veriyle gösterilebilsin.
 /// </summary>
 internal static class CatalogSeed
 {
@@ -14,15 +15,42 @@ internal static class CatalogSeed
         Item("11111111-1111-1111-1111-111111111101", "DE", "Kamera", 45.00m, "EUR", "/items/de-camera.jpg"),
         Item("11111111-1111-1111-1111-111111111102", "DE", "Çadır", 18.00m, "EUR", "/items/de-tent.jpg"),
         Item("11111111-1111-1111-1111-111111111103", "DE", "Drone", 90.00m, "EUR", "/items/de-drone.jpg"),
+        Item("11111111-1111-1111-1111-111111111104", "DE", "Beamer", 35.00m, "EUR", "/items/de-drone.jpg"),
+        Item("11111111-1111-1111-1111-111111111105", "DE", "Kajak", 27.00m, "EUR", "/items/de-tent.jpg"),
+        Item("11111111-1111-1111-1111-111111111106", "DE", "Fahrrad", 24.00m, "EUR", "/items/de-camera.jpg"),
+        Item("11111111-1111-1111-1111-111111111107", "DE", "Grill", 15.00m, "EUR", "/items/de-tent.jpg"),
+        Item("11111111-1111-1111-1111-111111111108", "DE", "Lautsprecher", 9.00m, "EUR", "/items/de-drone.jpg"),
+        Item("11111111-1111-1111-1111-111111111109", "DE", "Schlafsack", 7.00m, "EUR", "/items/de-camera.jpg"),
 
         Item("22222222-2222-2222-2222-222222222201", "US", "Camera", 50.00m, "USD", "/items/us-camera.jpg"),
         Item("22222222-2222-2222-2222-222222222202", "US", "Tent", 20.00m, "USD", "/items/us-tent.jpg"),
+        Item("22222222-2222-2222-2222-222222222203", "US", "Drone", 95.00m, "USD", "/items/us-camera.jpg"),
+        Item("22222222-2222-2222-2222-222222222204", "US", "Tripod", 14.00m, "USD", "/items/us-tent.jpg"),
+        Item("22222222-2222-2222-2222-222222222205", "US", "Projector", 38.00m, "USD", "/items/us-camera.jpg"),
+        Item("22222222-2222-2222-2222-222222222206", "US", "Kayak", 30.00m, "USD", "/items/us-tent.jpg"),
+        Item("22222222-2222-2222-2222-222222222207", "US", "Bike", 26.00m, "USD", "/items/us-camera.jpg"),
+        Item("22222222-2222-2222-2222-222222222208", "US", "Grill", 16.00m, "USD", "/items/us-tent.jpg"),
+        Item("22222222-2222-2222-2222-222222222209", "US", "Speaker", 11.00m, "USD", "/items/us-camera.jpg"),
 
         Item("33333333-3333-3333-3333-333333333301", "TR", "Kamera", 1500.00m, "TRY", "/items/tr-camera.jpg"),
         Item("33333333-3333-3333-3333-333333333302", "TR", "Çadır", 600.00m, "TRY", "/items/tr-tent.jpg"),
+        Item("33333333-3333-3333-3333-333333333303", "TR", "Drone", 2800.00m, "TRY", "/items/tr-camera.jpg"),
+        Item("33333333-3333-3333-3333-333333333304", "TR", "Tripod", 420.00m, "TRY", "/items/tr-tent.jpg"),
+        Item("33333333-3333-3333-3333-333333333305", "TR", "Projeksiyon", 1150.00m, "TRY", "/items/tr-camera.jpg"),
+        Item("33333333-3333-3333-3333-333333333306", "TR", "Kano", 900.00m, "TRY", "/items/tr-tent.jpg"),
+        Item("33333333-3333-3333-3333-333333333307", "TR", "Bisiklet", 780.00m, "TRY", "/items/tr-camera.jpg"),
+        Item("33333333-3333-3333-3333-333333333308", "TR", "Mangal", 350.00m, "TRY", "/items/tr-tent.jpg"),
+        Item("33333333-3333-3333-3333-333333333309", "TR", "Hoparlör", 300.00m, "TRY", "/items/tr-camera.jpg"),
 
         Item("44444444-4444-4444-4444-444444444401", "RU", "Камера", 4500.00m, "RUB", "/items/ru-camera.jpg"),
         Item("44444444-4444-4444-4444-444444444402", "RU", "Палатка", 1800.00m, "RUB", "/items/ru-tent.jpg"),
+        Item("44444444-4444-4444-4444-444444444403", "RU", "Дрон", 8500.00m, "RUB", "/items/ru-camera.jpg"),
+        Item("44444444-4444-4444-4444-444444444404", "RU", "Штатив", 1300.00m, "RUB", "/items/ru-tent.jpg"),
+        Item("44444444-4444-4444-4444-444444444405", "RU", "Проектор", 3400.00m, "RUB", "/items/ru-camera.jpg"),
+        Item("44444444-4444-4444-4444-444444444406", "RU", "Каяк", 2700.00m, "RUB", "/items/ru-tent.jpg"),
+        Item("44444444-4444-4444-4444-444444444407", "RU", "Велосипед", 2400.00m, "RUB", "/items/ru-camera.jpg"),
+        Item("44444444-4444-4444-4444-444444444408", "RU", "Гриль", 1100.00m, "RUB", "/items/ru-tent.jpg"),
+        Item("44444444-4444-4444-4444-444444444409", "RU", "Колонка", 950.00m, "RUB", "/items/ru-camera.jpg"),
     ];
 
     private static Item Item(

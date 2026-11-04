@@ -18,12 +18,15 @@ export type ItemsPage = {
   totalCount: number;
 };
 
+export const LIST_PAGE_SIZE = 6;
+
 export async function fetchItems(
   market: Market,
   locale: string,
-  pageSize = 20,
+  page = 1,
+  pageSize = LIST_PAGE_SIZE,
 ): Promise<ItemsPage> {
-  return api<ItemsPage>(`/api/items?pageSize=${pageSize}`, {
+  return api<ItemsPage>(`/api/items?page=${page}&pageSize=${pageSize}`, {
     headers: {
       "X-Market": market,
       "Accept-Language": locale,

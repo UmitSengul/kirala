@@ -67,5 +67,15 @@
     "notFoundTitle": "Artikel nicht gefunden",
     "notFoundText": "Dieser Artikel gehört möglicherweise zu einem anderen Markt oder existiert nicht mehr.",
     "backHome": "Zur Startseite"
+  },
+  "list": {
+    "title": "Ausrüstung",
+    "subtitle": "Alle Angebote deines Markts, Seite für Seite.",
+    "page": "Seite {page} von {total}",
+    "prev": "Zurück",
+    "next": "Weiter",
+    "emptyTitle": "Keine Ausrüstung auf dieser Seite",
+    "emptyText": "Diese Seite liegt außerhalb des Bereichs.",
+    "firstPage": "Zurück zu Seite 1"
   }
 }

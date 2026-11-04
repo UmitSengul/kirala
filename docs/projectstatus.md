@@ -11,7 +11,7 @@
 | Faz | Kapsam | Durum |
 |---|---|---|
 | P0 | Repo, AGENTS, ADR 0001–0005, sözleşmeler, compose, CI, nginx, frontend kabuğu (4 dil) | ✅ |
-| P1 | Catalog: liste + kalıcılık + görseller + detay sayfası | ✅ 46 test |
+| P1 | Catalog: liste + kalıcılık + görseller + detay + `/items` sayfası + sayfalama | ✅ 46 test |
 | P2 | Availability çekirdeği (hold, yarış, TTL, DST) | ✅ 40 test |
 | P2 | Keycloak realm + roller + istemciler + smoke | ✅ |
 | P2 | gRPC yüzeyi (AC-10) | ✅ 46 test |
@@ -181,6 +181,12 @@
 - **Çözüm:** Paket daraltıldı (dosya listesi + kapılar), QA'ya yazma izni açıkça yasaklandı.
 - **Ders:** Paket sınırı = kalite. Geniş paket, ajanı mimar olmaya iter.
 
+### INC-26 — Seed sayısı testlere gömülüydü (P1, `MoreSeedItems`)
+- **Belirti:** Liste sayfası için pazarda 9 ürün gerekti (6 + 3). Seed büyütülünce **5 test** kırıldı (`totalCount` 3, P_1 "9 ürün", P_4 "36 farklı görsel").
+- **Kök neden:** Testler davranış yerine **veri sayısına** bağlanmıştı; P_4 ayrıca her ürünün ayrı görseli olmasını varsayıyordu (9 CC0 dosyası 36 ürüne yetmez).
+- **Çözüm:** Sayılar `specs/0002` rev 3 ile güncellendi (9/pazar); P_4 "her tohum ürününün görseli var + 9 farklı dosya" olarak yeniden yazıldı; test-eklenen satırlar `created_at` sabit damgasıyla ayrıştırıldı (paylaşılan DB'de `Assert.All` null'a düşüyordu).
+- **Ders:** Paylaşılan seed'e bağlı assert'ler kırılgandır; sayı yerine **değişmez** (id, sabit damga) üzerinden assert et.
+
 ### INC-24 — GetCalendar: UTC varsayımı mı, `Unimplemented` mı? (P2, `89760bf`)
 - **Belirti:** Sözleşmede 5 RPC var; `GetCalendar` için ekipman saat dilimi kaynağı yok (D-P2-3). Ajan uydurma bir tz ile implemente etmeyi reddetti ve **sordu**.
 - **Kök neden:** Takvim gün sınırı ekipmanın saat diliminde olmalı; Catalog'da `time_zone` alanı yok.
@@ -208,6 +214,7 @@
 | 7 | Nginx pazar alt alanları servislere bağlı değil | `us/de/tr/ru.kirala.test` yönlenmiyor | P4 Gateway |
 | 8 | `docs/testing.md` ↔ FluentAssertions uyuşmazlığı (INC-14) | Doküman yanıltıcı | Karar bekliyor |
 | 9 | `sync-desktop.sh` `SSH_OPTS` yoksa sessizce 255 (INC-02) | Kullanım hatası | Script'e uyarı |
+| 13 | Liste sayfası iskeleti yok (`items/` altına `loading.tsx` konamaz, INC-12) | İlk yükleme boş | Route group gerekirse |
 | 10 | TLS yok (HTTP-only) | P8'de mkcert/gerçek sertifika | P8 |
 | 11 | `GetCalendar` `Unimplemented` (INC-24) | Takvim ucu kullanılamaz | Catalog `time_zone` + bağlama |
 | 12 | Contracts projesi sunucu paketi referans ediyor (INC-25) | Sızıntılı bağımlılık | Paket onayı + sadeleştirme |
@@ -216,7 +223,7 @@
 
 ## 5. Sıradaki işler
 
-1. **P1 kalanı:** `/items` liste sayfası + sayfalama; Nginx pazar alt alanları; Catalog servisinin compose'a girmesi.
+1. **P1 kalanı:** Nginx pazar alt alanları (`us/de/tr/ru.kirala.test`); Catalog + Availability servislerinin compose'a girmesi (Dockerfile + healthcheck).
 2. **P3 — Booking:** hold → rezervasyon, saga, outbox, idempotency (`Idempotency-Key`), Payment iskeleti.
 3. **ADR-0006:** hold TTL'in Postgres'te tutulması (D-P2-1) — Redis ertelendi, yazılmalı.
 

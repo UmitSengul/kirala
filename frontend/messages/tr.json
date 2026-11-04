@@ -67,5 +67,15 @@
     "notFoundTitle": "Ürün bulunamadı",
     "notFoundText": "Bu ürün başka bir pazara ait olabilir ya da artık yok.",
     "backHome": "Ana sayfaya dön"
+  },
+  "list": {
+    "title": "Ekipmanlar",
+    "subtitle": "Pazarındaki tüm ilanlar, sayfa sayfa.",
+    "page": "Sayfa {page} / {total}",
+    "prev": "Önceki",
+    "next": "Sonraki",
+    "emptyTitle": "Bu sayfada ekipman yok",
+    "emptyText": "Bu sayfa aralığın dışında.",
+    "firstPage": "1. sayfaya dön"
   }
 }

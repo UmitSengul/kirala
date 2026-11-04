@@ -107,6 +107,66 @@ namespace Catalog.Api.Data.Migrations
                         },
                         new
                         {
+                            Id = new Guid("11111111-1111-1111-1111-111111111104"),
+                            Amount = 35.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "EUR",
+                            ImageUrl = "/items/de-drone.jpg",
+                            Market = "DE",
+                            Title = "Beamer"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111105"),
+                            Amount = 27.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "EUR",
+                            ImageUrl = "/items/de-tent.jpg",
+                            Market = "DE",
+                            Title = "Kajak"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111106"),
+                            Amount = 24.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "EUR",
+                            ImageUrl = "/items/de-camera.jpg",
+                            Market = "DE",
+                            Title = "Fahrrad"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111107"),
+                            Amount = 15.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "EUR",
+                            ImageUrl = "/items/de-tent.jpg",
+                            Market = "DE",
+                            Title = "Grill"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111108"),
+                            Amount = 9.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "EUR",
+                            ImageUrl = "/items/de-drone.jpg",
+                            Market = "DE",
+                            Title = "Lautsprecher"
+                        },
+                        new
+                        {
+                            Id = new Guid("11111111-1111-1111-1111-111111111109"),
+                            Amount = 7.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "EUR",
+                            ImageUrl = "/items/de-camera.jpg",
+                            Market = "DE",
+                            Title = "Schlafsack"
+                        },
+                        new
+                        {
                             Id = new Guid("22222222-2222-2222-2222-222222222201"),
                             Amount = 50.00m,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
@@ -124,6 +184,76 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/us-tent.jpg",
                             Market = "US",
                             Title = "Tent"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-2222-2222-222222222203"),
+                            Amount = 95.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            ImageUrl = "/items/us-camera.jpg",
+                            Market = "US",
+                            Title = "Drone"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-2222-2222-222222222204"),
+                            Amount = 14.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            ImageUrl = "/items/us-tent.jpg",
+                            Market = "US",
+                            Title = "Tripod"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-2222-2222-222222222205"),
+                            Amount = 38.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            ImageUrl = "/items/us-camera.jpg",
+                            Market = "US",
+                            Title = "Projector"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-2222-2222-222222222206"),
+                            Amount = 30.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            ImageUrl = "/items/us-tent.jpg",
+                            Market = "US",
+                            Title = "Kayak"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-2222-2222-222222222207"),
+                            Amount = 26.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            ImageUrl = "/items/us-camera.jpg",
+                            Market = "US",
+                            Title = "Bike"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-2222-2222-222222222208"),
+                            Amount = 16.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            ImageUrl = "/items/us-tent.jpg",
+                            Market = "US",
+                            Title = "Grill"
+                        },
+                        new
+                        {
+                            Id = new Guid("22222222-2222-2222-2222-222222222209"),
+                            Amount = 11.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "USD",
+                            ImageUrl = "/items/us-camera.jpg",
+                            Market = "US",
+                            Title = "Speaker"
                         },
                         new
                         {
@@ -147,6 +277,76 @@ namespace Catalog.Api.Data.Migrations
                         },
                         new
                         {
+                            Id = new Guid("33333333-3333-3333-3333-333333333303"),
+                            Amount = 2800.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "TRY",
+                            ImageUrl = "/items/tr-camera.jpg",
+                            Market = "TR",
+                            Title = "Drone"
+                        },
+                        new
+                        {
+                            Id = new Guid("33333333-3333-3333-3333-333333333304"),
+                            Amount = 420.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "TRY",
+                            ImageUrl = "/items/tr-tent.jpg",
+                            Market = "TR",
+                            Title = "Tripod"
+                        },
+                        new
+                        {
+                            Id = new Guid("33333333-3333-3333-3333-333333333305"),
+                            Amount = 1150.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "TRY",
+                            ImageUrl = "/items/tr-camera.jpg",
+                            Market = "TR",
+                            Title = "Projeksiyon"
+                        },
+                        new
+                        {
+                            Id = new Guid("33333333-3333-3333-3333-333333333306"),
+                            Amount = 900.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "TRY",
+                            ImageUrl = "/items/tr-tent.jpg",
+                            Market = "TR",
+                            Title = "Kano"
+                        },
+                        new
+                        {
+                            Id = new Guid("33333333-3333-3333-3333-333333333307"),
+                            Amount = 780.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "TRY",
+                            ImageUrl = "/items/tr-camera.jpg",
+                            Market = "TR",
+                            Title = "Bisiklet"
+                        },
+                        new
+                        {
+                            Id = new Guid("33333333-3333-3333-3333-333333333308"),
+                            Amount = 350.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "TRY",
+                            ImageUrl = "/items/tr-tent.jpg",
+                            Market = "TR",
+                            Title = "Mangal"
+                        },
+                        new
+                        {
+                            Id = new Guid("33333333-3333-3333-3333-333333333309"),
+                            Amount = 300.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "TRY",
+                            ImageUrl = "/items/tr-camera.jpg",
+                            Market = "TR",
+                            Title = "Hoparlör"
+                        },
+                        new
+                        {
                             Id = new Guid("44444444-4444-4444-4444-444444444401"),
                             Amount = 4500.00m,
                             CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
@@ -164,6 +364,76 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/ru-tent.jpg",
                             Market = "RU",
                             Title = "Палатка"
+                        },
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-444444444403"),
+                            Amount = 8500.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "RUB",
+                            ImageUrl = "/items/ru-camera.jpg",
+                            Market = "RU",
+                            Title = "Дрон"
+                        },
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-444444444404"),
+                            Amount = 1300.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "RUB",
+                            ImageUrl = "/items/ru-tent.jpg",
+                            Market = "RU",
+                            Title = "Штатив"
+                        },
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-444444444405"),
+                            Amount = 3400.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "RUB",
+                            ImageUrl = "/items/ru-camera.jpg",
+                            Market = "RU",
+                            Title = "Проектор"
+                        },
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-444444444406"),
+                            Amount = 2700.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "RUB",
+                            ImageUrl = "/items/ru-tent.jpg",
+                            Market = "RU",
+                            Title = "Каяк"
+                        },
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-444444444407"),
+                            Amount = 2400.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "RUB",
+                            ImageUrl = "/items/ru-camera.jpg",
+                            Market = "RU",
+                            Title = "Велосипед"
+                        },
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-444444444408"),
+                            Amount = 1100.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "RUB",
+                            ImageUrl = "/items/ru-tent.jpg",
+                            Market = "RU",
+                            Title = "Гриль"
+                        },
+                        new
+                        {
+                            Id = new Guid("44444444-4444-4444-4444-444444444409"),
+                            Amount = 950.00m,
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Currency = "RUB",
+                            ImageUrl = "/items/ru-camera.jpg",
+                            Market = "RU",
+                            Title = "Колонка"
                         });
                 });
 #pragma warning restore 612, 618

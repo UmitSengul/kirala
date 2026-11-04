@@ -25,20 +25,22 @@ Müşteri seçtiği pazardaki ekipmanları sayfalar halinde görebilsin. Bu dili
 ## Seed
 | Pazar | Para | Ürünler |
 |---|---|---|
-| DE | EUR | Kamera 45.00 · Çadır 18.00 · Drone 90.00 |
-| US | USD | Camera 50.00 · Tent 20.00 |
-| TR | TRY | Kamera 1500.00 · Çadır 600.00 |
-| RU | RUB | Камера 4500.00 · Палатка 1800.00 |
+| DE | EUR | Kamera 45 · Çadır 18 · Drone 90 · Beamer 35 · Kajak 27 · Fahrrad 24 · Grill 15 · Lautsprecher 9 · Schlafsack 7 |
+| US | USD | Camera 50 · Tent 20 · Drone 95 · Tripod 14 · Projector 38 · Kayak 30 · Bike 26 · Grill 16 · Speaker 11 |
+| TR | TRY | Kamera 1500 · Çadır 600 · Drone 2800 · Tripod 420 · Projeksiyon 1150 · Kano 900 · Bisiklet 780 · Mangal 350 · Hoparlör 300 |
+| RU | RUB | Камера 4500 · Палатка 1800 · Дрон 8500 · Штатив 1300 · Проектор 3400 · Каяк 2700 · Велосипед 2400 · Гриль 1100 · Колонка 950 |
+
+> **rev 3 (P1):** Her pazarda 9 ürün. Gerekçe: `specs/0004-*` liste sayfası gerçek sayfalama göstermeli (6 + 3); 3 ürünle sayfalama testi boş olurdu.
 
 ## Acceptance Criteria
 | ID | Kriter |
 |---|---|
-| AC-1 | `X-Market: DE` + parametresiz → 200; page=1, pageSize=20, totalCount=3 |
+| AC-1 | `X-Market: DE` + parametresiz → 200; page=1, pageSize=20, totalCount=9 |
 | AC-2 | `pageSize=101` → 400 `request.invalid` + `errors.pageSize` |
 | AC-3 | `page=0` veya `pageSize=0` → 400 + ilgili `errors` alanı |
 | AC-4 | `X-Market` yok → 400 `market.required`; `XX` → 400 `market.unknown` |
 | AC-5 | Para `amount` (number) + `currency`; DE:EUR, US:USD, TR:TRY, RU:RUB |
-| AC-6 | Yalnız istenen pazar; DE `pageSize=2` → 2 öğe, totalCount=3 |
+| AC-6 | Yalnız istenen pazar; DE `pageSize=2` → 2 öğe, totalCount=9 |
 | AC-7 | Hata `application/problem+json`; `code` + `title`; stack trace yok |
 | AC-8 | `X-Market: " de "` → 200 (trim + case-insensitive) |
 | AC-9 | `page=abc` veya `pageSize=abc` → 400 + `errors.<alan>` |

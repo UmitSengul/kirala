@@ -1,4 +1,5 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { Link } from "@/i18n/navigation";
 import { ItemCard } from "@/components/item-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { fetchItems } from "@/lib/catalog";
@@ -75,7 +76,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
         <div className="mx-auto max-w-6xl">
           <div className="mb-6 flex items-baseline justify-between">
             <h2 className="text-2xl font-extrabold tracking-tight">{featured("title")}</h2>
-            <span className="text-sm font-semibold text-[var(--brand)]">{featured("all")} →</span>
+            <Link href="/items" className="text-sm font-semibold text-[var(--brand)]">
+              {featured("all")} →
+            </Link>
           </div>
           {catalog.items.length === 0 ? (
             <EmptyState title={states("emptyTitle")} text={states("emptyText")} />

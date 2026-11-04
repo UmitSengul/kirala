@@ -16,7 +16,7 @@ public class PersistenceTests : IClassFixture<CatalogFixture>
     public PersistenceTests(CatalogFixture fixture) => _fixture = fixture;
 
     [Fact]
-    public async Task P_1_Migration_Seeds_Nine_Items()
+    public async Task P_1_Migration_Seeds_Thirty_Six_Items()
     {
         Guid[] seededIds =
         [
@@ -37,7 +37,7 @@ public class PersistenceTests : IClassFixture<CatalogFixture>
 
         // Testler bu veritabanına kendi kayıtlarını ekleyebilir; burada tohumun tamamı aranır.
         Assert.All(seededIds, id => Assert.Contains(id, storedIds));
-        Assert.Equal(3, storedIds.Count(id => id.ToString().StartsWith("11111111", StringComparison.Ordinal)));
+        Assert.Equal(9, storedIds.Count(id => id.ToString().StartsWith("11111111", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public class PersistenceTests : IClassFixture<CatalogFixture>
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = body.RootElement;
 
-        Assert.Equal(3, root.GetProperty("totalCount").GetInt32());
+        Assert.Equal(10, root.GetProperty("totalCount").GetInt32());
 
         var added = root.GetProperty("items")
             .EnumerateArray()
@@ -108,18 +108,27 @@ public class PersistenceTests : IClassFixture<CatalogFixture>
     }
 
     [Fact]
-    public async Task P_4_Seeded_Items_Have_Distinct_Card_Images()
+    public async Task P_4_Every_Seeded_Item_Has_A_Card_Image()
     {
         await using var db = _fixture.Database.CreateDbContext();
 
+        // Yalnız tohum satırları: testler aynı veritabanına kendi kayıtlarını ekleyebilir
+        // (onlarda image_url yok). Tohumun sabit zaman damgası ayırt edicidir.
+        var seededAt = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
         var imageUrls = await db.Items
             .AsNoTracking()
+            .Where(item => item.CreatedAt == seededAt)
             .Select(item => item.ImageUrl)
             .ToListAsync();
 
+        Assert.Equal(36, imageUrls.Count);
         Assert.All(imageUrls, url => Assert.False(string.IsNullOrWhiteSpace(url)));
         Assert.All(imageUrls, url => Assert.StartsWith("/items/", url!));
-        Assert.Equal(imageUrls.Count, imageUrls.Distinct().Count());
+
+        // Görseller bilinçli olarak paylaşılır (9 CC0 dosyası); önemli olan her ürünün görseli olması
+        // ve bedava sağlayıcıdan gelen dosya sayısının sabit kalması.
+        Assert.Equal(9, imageUrls.Distinct().Count());
     }
 
     [Fact]

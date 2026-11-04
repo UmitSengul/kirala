@@ -67,5 +67,15 @@
     "notFoundTitle": "Item not found",
     "notFoundText": "This item may belong to another market or no longer exist.",
     "backHome": "Back to home"
+  },
+  "list": {
+    "title": "Equipment",
+    "subtitle": "Every listing in your market, page by page.",
+    "page": "Page {page} of {total}",
+    "prev": "Previous",
+    "next": "Next",
+    "emptyTitle": "No equipment on this page",
+    "emptyText": "This page is out of range.",
+    "firstPage": "Back to page 1"
   }
 }

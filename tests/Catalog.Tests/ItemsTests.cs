@@ -51,8 +51,8 @@ public class ItemsTests : IClassFixture<CatalogFixture>
 
         Assert.Equal(1, root.GetProperty("page").GetInt32());
         Assert.Equal(20, root.GetProperty("pageSize").GetInt32());
-        Assert.Equal(3, root.GetProperty("totalCount").GetInt32());
-        Assert.Equal(3, root.GetProperty("items").GetArrayLength());
+        Assert.Equal(9, root.GetProperty("totalCount").GetInt32());
+        Assert.Equal(9, root.GetProperty("items").GetArrayLength());
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public class ItemsTests : IClassFixture<CatalogFixture>
         var items = root.GetProperty("items");
 
         Assert.Equal(2, items.GetArrayLength());
-        Assert.Equal(3, root.GetProperty("totalCount").GetInt32());
+        Assert.Equal(9, root.GetProperty("totalCount").GetInt32());
         Assert.All(items.EnumerateArray(), item =>
             Assert.Equal("EUR", item.GetProperty("price").GetProperty("currency").GetString()));
     }
@@ -194,7 +194,7 @@ public class ItemsTests : IClassFixture<CatalogFixture>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         using var body = await ReadJsonAsync(response);
-        Assert.Equal(3, body.RootElement.GetProperty("totalCount").GetInt32());
+        Assert.Equal(9, body.RootElement.GetProperty("totalCount").GetInt32());
     }
 
     [Theory]
@@ -224,7 +224,7 @@ public class ItemsTests : IClassFixture<CatalogFixture>
         var root = body.RootElement;
 
         Assert.Equal(0, root.GetProperty("items").GetArrayLength());
-        Assert.Equal(3, root.GetProperty("totalCount").GetInt32());
+        Assert.Equal(9, root.GetProperty("totalCount").GetInt32());
         Assert.Equal(page, root.GetProperty("page").GetInt32());
         Assert.Equal(20, root.GetProperty("pageSize").GetInt32());
     }
