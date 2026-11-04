@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <!-- Paket sürümleri P1'de buraya eklenecek; projelerde sürüm yazılmaz. -->
+  <ItemGroup>
+  </ItemGroup>
+</Project>
