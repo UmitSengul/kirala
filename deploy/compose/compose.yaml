@@ -71,11 +71,12 @@ services:
       - ../../infra/keycloak:/opt/keycloak/data/import:ro,Z
     healthcheck:
       # curl yerine bash /dev/tcp: /health/ready durum satırında 200 aranır.
+      # $$line: compose interpolasyonunu atlatır; "$line" yazılırsa değişken boşalır ve healthcheck hiç geçmez.
       test:
         - CMD
         - bash
         - -c
-        - 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "HEAD /health/ready HTTP/1.0\r\n\r\n" >&3 && IFS= read -r line <&3 && [[ "$line" == *" 200 "* ]]'
+        - 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "HEAD /health/ready HTTP/1.0\r\n\r\n" >&3 && IFS= read -r line <&3 && [[ "$$line" == *" 200 "* ]]'
       interval: 10s
       timeout: 5s
       retries: 12
