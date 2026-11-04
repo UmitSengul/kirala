@@ -1,5 +1,10 @@
 # Yerel geliştirme: servis başına ayrı Postgres (plan K6).
 # Tek Postgres topolojisi için compose.yaml --profile single kullanılır.
+#
+# NOT (P1): uygulama servisleri (catalog, availability, web) henüz yalnız "single"
+# topolojisine bağlı. Split topolojide connection string'lerin bu dosyada override
+# edilmesi + depends_on'un postgres-catalog/postgres-availability'ye çevrilmesi
+# gerekiyor; P4 (gateway) ile birlikte yapılacak.
 
 services:
   postgres-catalog:

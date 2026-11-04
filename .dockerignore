@@ -1,0 +1,14 @@
+# Depo kökü bağlamı için: imaja girmemesi gerekenler.
+.git
+.github
+**/bin
+**/obj
+**/node_modules
+frontend/.next
+frontend/public/.next
+.nuget-packages
+.dotnet-home
+.npm-cache
+volumes
+*.log
+.env

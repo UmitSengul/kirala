@@ -11,7 +11,7 @@
 | Faz | Kapsam | Durum |
 |---|---|---|
 | P0 | Repo, AGENTS, ADR 0001–0005, sözleşmeler, compose, CI, nginx, frontend kabuğu (4 dil) | ✅ |
-| P1 | Catalog: liste + kalıcılık + görseller + detay + `/items` sayfası + sayfalama | ✅ 46 test |
+| P1 | Catalog + `/items` sayfası + sayfalama + edge alt alan adları + servisler compose'da | ✅ 46 test |
 | P2 | Availability çekirdeği (hold, yarış, TTL, DST) | ✅ 40 test |
 | P2 | Keycloak realm + roller + istemciler + smoke | ✅ |
 | P2 | gRPC yüzeyi (AC-10) | ✅ 46 test |
@@ -181,6 +181,18 @@
 - **Çözüm:** Paket daraltıldı (dosya listesi + kapılar), QA'ya yazma izni açıkça yasaklandı.
 - **Ders:** Paket sınırı = kalite. Geniş paket, ajanı mimar olmaya iter.
 
+### INC-27 — Docker Desktop köprü ağında dış DNS yok (P1)
+- **Belirti:** `docker compose build` → `NU1301: Unable to load the service index for api.nuget.org`; `wget: bad address`.
+- **Kök neden:** Build konteyneri köprü ağında dışarıyı çözemiyor (host ağında sorun yok; `--dns 1.1.1.1` de çözmedi). Aynı ağda `npm ci` de aynı duvara çarpar.
+- **Çözüm:** İmajlar host ağıyla derlendi: `docker build --network=host -f <Dockerfile> -t kirala-<servis> .`. `compose build.network: host` **yetmez** — BuildKit `--allow=network.host` istiyor, compose build bunu geçiremiyor (INC-28).
+- **Ders:** Çalışma zamanı ağıyla derleme ağı ayrı sorunlardır; "imaj derlendi" ≠ "konteyner çalışır".
+
+### INC-28 — `docker compose build` + `network: host` entitlement hatası (P1)
+- **Belirti:** `additional privileges requested: pass "--allow=network.host"`; compose v5.6.1 `build` bu bayrağı kabul etmiyor.
+- **Kök neden:** Compose, `buildx bake` üzerinden derliyor; entitlement bayrağı bake'ta var, compose CLI'da yok.
+- **Çözüm:** Derleme klasik `docker build --network=host` ile yapılıp imajlar `kirala-<servis>` olarak etiketlendi; `docker compose up -d` hazır imajları kullandı. Runbook'a yazıldı.
+- **Ders:** Araç zinciri bir adımı desteklemiyorsa **etrafından dolanan belgelenmiş bir yol** bırak; sessizce "elle yaptım" deme.
+
 ### INC-26 — Seed sayısı testlere gömülüydü (P1, `MoreSeedItems`)
 - **Belirti:** Liste sayfası için pazarda 9 ürün gerekti (6 + 3). Seed büyütülünce **5 test** kırıldı (`totalCount` 3, P_1 "9 ürün", P_4 "36 farklı görsel").
 - **Kök neden:** Testler davranış yerine **veri sayısına** bağlanmıştı; P_4 ayrıca her ürünün ayrı görseli olmasını varsayıyordu (9 CC0 dosyası 36 ürüne yetmez).
@@ -214,6 +226,7 @@
 | 7 | Nginx pazar alt alanları servislere bağlı değil | `us/de/tr/ru.kirala.test` yönlenmiyor | P4 Gateway |
 | 8 | `docs/testing.md` ↔ FluentAssertions uyuşmazlığı (INC-14) | Doküman yanıltıcı | Karar bekliyor |
 | 9 | `sync-desktop.sh` `SSH_OPTS` yoksa sessizce 255 (INC-02) | Kullanım hatası | Script'e uyarı |
+| 14 | İmaj derlemesi host ağı gerektiriyor (INC-27/28) | CI'da imaj build yok; yerelde elle build | Dockerfile'ı CI'a taşırken çöz |
 | 13 | Liste sayfası iskeleti yok (`items/` altına `loading.tsx` konamaz, INC-12) | İlk yükleme boş | Route group gerekirse |
 | 10 | TLS yok (HTTP-only) | P8'de mkcert/gerçek sertifika | P8 |
 | 11 | `GetCalendar` `Unimplemented` (INC-24) | Takvim ucu kullanılamaz | Catalog `time_zone` + bağlama |
@@ -223,7 +236,7 @@
 
 ## 5. Sıradaki işler
 
-1. **P1 kalanı:** Nginx pazar alt alanları (`us/de/tr/ru.kirala.test`); Catalog + Availability servislerinin compose'a girmesi (Dockerfile + healthcheck).
+1. **P1 kapandı.** Sıradaki: **P3 Booking** (hold → rezervasyon, saga, outbox, `Idempotency-Key`).
 2. **P3 — Booking:** hold → rezervasyon, saga, outbox, idempotency (`Idempotency-Key`), Payment iskeleti.
 3. **ADR-0006:** hold TTL'in Postgres'te tutulması (D-P2-1) — Redis ertelendi, yazılmalı.
 

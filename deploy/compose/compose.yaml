@@ -82,13 +82,51 @@ services:
       retries: 12
       start_period: 30s
 
+  catalog:
+    build:
+      context: ../..
+      dockerfile: src/Services/Catalog/Catalog.Api/Dockerfile
+      # Docker Desktop köprü ağında dış DNS bozuk (INC-27): restore için host ağı.
+      network: host
+    environment:
+      ConnectionStrings__Catalog: Host=postgres;Port=5432;Database=catalog;Username=catalog;Password=${CATALOG_DB_PASSWORD:-catalog_dev}
+      # Yerel geliştirme: boş şemayı migration ile kur (üretimde kapalı).
+      MigrateOnStartup: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  availability:
+    build:
+      context: ../..
+      dockerfile: src/Services/Availability/Availability.Api/Dockerfile
+      network: host
+    environment:
+      ConnectionStrings__Availability: Host=postgres;Port=5432;Database=availability;Username=availability;Password=${AVAILABILITY_DB_PASSWORD:-availability_dev}
+      MigrateOnStartup: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+      network: host
+    environment:
+      # Sunucu tarafı fetch: tarayıcıya sızmaz.
+      CATALOG_API_URL: http://catalog:8080
+    depends_on:
+      catalog:
+        condition: service_healthy
+
   nginx:
     image: nginx:1.29
     # Yerel gelistirme HTTP; TLS desktop/P8 asamasinda eklenecek.
     ports: ["8080:80"]
     volumes:
       - ../../infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro,Z
-    depends_on: [keycloak]
+    depends_on: [keycloak, web]
 
 volumes:
   pg_single:

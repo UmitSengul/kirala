@@ -16,6 +16,13 @@ builder.Services.AddDbContext<CatalogDbContext>((services, options) =>
 
 var app = builder.Build();
 
+// Geliştirme kolaylığı: konteynerde şema boş gelirse uygulama ayağa kalksın (varsayılan kapalı).
+if (app.Configuration.GetValue<bool>("MigrateOnStartup"))
+{
+    using var scope = app.Services.CreateScope();
+    scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Database.Migrate();
+}
+
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapItemsEndpoints();
 

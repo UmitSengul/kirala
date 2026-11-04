@@ -4,23 +4,56 @@
 ```bash
 cd deploy/compose
 cp .env.example .env
-docker compose -f compose.yaml --profile single up -d     # tek Postgres
-# veya
+docker compose -f compose.yaml --profile single up -d     # tek Postgres + uygulama servisleri
+# veya (uygulama servisleri henüz yalnız "single" topolojisinde)
 docker compose -f compose.yaml -f compose.db-split.yaml --profile split up -d
 ```
 
+Şema boşsa `MigrateOnStartup=true` ile migration uygulanır (yalnız yerel geliştirme; üretimde kapalı).
+
+> **İmaj derleme (INC-27/28):** Docker Desktop köprü ağında dış DNS yok; `docker compose build`
+> BuildKit entitlement istediği için çalışmaz. İmajları host ağıyla derleyip etiketleyin:
+> ```bash
+> docker build --network=host -f src/Services/Catalog/Catalog.Api/Dockerfile  -t kirala-catalog      .
+> docker build --network=host -f src/Services/Availability/Availability.Api/Dockerfile -t kirala-availability .
+> docker build --network=host -f frontend/Dockerfile -t kirala-web frontend
+> ```
+> Sonra `docker compose ... up -d` hazır imajları kullanır.
+
 ## Sağlık
-- Nginx: http://localhost:8080/healthz
-- RabbitMQ: http://localhost:15672 (kirala / .env)
-- Keycloak: http://localhost:8081
+```bash
+docker compose -f compose.yaml ps                       # tümü "healthy" olmalı
+curl -s localhost:8080/healthz                          # nginx
+curl -s localhost:8081/realms/kirala | head -c 80       # keycloak realm
+```
+Servis uçları yalnız iç ağda (`catalog:8080`, `availability:8080`, `web:3000`); dışarıya
+yalnız nginx (8080) ve Keycloak (8081) açılır.
+
+## Pazar alt alan adları (P1)
+Edge, `Host` başlığından pazarı çözer ve `X-Market` üretir (ADR-0005):
+`us.` → US, `de.` → DE, `tr.` → TR, `ru.` → RU. Öncelik sırası **çerez → başlık → US**;
+kullanıcının pazar değiştirici seçimi (çerez) alt alan adını ezer.
+
+Yerel DNS (bir kez):
+```bash
+# /etc/hosts — sunucu IP'si desktop ise 10.200.0.2 yaz
+10.200.0.2  kirala.test us.kirala.test de.kirala.test tr.kirala.test ru.kirala.test
+```
+DNS olmadan da test edilir:
+```bash
+curl -s -H 'Host: de.kirala.test' http://localhost:8080/de/items | grep -o '45,00.€'
+```
 
 ## Sık sorunlar
 | Belirti | Olası neden | Çözüm |
 |---|---|---|
 | Port bağlanamıyor | Başka konteyner/yerel servis | `ss -ltnp` ile kontrol, portu değiştir |
-| Nginx 502 | web servisi yok (P0 normal) | P1'de `web` eklenince |
+| Nginx 502 | `web` konteyneri ayakta değil | `docker compose logs web`; `npm ci`/build hatası olabilir |
+| Sayfalar boş / 500 | `CATALOG_API_URL` yanlış | `web` env'inde `http://catalog:8080` olmalı |
 | Keycloak açılmıyor | 8081 dolu | `KEYCLOAK_PORT` ile değiştir |
+| Healthcheck hiç geçmiyor | Compose `$` interpolasyonu | Healthcheck'te `$$` kullan (INC-17) |
 | Postgres init çalışmadı | volume önceden var | `docker compose down -v` (veri kaybı!) |
+| Migration uygulanmadı | `MigrateOnStartup` kapalı | Env'i `true` yap veya `dotnet ef database update` |
 
 ## Sertifika (opsiyonel)
 Yerel geliştirme **HTTP** ile yapılır; mkcert gerekmez. TLS yalnızca desktop/P8 aşamasında:
