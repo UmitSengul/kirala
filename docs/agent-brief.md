@@ -23,6 +23,7 @@
 
 ## 4. Durma koşulları (Kural 0)
 - Spec'te cevapsız davranış.
+- Spec/plan literal ama ürün açısından yanlış görünüyorsa: **soru olarak sor**, risk listesine yazıp geçme (P2 dersi: "literal uyguladım" denen idempotency davranışı gerçek hataydı).
 - İki kaynak çelişkisi.
 - Yeni bağımlılık/altyapı ihtiyacı.
 - Yıkıcı/geri alınamaz işlem.

@@ -17,3 +17,4 @@
 - Assert zayıflatma, silme, skip **yasak**.
 - Zaman `FakeTimeProvider`; gerçek ağ yok (WireMock).
 - Test sayısı kalite değildir; kapsam ve sınır matrisi esastır.
+- **Altyapı değişikliği stub'la doğrulanmaz.** Compose/nginx/realm gibi konfigürasyonlar gerçek çalıştırmayla sınanır: `docker compose up` sonrası `docker compose ps` **healthy** olmalı, uç nokta 200 dönmeli. (P2 dersi: stub'ı geçen healthcheck, compose değişken interpolasyonu yüzünden canlıda hiç geçmiyordu.)

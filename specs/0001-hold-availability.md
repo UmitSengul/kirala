@@ -27,32 +27,41 @@ Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmad
 ## Acceptance Criteria
 | ID | Kriter | Test |
 |---|---|---|
-| AC-1 | Boş aralık sorgusu `available=true` döner | |
-| AC-2 | Rezerve aralıkla çakışan sorgu `available=false` + `conflict_reason=booked` | |
-| AC-3 | Müsait aralıkta hold oluşur; `expires_at` = now + TTL | |
-| AC-4 | 50 eşzamanlı hold isteğinden yalnız biri başarılı; diğerleri `ALREADY_EXISTS` | |
-| AC-5 | TTL dolunca envanter serbest kalır (FakeTimeProvider ile) | |
-| AC-6 | `ReleaseHold` iki kez çağrılınca ikinci kez yan etki yok | |
-| AC-7 | `ConfirmHold` sonrası aynı aralık başka hold'a kapalı | |
-| AC-8 | `end <= start` → `INVALID_ARGUMENT`; geçersiz `item_id` → `NOT_FOUND` | |
-| AC-9 | DST geçiş gününde (Europe/Berlin) gün sınırı doğru hesaplanır | |
-| AC-10 | gRPC çağrısı deadline olmadan reddedilir; iş hatası `google.rpc.Status` koduyla döner (`already_exists`, `invalid_argument`, `not_found`) | |
+| AC-1 | Boş aralık sorgusu `available=true` döner | `AvailabilityCoreTests.AC_1_bos_aralik_musait_doner` |
+| AC-2 | Rezerve aralıkla çakışan sorgu `available=false` + `conflict_reason=booked` | `AC_2_rezerve_aralikla_cakisan_sorgu_booked_doner`, `AC_2_held_aralikla_cakisan_sorgu_held_doner`, `AC_2_yan_yana_araliklar_cakismaz` |
+| AC-3 | Müsait aralıkta hold oluşur; `expires_at` = now + TTL | `HoldLifecycleTests.AC_3_hold_olusturur_ve_expires_at_now_arti_varsayilan_ttl`, `AC_3_ozel_ttl_ile_hold_olusturur` |
+| AC-4 | 50 eşzamanlı hold isteğinden yalnız biri başarılı; diğerleri `ALREADY_EXISTS` | `HoldConcurrencyTests.AC_4_50_paralel_istek_tek_kazanan` |
+| AC-5 | TTL dolunca envanter serbest kalır (FakeTimeProvider ile) | `AC_5_ttl_dolunca_envanter_serbest_kalir` |
+| AC-6 | `ReleaseHold` iki kez çağrılınca ikinci kez yan etki yok | `AC_6_release_iki_kez_cagrilinca_ikinci_kez_yan_etki_yok` |
+| AC-7 | `ConfirmHold` sonrası aynı aralık başka hold'a kapalı | `AC_7_confirm_sonrasi_aralik_baska_holde_kapali` |
+| AC-8 | `end <= start` → `INVALID_ARGUMENT`; geçersiz `item_id` → `NOT_FOUND` | `ValidationTests.AC_8_*` (period, ttl, idempotency, item_id) |
+| AC-9 | DST geçiş gününde (Europe/Berlin) gün sınırı doğru hesaplanır | `ItemCalendarTests.AC_9_dst_baslangici_23_saat`, `AC_9_dst_sonu_25_saat` |
+| AC-10 | gRPC çağrısı deadline olmadan reddedilir; iş hatası `google.rpc.Status` koduyla döner (`already_exists`, `invalid_argument`, `not_found`) | P2-A2 (paket onay bekliyor) |
 
 ## Definition of Done
-- [ ] AC-1…AC-10 testli ve yeşil
-- [ ] Çakışma testi DB kısıtını da kanıtlıyor (kısıt kaldırılınca kırmızı)
-- [ ] Sınır değerler: 0 dk, 1 dk, 90 gün, TTL+1 sn (D-P2-4)
-- [ ] Trace: Booking → Availability tek trace
-- [ ] Docs/ADR güncel
+- [x] AC-1…AC-9 testli ve yeşil (AC-10 P2-A2'de)
+- [x] Çakışma testi DB kısıtını da kanıtlıyor (kısıt kaldırılınca kırmızı — 50/50 kazandı)
+- [x] Sınır değerler: 0 dk, 1 dk, 90 gün, TTL+1 sn (D-P2-4)
+- [ ] Trace: Booking → Availability tek trace (P3)
+- [ ] Docs/ADR güncel — ADR-0006 (hold TTL Postgres'te) yazılacak
 
 ## Verification Evidence
-- ...
+- `./scripts/test.sh` → **86/86** (Catalog 46 + Availability 40).
+- Mutasyon: `ex_holds_period` kısıtı migration'dan çıkarılınca `AC_4…` kırmızı (beklenen 1 kazanan, gerçek 50) — test boş değil.
+- Gerçek DB (`availability`): `\d holds` → generated `period`, `ex_holds_period`, kısmi `ux_holds_idempotency_key`, `ck_holds_period`.
+- Host `:5081/health` → 200 (gerçek DB, Development).
+
+## Uygulama notları (plan D-P2-*'a göre)
+- `item_id` varlığı P2'de kontrol edilmiyor; `NOT_FOUND` yalnız biçimsel geçersizlik (D-P2-5).
+- `Release`, süresi dolmuş hold'da `released=false` döner (yan etki yok); `Confirm` `hold_not_found`.
+- İdempotency yalnız **aktif** hold'u replay eder; `expired`/`released` kayıt yeni hold üretir (kısmi unique index).
+- `end_at < start_at` generated `tstzrange` yüzünden SQLSTATE **22000** ile, `end_at == start_at` ise **23514** ile reddedilir; ikisi de DB'de.
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon | |
-| Düzeltme turu | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon | 2 (AC-10 eklendi, DoD sınırları netleşti) |
+| Düzeltme turu | 1 (insan incelemesi → 2 bulgu, tek turda kapandı) |
+| Bulgu gerçek/gürültü | 2 / 0 |
+| Regresyon | 0 (Catalog 46/46 korundu) |
+| Kaçan hata | 2 (idempotency terminal hold; DB period check) — ikisi de ajanın kendi risk listesindeydi |
