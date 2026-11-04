@@ -1,12 +1,8 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
-
-const ITEMS = [
-  { title: "Canon EOS R6", meta: "İstanbul · Kadıköy", price: "₺450", tag: "Kamera" },
-  { title: "4 kişilik dome çadır", meta: "İzmir · Çeşme", price: "₺180", tag: "Kamp" },
-  { title: "DJI Air 3", meta: "Ankara · Çankaya", price: "₺900", tag: "Drone" },
-];
+import { ItemCard } from "@/components/item-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { fetchItems } from "@/lib/catalog";
+import { resolveMarket } from "@/lib/market";
 
 export default async function HomePage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -17,6 +13,11 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
   const featured = await getTranslations({ locale, namespace: "featured" });
   const how = await getTranslations({ locale, namespace: "how" });
   const cta = await getTranslations({ locale, namespace: "cta" });
+  const states = await getTranslations({ locale, namespace: "states" });
+  const itemT = await getTranslations({ locale, namespace: "item" });
+
+  const market = await resolveMarket();
+  const catalog = await fetchItems(market, locale);
 
   return (
     <>
@@ -76,20 +77,20 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
             <h2 className="text-2xl font-extrabold tracking-tight">{featured("title")}</h2>
             <span className="text-sm font-semibold text-[var(--brand)]">{featured("all")} →</span>
           </div>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {ITEMS.map((item) => (
-              <Card key={item.title}>
-                <div className="flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-[#2f4a43] to-[#6f8f7f]">
-                  <Badge>{item.tag}</Badge>
-                </div>
-                <div className="p-4">
-                  <h3 className="font-bold">{item.title}</h3>
-                  <p className="mt-1 text-sm text-[var(--muted)]">{item.meta}</p>
-                  <p className="mt-3 font-extrabold">{item.price} <span className="text-xs font-semibold text-[var(--muted)]">/ gün</span></p>
-                </div>
-              </Card>
-            ))}
-          </div>
+          {catalog.items.length === 0 ? (
+            <EmptyState title={states("emptyTitle")} text={states("emptyText")} />
+          ) : (
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {catalog.items.map((item) => (
+                <ItemCard
+                  key={item.id}
+                  item={item}
+                  locale={locale}
+                  perDay={itemT("perDay")}
+                />
+              ))}
+            </div>
+          )}
         </div>
       </section>
 

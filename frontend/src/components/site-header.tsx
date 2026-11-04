@@ -1,18 +1,12 @@
 import { getTranslations } from "next-intl/server";
-import { cookies } from "next/headers";
 import { Link } from "@/i18n/navigation";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { MarketSwitcher } from "@/components/market-switcher";
-
-const MARKETS = ["US", "DE", "TR", "RU"] as const;
+import { resolveMarket } from "@/lib/market";
 
 export async function SiteHeader({ locale }: { locale: string }) {
   const t = await getTranslations({ locale, namespace: "nav" });
-  const cookieStore = await cookies();
-  const raw = cookieStore.get("market")?.value?.toUpperCase();
-  const market = MARKETS.includes(raw as (typeof MARKETS)[number])
-    ? (raw as (typeof MARKETS)[number])
-    : "US";
+  const market = await resolveMarket();
 
   return (
     <header className="sticky top-0 z-50 border-b border-[var(--line)] bg-[rgba(250,248,244,0.86)] backdrop-blur">

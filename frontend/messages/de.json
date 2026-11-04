@@ -19,6 +19,7 @@
     "cancelText": "Storniere vor der Abholung gemäß Richtlinie."
   },
   "featured": { "title": "Ausgewählte Ausrüstung", "all": "Alle ansehen" },
+  "item": { "perDay": "Tag", "from": "ab" },
   "how": {
     "title": "So funktioniert's",
     "step1Title": "Termine wählen",

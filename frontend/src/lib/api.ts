@@ -6,7 +6,13 @@ export type Problem = {
   errors?: Record<string, string[]>;
 };
 
-const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+// Sunucu tarafı adres (compose'da http://catalog:8080). Tarayıcıdan çağrı yapılmaz.
+const baseUrl =
+  process.env.CATALOG_API_URL ??
+  process.env.NEXT_PUBLIC_API_URL ??
+  "http://localhost:5080";
+
+const timeoutMs = Number(process.env.API_TIMEOUT_MS ?? 5000);
 
 export class ApiError extends Error {
   constructor(public readonly problem: Problem) {
@@ -23,6 +29,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.headers ?? {}),
     },
     cache: "no-store",
+    signal: init?.signal ?? AbortSignal.timeout(timeoutMs),
   });
 
   if (!response.ok) {

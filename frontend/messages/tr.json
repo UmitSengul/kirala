@@ -19,6 +19,7 @@
     "cancelText": "Teslim almadan önce politika kadarını geri al."
   },
   "featured": { "title": "Öne çıkan ekipmanlar", "all": "Tümünü gör" },
+  "item": { "perDay": "gün", "from": "başlangıç" },
   "how": {
     "title": "Nasıl çalışır?",
     "step1Title": "Tarih seç",

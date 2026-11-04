@@ -19,6 +19,7 @@
     "cancelText": "Cancel before pickup under the policy."
   },
   "featured": { "title": "Featured gear", "all": "See all" },
+  "item": { "perDay": "day", "from": "from" },
   "how": {
     "title": "How it works",
     "step1Title": "Pick dates",
