@@ -36,26 +36,28 @@ Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmad
 | AC-7 | `ConfirmHold` sonrası aynı aralık başka hold'a kapalı | `AC_7_confirm_sonrasi_aralik_baska_holde_kapali` |
 | AC-8 | `end <= start` → `INVALID_ARGUMENT`; geçersiz `item_id` → `NOT_FOUND` | `ValidationTests.AC_8_*` (period, ttl, idempotency, item_id) |
 | AC-9 | DST geçiş gününde (Europe/Berlin) gün sınırı doğru hesaplanır | `ItemCalendarTests.AC_9_dst_baslangici_23_saat`, `AC_9_dst_sonu_25_saat` |
-| AC-10 | gRPC çağrısı deadline olmadan reddedilir; iş hatası `google.rpc.Status` koduyla döner (`already_exists`, `invalid_argument`, `not_found`) | P2-A2 (paket onay bekliyor) |
+| AC-10 | gRPC çağrısı deadline olmadan reddedilir; iş hatası `google.rpc.Status` koduyla döner (`already_exists`, `invalid_argument`, `not_found`) | `GrpcSurfaceTests.AC_10_*` (6 vaka, gerçek `GrpcChannel`) |
 
 ## Definition of Done
-- [x] AC-1…AC-9 testli ve yeşil (AC-10 P2-A2'de)
+- [x] AC-1…AC-10 testli ve yeşil
 - [x] Çakışma testi DB kısıtını da kanıtlıyor (kısıt kaldırılınca kırmızı — 50/50 kazandı)
 - [x] Sınır değerler: 0 dk, 1 dk, 90 gün, TTL+1 sn (D-P2-4)
 - [ ] Trace: Booking → Availability tek trace (P3)
 - [ ] Docs/ADR güncel — ADR-0006 (hold TTL Postgres'te) yazılacak
 
 ## Verification Evidence
-- `./scripts/test.sh` → **86/86** (Catalog 46 + Availability 40).
+- `./scripts/test.sh` → **92/92** (Catalog 46 + Availability 46).
 - Mutasyon: `ex_holds_period` kısıtı migration'dan çıkarılınca `AC_4…` kırmızı (beklenen 1 kazanan, gerçek 50) — test boş değil.
 - Gerçek DB (`availability`): `\d holds` → generated `period`, `ex_holds_period`, kısmi `ux_holds_idempotency_key`, `ck_holds_period`.
 - Host `:5081/health` → 200 (gerçek DB, Development).
+- gRPC yüzeyi: 4 RPC gerçek kanal üzerinden doğrulandı; `GetCalendar` bilinçli olarak `Unimplemented` (D-P2-3 — tz kaynağı yok).
 
 ## Uygulama notları (plan D-P2-*'a göre)
 - `item_id` varlığı P2'de kontrol edilmiyor; `NOT_FOUND` yalnız biçimsel geçersizlik (D-P2-5).
 - `Release`, süresi dolmuş hold'da `released=false` döner (yan etki yok); `Confirm` `hold_not_found`.
 - İdempotency yalnız **aktif** hold'u replay eder; `expired`/`released` kayıt yeni hold üretir (kısmi unique index).
 - `end_at < start_at` generated `tstzrange` yüzünden SQLSTATE **22000** ile, `end_at == start_at` ise **23514** ile reddedilir; ikisi de DB'de.
+- `GetCalendar` sözleşmede var ama P2'de `Unimplemented`; UTC varsayımı yapılmadı (yanlış gün sınırı sessiz hata olurdu).
 
 ## Scorecard
 | Metrik | Değer |

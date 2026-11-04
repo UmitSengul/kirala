@@ -14,11 +14,11 @@
 | P1 | Catalog: liste + kalıcılık + görseller + detay sayfası | ✅ 46 test |
 | P2 | Availability çekirdeği (hold, yarış, TTL, DST) | ✅ 40 test |
 | P2 | Keycloak realm + roller + istemciler + smoke | ✅ |
-| P2 | gRPC yüzeyi (AC-10) | 🚧 devam ediyor |
+| P2 | gRPC yüzeyi (AC-10) | ✅ 46 test |
 | P3 | Booking + saga + outbox | ⬜ |
 | P4–P7 | Payment, Search, Notification, Gateway, Web/BFF | ⬜ |
 
-**Kapılar:** `./scripts/test.sh` → **86/86** (Catalog 46 + Availability 40). Mutasyon: `ex_holds_period` kaldırılınca AC-4 kırmızı (1 yerine 50 kazanan).
+**Kapılar:** `./scripts/test.sh` → **92/92** (Catalog 46 + Availability 46). Mutasyon: `ex_holds_period` kaldırılınca AC-4 kırmızı (1 yerine 50 kazanan).
 
 **Çalışan ortam:** Kod laptop'ta (`~/Belgeler/.../kirala`), çalıştırma desktop'ta (`umit@10.200.0.2:~/kirala`).
 - Desktop: 5 Postgres DB (`catalog`, `availability`, `booking`, `payment`, `keycloak`), Redis 8, RabbitMQ 4, Keycloak 26 (healthy, `kirala` realm yüklü), nginx 1.29.
@@ -181,6 +181,18 @@
 - **Çözüm:** Paket daraltıldı (dosya listesi + kapılar), QA'ya yazma izni açıkça yasaklandı.
 - **Ders:** Paket sınırı = kalite. Geniş paket, ajanı mimar olmaya iter.
 
+### INC-24 — GetCalendar: UTC varsayımı mı, `Unimplemented` mı? (P2, `89760bf`)
+- **Belirti:** Sözleşmede 5 RPC var; `GetCalendar` için ekipman saat dilimi kaynağı yok (D-P2-3). Ajan uydurma bir tz ile implemente etmeyi reddetti ve **sordu**.
+- **Kök neden:** Takvim gün sınırı ekipmanın saat diliminde olmalı; Catalog'da `time_zone` alanı yok.
+- **Çözüm:** `Unimplemented` + açık mesaj ("item time zone kaynağı yok") + bunu doğrulayan test. UTC varsayımı **yapılmadı**: yanlış gün sınırı sessiz hata üretirdi.
+- **Ders:** Eksik veriyle "çalışıyor görünen yanlış" üretmektense yüzeyi dürüstçe kapalı bırak. Ajanın sorusu bu kararı insana taşıdı (Kural 0 yaması işe yaradı).
+
+### INC-25 — Contracts projesi `Grpc.AspNetCore` referans ediyor (P2, açık)
+- **Belirti:** `Kirala.Contracts.Availability` (yalnız mesaj/istemci kodu üretmeli) sunucu paketini referans ediyor.
+- **Kök neden:** Üretilen kod `Grpc.Core.Api`'ye ihtiyaç duyuyor; onaylı paket listesinde `Grpc.Core.Api` yoktu, ajan onaylı dört paketle sınırlı kaldı.
+- **Çözüm (geçici):** `Grpc.AspNetCore` üzerinden `Grpc.Core.Api` getirildi; çift kod üretimi yok.
+- **Durum:** Açık — sözleşme projesine `Grpc.Core.Api` + `Google.Protobuf` yeterli olur; paket onayı ile sadeleştirilmeli.
+
 ---
 
 ## 4. Açık borçlar ve riskler
@@ -197,15 +209,16 @@
 | 8 | `docs/testing.md` ↔ FluentAssertions uyuşmazlığı (INC-14) | Doküman yanıltıcı | Karar bekliyor |
 | 9 | `sync-desktop.sh` `SSH_OPTS` yoksa sessizce 255 (INC-02) | Kullanım hatası | Script'e uyarı |
 | 10 | TLS yok (HTTP-only) | P8'de mkcert/gerçek sertifika | P8 |
+| 11 | `GetCalendar` `Unimplemented` (INC-24) | Takvim ucu kullanılamaz | Catalog `time_zone` + bağlama |
+| 12 | Contracts projesi sunucu paketi referans ediyor (INC-25) | Sızıntılı bağımlılık | Paket onayı + sadeleştirme |
 
 ---
 
 ## 5. Sıradaki işler
 
-1. **A2 — gRPC yüzeyi** (AC-10): `Grpc.AspNetCore` 2.85.0, `Grpc.Tools` 2.85.0, `Google.Protobuf` 3.36.2, `Grpc.Net.Client` 2.85.0 — paketler onaylandı, ajan çalışıyor.
-2. **P1 kalanı:** `/items` liste sayfası + sayfalama; Nginx pazar alt alanları; Catalog servisinin compose'a girmesi.
-3. **P3 — Booking:** hold → rezervasyon, saga, outbox, idempotency (`Idempotency-Key`), Payment iskeleti.
-4. **ADR-0006:** hold TTL'in Postgres'te tutulması (D-P2-1) — Redis ertelendi, yazılmalı.
+1. **P1 kalanı:** `/items` liste sayfası + sayfalama; Nginx pazar alt alanları; Catalog servisinin compose'a girmesi.
+2. **P3 — Booking:** hold → rezervasyon, saga, outbox, idempotency (`Idempotency-Key`), Payment iskeleti.
+3. **ADR-0006:** hold TTL'in Postgres'te tutulması (D-P2-1) — Redis ertelendi, yazılmalı.
 
 ---
 
