@@ -1,0 +1,62 @@
+openapi: 3.0.3
+info:
+  title: Kirala Catalog API
+  version: 0.1.0
+paths:
+  /api/items:
+    get:
+      summary: Pazara göre ürün listesi
+      parameters:
+        - in: header
+          name: X-Market
+          required: true
+          schema: { type: string, enum: [US, DE, TR, RU] }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: pageSize
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Liste
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, pageSize, totalCount]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, price]
+                      properties:
+                        id: { type: string, format: uuid }
+                        title: { type: string }
+                        price:
+                          type: object
+                          required: [amount, currency]
+                          properties:
+                            amount: { type: number }
+                            currency: { type: string, enum: [USD, EUR, TRY, RUB] }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  totalCount: { type: integer }
+        '400':
+          description: Doğrulama hatası
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                required: [type, title, status, code]
+                properties:
+                  type: { type: string }
+                  title: { type: string }
+                  status: { type: integer }
+                  code: { type: string }
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items: { type: string }
