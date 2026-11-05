@@ -80,11 +80,16 @@ Konteyner `ASPNETCORE_ENVIRONMENT=Development` + `Payment__Provider__Mode=simula
 İade **yalnız tam** (kısmi tutar `400 refund.partial_not_allowed`); zaten `Voided` ödemeye void `200` (idempotent),
 void edilmiş ödemeyi tahsil etmek `409`.
 
-## Booking smoke (P3a)
+## Booking smoke (P3a/P6-A)
 ```bash
-BASE_URL=http://localhost:5082 ./scripts/booking-smoke.sh   # veya 10.200.0.2:5082
+KC_URL=http://10.200.0.2:8081 KC_ADMIN_PASSWORD=change_me \
+  BASE_URL=http://localhost:5082 ./scripts/booking-smoke.sh   # veya 10.200.0.2:5082
 ```
-Beklenen: `health 200 → create 201 Confirmed → replay 200 aynı id → conflict 409 → cancel 200 → get 200 Cancelled`.
+Token `kirala-smoke` istemcisiyle (`demo@kirala.test`, `support@kirala.test`) alınır; client secret
+Keycloak admin API'sinden okunur (repoda sır yok). Önce `keycloak-smoke.sh` koşmalı (realm + şifreler).
+Beklenen: `health 200 → token'sız 401 auth.unauthenticated → create 201 Confirmed → replay 200 aynı id →
+conflict 409 → yabancı GET/cancel 404 → sahip cancel 200 → get 200 Cancelled`.
+`KC_HOSTNAME=http://keycloak:8081` olduğu için token `iss`'i iç adrestir; Booking bunu doğrular.
 Her koşu rastgele ileri tarih ve yeni UUID'ler kullanır (tekrar koşu güvenli).
 Ödeme artık **gerçek Payment servisi** üzerinden: `Payments__Mode=real`, `Payment__BaseUrl=http://payment:8080`
 (P5-B). Smoke bu yüzden para akışını da kapsar: `create` → Payment'ta `captured`, `cancel` → `refunded` + tek `refund` satırı.

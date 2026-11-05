@@ -22,15 +22,16 @@
 | P4 | Catalog `item.upserted` olayı + paylaşılan `Kirala.Messaging` yayıncısı (P4-A) | ✅ 64 test |
 | P4 | Search tüketicisi: Mongo read model, inbox, DLQ + replay (P4-B) | ✅ 11 test |
 | P4 | Arama API'si (`/api/search/items`) + compose smoke (P4-C) | ✅ 16 test |
+| P6 | Booking JWT kimliği: `sub`, roller, sahiplik, token'lı smoke (P6-A) | ✅ 93 test |
 
-**Kanıt:** `dotnet test Kirala.slnx` → **257/257** (Catalog 64 + Availability 57 + Payment 33 + Booking 83 + Messaging 4 + Search 16);
+**Kanıt:** `dotnet test Kirala.slnx` → **267/267** (Catalog 64 + Availability 57 + Payment 33 + Booking 93 + Messaging 4 + Search 16);
 Booking ve Payment smoke'ları desktop'ta PASS; outbox'lar canlıda RabbitMQ'ya yayınlanıyor, reaper eski `pending_payment` kayıtlarını topluyor. Ayrıntılı kayıt ve
 olay günlüğü: `docs/projectstatus.md`.
 
 Açık uçlar (bilinçli):
 - `GetCalendar` yüzeyi `Unimplemented` — ekipman saat dilimi kaynağı (Catalog `time_zone`) yok (D-P2-3).
 - Hold süresi Postgres'te; Redis yalnız hızlandırıcı olarak P2c'de (ADR-0006).
-- Booking kimliği `X-Customer-Id` başlığından (dev-only); JWT P6'da (borç #15). Ödeme gerçek Payment servisi üzerinden (simüle sağlayıcı); fake port yalnız testlerde.
+- Booking kimliği **Keycloak JWT `sub`** (P6-A): rezervasyon uçları Bearer token ister; BFF/tarayıcı akışı P6-B'de (borç #15 kapandı). Ödeme gerçek Payment servisi üzerinden (simüle sağlayıcı); fake port yalnız testlerde.
 - Olaylar yayınlanıyor ve **Search** tüketiyor (inbox + DLQ); arama read model'i Mongo'da. Arama **UI'ı** henüz yok (P7).
 
 ## Yapı
@@ -55,8 +56,9 @@ docker build --network=host -f ../../src/Services/Booking/Booking.Api/Dockerfile
 docker build --network=host -f ../../frontend/Dockerfile -t kirala-web ../../frontend
 docker compose -f compose.yaml --profile single up -d
 
-# Booking smoke (host portu 5082)
-../../scripts/booking-smoke.sh
+# Booking smoke (host portu 5082) — token'lı; önce keycloak-smoke
+KC_URL=http://10.200.0.2:8081 KC_ADMIN_PASSWORD=change_me ../../scripts/keycloak-smoke.sh
+KC_URL=http://10.200.0.2:8081 KC_ADMIN_PASSWORD=change_me BASE_URL=http://localhost:5082 ../../scripts/booking-smoke.sh
 
 # 2) Edge
 curl -s localhost:8080/healthz

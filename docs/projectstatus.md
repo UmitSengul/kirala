@@ -28,9 +28,11 @@
 | P4 | Catalog `item.upserted` olayı + paylaşılan yayıncı (P4-A) | ✅ 64 Catalog testi (241/241) |
 | P4 | Search tüketicisi: Mongo read model, inbox, DLQ + replay (P4-B) | ✅ 11 test (252/252) |
 | P4 | Arama API'si + compose smoke (P4-C) | ✅ 16 test (257/257) |
-| P6–P8 | JWT/BFF, Notification, Gateway, TLS | ⬜ |
+| P6 | Booking JWT kimliği: `sub`, roller, sahiplik, token'lı smoke (P6-A) | ✅ 93 Booking testi (267/267) |
+| P6 | BFF oturumu + minimal rezervasyon UI'ı (P6-B) | ⬜ onay bekliyor |
+| P7–P8 | Arama UI'ı, Notification, Gateway, TLS | ⬜ |
 
-**Kapılar:** `dotnet test Kirala.slnx` → **257/257** (Catalog 64 + Availability 57 + Payment 33 + Booking 83 + Messaging 4 + Search 16); Booking smoke (gerçek Payment ile) **PASS**; Payment smoke **PASS** (`:5083`); Search smoke **PASS** (`:5086`); canlı olay→indeks→arama zinciri doğrulandı; canlı outbox: Payment'ta 3 olayın tamamı, Booking'te tüm satırlar `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11, Payment idempotency index → AC-12, Payment outbox transaction'ı → AC-4, Payment kısmi-iade guard'ı → AC-8, Payment capture-after-void → AC-6 — hepsi kırmızı verdi.
+**Kapılar:** `dotnet test Kirala.slnx` → **267/267** (Catalog 64 + Availability 57 + Payment 33 + Booking 93 + Messaging 4 + Search 16); Booking smoke (token'lı, gerçek Payment ile) **PASS** (401 → 201 → 200 replay → 409 → 404 yabancı → 200 iptal); Payment smoke **PASS** (`:5083`); Search smoke **PASS** (`:5086`); canlı olay→indeks→arama zinciri doğrulandı; canlı outbox: Payment'ta 3 olayın tamamı, Booking'te tüm satırlar `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11, Payment idempotency index → AC-12, Payment outbox transaction'ı → AC-4, Payment kısmi-iade guard'ı → AC-8, Payment capture-after-void → AC-6, Booking `.RequireAuthorization()` → AC-1, sahiplik `CustomerId` filtresi → AC-6 (P6-A) — hepsi kırmızı verdi. Canlı kimlik: `iss=http://keycloak:8081/realms/kirala` (KC_HOSTNAME), DB `customer_id` = token `sub`; `X-Customer-Id` kodda yok.
 
 **Çalışan ortam:** Kod laptop'ta (`~/Belgeler/.../kirala`), çalıştırma desktop'ta (`umit@10.200.0.2:~/kirala`).
 - Desktop: 5 Postgres DB (`catalog`, `availability`, `booking`, `payment`, `keycloak`), Redis 8, RabbitMQ 4, Keycloak 26 (healthy, `kirala` realm yüklü), nginx 1.29.
@@ -335,7 +337,7 @@
 | 10 | TLS yok (HTTP-only) | P8'de mkcert/gerçek sertifika | P8 |
 | 11 | `GetCalendar` `Unimplemented` (INC-24) | Takvim ucu kullanılamaz; P2 kapsamı eksik | Catalog `time_zone` + bağlama (P2c) |
 | 12 | ✅ Contracts projesi sunucu paketi referans ediyor (INC-25) | — | `97d236f`: `Grpc.Core.Api` + `Google.Protobuf`/`Grpc.Tools` |
-| 15 | Booking kimliği `X-Customer-Id` başlığından (D-P3-2) | Başlık sahtelenebilir; yetki kontrolü yok | **P6'da kapanıyor** (P6-A JWT, P6-B BFF) |
+| 15 | Booking kimliği `X-Customer-Id` başlığından (D-P3-2) | Başlık sahtelenebilir; yetki kontrolü yok | **P6-A kapandı** (JWT `sub`, sahiplik); BFF P6-B |
 | 16 | Satıcı = pazar başına tek demo GUID (D-P3-8) | Satıcı yönetimi, çoklu satıcı, komisyon yok | P5/P6 |
 | 21 | `bookings.status` için DB CHECK constraint yok | Bilinmeyen durum değeri sessizce yazılabilir (INC-31) | Migration ile izinli değerler |
 | 20 | Nginx `/api/bookings` yönlendirmiyor; smoke host portu 5082 | Edge'den booking yok | P4 Gateway |
@@ -353,6 +355,9 @@
 | 30 | `outbox.pending_age_seconds` gauge'ı senkron `GetResult()` ile DB sorguluyor | Metrik toplama thread'inde kısa blok; çok yavaş DB'de scrape gecikir | P8 OTel: gauge'ı cache'lenmiş değerden besle |
 | 31 | Backfill `updatedAt = DateTimeOffset.MinValue` (Catalog REST zaman damgası döndürmüyor) | Backfill edilen ürünler "en eski" görünür; sıralama/`updatedAt` filtresi anlamsız | Catalog `ItemDto`'ya `createdAt/updatedAt` eklenmesi (sözleşme revizyonu) |
 | 32 | Search tüketicisi tek instance; DLQ replay elle | Ölçekte tek tüketici darboğaz; replay otomatik değil | P8: çoklu instance + operasyonel replay ucu (yetkili) |
+| 33 | `ClockSkew = TimeSpan.Zero` (P6-A, 1 sn geçmiş token sınırı için) | Keycloak/Booking saat kayması >0 ise geçerli token 401 olabilir | NTP/ortam kontrolü; gerekirse 30 sn skew + AC revizyonu |
+| 34 | `KC_HOSTNAME=http://keycloak:8081` (iç DNS adı) | `iss` iç ad taşır; laptop'tan doğrudan doğrulama için taşıma override'ı gerekir | P8: gerçek alan adı + TLS; sonra tek URL |
+| 35 | Servisler arası kimlik yok (Booking→Payment/Availability/Catalog) | İç ağda çağrı sahtelenebilir; yalnız ağ sınırı korur | P6-C: client-credentials + audience (ayrı spec) |
 
 ---
 
@@ -363,7 +368,9 @@
 3. **P5-B sırada:** Booking → Payment (capture, iptalde iade, deterministik idempotency anahtarları), AC-13…16.
 4. **P4 kapandı (2026-11-05):** Catalog olayı → paylaşılan yayıncı → Search tüketicisi/inbox/DLQ → arama API'si; **257/257**. Canlı: 36 olay broker'da, backfill 36 ürün, aynı olay 2 kez → tek kayıt, DLQ+replay, `search-smoke` PASS ve canlı olay→arama zinciri.
 5. **P5 kapandı (2026-11-05):** Booking gerçek Payment'a bağlı (`Payments__Mode=real`), capture + iptalde tam iade; 234/234, iki canlı smoke PASS, tag `p5a`/`p5b`.
-6. **Sonra (seçim bekliyor):** P6 JWT/BFF (borç #15 kapanır, güvenlik) **veya** P7 arama UI'ı (Search API hazır). Ardından vergi, teslimde capture, kısmi iade (borç #25), iade çökme penceresi (borç #26).
+6. **P6-A kapandı (2026-11-06):** Booking JWT (`sub`, roller, sahiplik), `X-Customer-Id` kaldırıldı; **267/267**, token'lı `booking-smoke` PASS, tag `p6a`. Canlı: `KC_HOSTNAME` tek `iss`, DB `customer_id` = `sub`.
+7. **P6-B sırada (onay bekliyor):** BFF oturumu (OIDC + PKCE, httpOnly çerez), rezervasyon proxy'si (refresh + CSRF), item detay formu, `auth-smoke.sh`.
+8. **Sonra:** P7 arama UI'ı; P6-C servis kimliği (borç #35); vergi, teslimde capture, kısmi iade (#25), iade çökme penceresi (#26).
 
 ---
 

@@ -1,6 +1,6 @@
 # 0009 — Kimlik: JWT ile müşteri, BFF oturumu (P6)
 
-> Durum: **taslak rev 1** — insan onayı bekliyor (plan: `specs/plans/0009-plan.md`, D-P6-*).
+> Durum: **P6-A uygulandı** (rev 2, 2026-11-06) — P6-B onay bekliyor (plan: `specs/plans/0009-plan.md`, D-P6-*).
 > Bu dilim, P3'te bilerek bırakılan kimlik borcunu (#15) kapatır: `X-Customer-Id` başlığı
 > **kaldırılır**, müşteri kimliği yalnız Keycloak token'ının `sub` claim'inden gelir ve
 > tarayıcı token'ı hiç görmez (BFF oturum çerezi).
@@ -95,19 +95,24 @@ başlığından), "rezervasyonlarım" listesi (Booking'de list ucu yok), sosyal 
 | Rev | Tarih | Değişiklik | Neden |
 |---|---|---|---|
 | 1 | 2026-11-05 | İlk taslak | — |
+| 2 | 2026-11-06 | AC-8 `Confirmed` olarak düzeltildi; P6-A uygulandı (267/267 + canlı smoke) | Fake payment senkron; spec yanlış varsayım |
 
 ## Definition of Done
-- [ ] AC-1…AC-18 testli/smoke'lı ve yeşil
-- [ ] Mevcut 257 test korunur (Booking testleri gerçek RS256 test issuer'ı kullanır)
+- [x] P6-A: AC-1…AC-9 + AC-18 testli/canlı smoke'lı ve yeşil (267/267)
+- [ ] P6-B: AC-10…AC-17 smoke'lı ve yeşil
+- [x] Mevcut 257 test korunur (Booking testleri gerçek RS256 test issuer'ı kullanır)
 - [ ] Sınır değerler testte
 - [ ] `booking.yaml` sözleşmesi + `docs/security.md` uyumlu
 - [ ] Mutasyon kanıtı (her paket en az bir): auth'u kaldır → AC-1 kırmızı; sahiplik filtresini kaldır → AC-6 kırmızı; BFF çerez kontrolünü kaldır → AC-13 kırmızı
 - [ ] Kanıt paketi tamam
 
 ## Verification Evidence
-- Build/test çıktısı:
-- Mutasyon notu:
-- Smoke: `scripts/auth-smoke.sh`, `scripts/booking-smoke.sh` (token'lı), canlı BFF akışı
+- Build/test çıktısı: P6-A — `dotnet build` 0 hata; `dotnet test Kirala.slnx` **267/267** (Booking 93).
+- Mutasyon notu: P6-A — `.RequireAuthorization()` kaldırıldı → `AC_1_tokensiz_401` kırmızı;
+  sahiplik `CustomerId` filtresi kaldırıldı → `AC_6_baska_musteri_404` kırmızı (lead bağımsız yeniden koştu).
+- Smoke: `scripts/booking-smoke.sh` (token'lı) desktop'ta **PASS** — 401/201/200/409/404/404/200/200;
+  canlı `iss=http://keycloak:8081/realms/kirala`, DB `customer_id` = token `sub`. `auth-smoke.sh` P6-B'de.
+- Canlı BFF akışı: P6-B.
 - Ekran görüntüsü (UI): item detay — giriş öncesi/sonrası + rezervasyon sonucu
 
 ## Scorecard
