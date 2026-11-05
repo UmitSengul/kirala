@@ -76,16 +76,16 @@ Bilinçli olarak yapılmayacak: gerçek PSP entegrasyonu, 3-D Secure, webhook, t
 
 ## Definition of Done
 - [x] AC-1…AC-12 testli ve yeşil (P5-A, 33 test)
-- [ ] AC-13…AC-16 testli ve yeşil (P5-B)
+- [x] AC-13…AC-16 testli ve yeşil (P5-B)
 - [x] `./scripts/test.sh` yeşil; mevcut 193 test zayıflatılmadı → **226/226** (193 + 33)
 - [x] Mutasyon: idempotency unique index kaldırılınca AC-12 kırmızı
 - [x] Mutasyon: outbox ayrı transaction'a alınınca AC-4 kırmızı
 - [x] Mutasyon: kısmi-iade guard'ı kaldırılınca AC-8 kırmızı; capture'ta `Voided → 200` geri konunca AC-6 kırmızı
 - [x] `payment` DB + `payments`/`refunds`/`outbox` gerçek Postgres'te
-- [ ] Booking'deki fake ödeme yolu **kaldırıldı** (P5-B; compose `Payment__BaseUrl`; `Payments:Mode` yalnız test fake'i)
+- [x] Booking'deki fake ödeme yolu **kaldırıldı** (compose `Payments__Mode=real` + `Payment__BaseUrl=http://payment:8080`; fake yalnız testlerde)
 - [x] `payment.captured`/`payment.refunded` sözleşmeleri + outbox yayını (P3b yayıncısı Payment'ta)
-- [ ] Compose: `payment` servisi ✅ + booking `depends_on payment healthy` (P5-B); smoke güncel ✅
-- [x] Lead: runbook + projectstatus + kalibrasyon (P5-A kısmı)
+- [x] Compose: `payment` servisi + booking `depends_on payment healthy`; iki smoke da güncel
+- [x] Lead: runbook + projectstatus + kalibrasyon
 
 ## Verification Evidence
 - Build/test: `dotnet build Kirala.slnx` → 0 warning / 0 error. `dotnet test Kirala.slnx` → **226/226** (Catalog 61, Availability 57, Payment 33, Booking 75); P3b sonundaki 193 testin tamamı korundu, hiçbir mevcut teste dokunulmadı (`git diff main...HEAD -- tests/` yalnız `Payment.Tests`). Lead bağımsız koşusu: `Payment.Tests` 33/33 iki kez (ayrı ve tam süitte).
@@ -95,6 +95,10 @@ Bilinçli olarak yapılmayacak: gerçek PSP entegrasyonu, 3-D Secure, webhook, t
   3. Kısmi-iade guard'ı kaldırıldı → `AC_8_kismi_iade_reddedilir` kırmızı: `Expected BadRequest, Actual OK`.
   4. Capture'ta `Voided → 200` bloğu geri konuldu → `AC_6_void_kurallari` kırmızı (`Expected Conflict`) — bu blok lead bulgusuyla kaldırılmıştı.
 - Gerçek DB: `payment` veritabanı migration'la kuruldu; smoke sonrası `payments` = `captured|declined|refunded`, `refunds` = 1 satır (45,00 EUR, `customer_cancelled`), `outbox` = 3 olay (`payment.captured` ×2, `payment.refunded` ×1) ve **üçünün de `published_at` dolu**. `published_at` yalnız broker ack'inden sonra yazıldığı için bu, yayının broker tarafından onaylandığının kanıtı.
+- P5-B testleri (lead bağımsız): `Booking.Tests` **83/83** (üç koşu), tam süite **234/234** (Catalog 61 + Availability 57 + Payment 33 + Booking 83).
+- P5-B mutasyonları (lead yeniden koştu): `CancelAsync`'teki iade çağrısı kaldırıldı → `AC_15_iptal_iade_idempotent` kırmızı; saga'daki capture kaldırıldı → `AC_13_gercek_payment_ile_create` kırmızı; `PaymentIdempotency.Refund` rastgele GUID'e çevrildi → AC-15 (2 test) kırmızı. Üçü de geri alındı, ağaç temiz.
+- Yeni gerçek Payment kablolaması canlı (desktop): booking `Payments__Mode=real` + `Payment__BaseUrl=http://payment:8080`; `scripts/booking-smoke.sh` **PASS** (create → Confirmed, replay, conflict 409, cancel → Cancelled). DB kanıtı: Booking `cancelled|customer_cancelled` + `payment_reference` dolu; Payment `refunded` + **tek** `refund` satırı (deterministik anahtar `a21725d2-84c6-59ee-…`, UUIDv5); `booking.confirmed/booking.cancelled` ve `payment.captured/payment.refunded` olaylarının tamamı `published_at` dolu.
+- Canlı iptal idempotency: aynı booking iki kez iptal → `200` + `200`, `payment.refunded` olayı **1**, `refunds` satırı **1**.
 - Compose smoke (desktop, gerçek taşıma): `kirala-payment-1` **healthy**, `scripts/payment-smoke.sh` → **SMOKE PASS** (health → authorize 201 → replay 200 → decline 402 → capture 200 → capture replay → refund → refund replay → overpay 400 → get `Refunded`).
 - Canlı rev 2 doğrulaması (aynı konteyner): kısmi iade `400 refund.partial_not_allowed` + ödeme `Captured` kalır; iki kez void `200`; void sonrası capture `409 payment.invalid_transition`.
 
@@ -102,7 +106,7 @@ Bilinçli olarak yapılmayacak: gerçek PSP entegrasyonu, 3-D Secure, webhook, t
 | Metrik | Değer |
 |---|---|
 | Spec revizyon | 2 (rev 2: yalnız tam iade + idempotent void + void'da capture 409) |
-| Düzeltme turu | 2 (ajan rev 2 turu; lead'in capture-after-void düzeltmesi) |
-| Bulgu gerçek/gürültü | 3 / 0 (kısmi iade "Refunded" yalanı; void retry 409; capture-after-void 200) |
-| Regresyon | 0 (193 mevcut test korundu) |
-| Kaçan hata | Kısmi iade (AC yalnız üst sınırı yazıyordu); capture-after-void (ajanın kopyala-yapıştır bloğu, ilk turda testi yoktu) |
+| Düzeltme turu | 3 (ajan rev 2; lead capture-after-void; lead Availability bütçesi + zombi test) |
+| Bulgu gerçek/gürültü | 5 / 0 (kısmi iade "Refunded" yalanı; void retry 409; capture-after-void 200; 2 sn iç çağrı bütçesi → AC-14 flake; `real` modu için zombi test) |
+| Regresyon | 0 (193 mevcut test korundu; 234/234) |
+| Kaçan hata | Kısmi iade (AC yalnız üst sınırı yazıyordu); capture-after-void (kopyala-yapıştır blok); zombi test (davranış değişti, test adı/iddiası eskidi ama yeşil kaldı) |

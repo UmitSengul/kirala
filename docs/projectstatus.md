@@ -24,10 +24,10 @@
 | P3b | Outbox yayıncısı (RabbitMQ) + metrikler | ✅ 66 test (57 → 66) |
 | P3b | `PendingPayment` reaper | ✅ 75 test (66 → 75) |
 | P5 | Payment servisi: authorize/capture/void/refund, simüle sağlayıcı, kendi outbox'ı (P5-A) | ✅ 33 test (193 → 226) |
-| P5 | Booking → Payment entegrasyonu: capture, iptalde iade (P5-B) | ⏳ sırada |
+| P5 | Booking → Payment entegrasyonu: capture, iptalde iade, deterministik anahtarlar (P5-B) | ✅ 83 test (226 → 234) |
 | P4, P6–P8 | Search, Notification, Gateway, Web/BFF, TLS | ⬜ |
 
-**Kapılar:** `dotnet test Kirala.slnx` → **226/226** (Catalog 61 + Availability 57 + Payment 33 + Booking 75); Booking smoke **PASS**; Payment smoke **PASS** (gerçek konteyner, `:5083`); canlı outbox: Payment'ta 3 olayın tamamı, Booking'te tüm satırlar `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11, Payment idempotency index → AC-12, Payment outbox transaction'ı → AC-4, Payment kısmi-iade guard'ı → AC-8, Payment capture-after-void → AC-6 — hepsi kırmızı verdi.
+**Kapılar:** `dotnet test Kirala.slnx` → **234/234** (Catalog 61 + Availability 57 + Payment 33 + Booking 83); Booking smoke (gerçek Payment ile) **PASS**; Payment smoke **PASS** (gerçek konteyner, `:5083`); canlı outbox: Payment'ta 3 olayın tamamı, Booking'te tüm satırlar `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11, Payment idempotency index → AC-12, Payment outbox transaction'ı → AC-4, Payment kısmi-iade guard'ı → AC-8, Payment capture-after-void → AC-6 — hepsi kırmızı verdi.
 
 **Çalışan ortam:** Kod laptop'ta (`~/Belgeler/.../kirala`), çalıştırma desktop'ta (`umit@10.200.0.2:~/kirala`).
 - Desktop: 5 Postgres DB (`catalog`, `availability`, `booking`, `payment`, `keycloak`), Redis 8, RabbitMQ 4, Keycloak 26 (healthy, `kirala` realm yüklü), nginx 1.29.
@@ -262,6 +262,24 @@
 - **Çözüm:** Blok kaldırıldı, AC-6'ya "void edilmiş ödemede capture → `409`" eklendi ve testi yazıldı (`AC_6_void_kurallari`); mutation ile kanıtlandı (blok geri konunca test kırmızı). Lead commit'i `f281ec4`; merge `b1d7f82`.
 - **Ders:** Bir metoda eklenen "başarı" yolu, komşu metoda kopyalanmamalı; kural durum makinesinin tamamı için yazılmalı. Lead incelemesi bu sınıf hatayı ajan testleri yeşilken yakaladı — "testler geçiyor" kapsamın tam olduğunu göstermez.
 
+### INC-36 — Availability iç çağrı bütçesi (2 sn) Booking testini flake yaptı (P5-B, 2026-11-05)
+- **Belirti:** `AC_14_tahsilat_hatasi_telafi` beklenen `payment.unavailable` yerine `availability.unavailable` ile düştü; 6 koşunun 2'sinde, rastgele. Ajan "paralel yük, geçici" diye not düşmüştü.
+- **Kök neden:** `AvailabilityGrpcGateway.DeadlineSeconds = 2`. Hold onayı/iptali gerçek bir DB yazımı yapıyor ve testlerde DB uzak (10.200.0.2); yük altında 2 sn bütçesi aşılıyor. Test host'larının uygulama logları toplanmadığı için gRPC durum kodu (`DeadlineExceeded` mi `Unavailable` mı) yakalanamadı; ama deney bütçenin sebep olduğunu gösterdi: **2 sn → 6 koşuda 2 kırmızı; 5 sn → 6/6; 30 sn → 4/4 yeşil**.
+- **Çözüm:** `DeadlineSeconds = 5` (Payment iç çağrısının 5 sn bütçesiyle hizalı, D-P5-4). Lead commit'i `c0216bf`. Borç #24 kapandı.
+- **Ders:** İç çağrı bütçesi, DB yazan bir çağrı için komşu servisin bütçesinden küçük olmamalı; "geçici flake" demeden önce **ölçüm** yapılmalı (bütçe değiştirip tekrar koşmak ucuz bir deney). Teşhisi zorlaştıran şey test loglarının toplanmaması (borç #27).
+
+### INC-37 — Zombi test: davranış değişti, test "yeşil" kaldı (P5-B, lead bulgusu)
+- **Belirti:** `PaymentsModeTests.D_P3_3_real_modu_startup_hatasi` P5-B'den sonra da geçiyordu; oysa `real` modu artık **uygulandı** — testin iddiası ("real henüz yok, startup hatası") yanlıştı.
+- **Kök neden:** Test `Assert.Contains("real", exception.ToString())` gibi **gevşek** bir assert kullanıyordu. `real` modunda artık eksik `Payment:BaseUrl` yüzünden hata veriliyor ve mesaj "Payments:Mode=real için..." olduğu için assert tesadüfen tuttu. Davranış değişince test iddiası güncellenmedi; ajan kapıları yeşil gördü.
+- **Çözüm:** İki teste bölündü: (1) `real` + BaseUrl yok → startup hatası ve mesajda **`Payment:BaseUrl`** aranır; (2) `real` + BaseUrl var → host kurulur, gateway `PaymentHttpClient`. Commit `c0216bf`.
+- **Ders:** Gevşek assert (alt dize araması) yanlış sebeple yeşil kalır. Davranış değiştiren dilimde **eski testin iddiası** da gözden geçirilmeli; "süite yeşil" bunu garanti etmez.
+
+### INC-38 — Build önbellekleri depoda; `/tmp` yedeği kayboldu (2026-11-05)
+- **Belirti:** `git status` `.dotnet-home/...` gösterdi. Depoda `.dotnet-home` 104 + `.nuget-packages` 1203 dosya **izleniyordu** (~627 MB). Ayrıca mutasyon kanıtı için `/tmp`'ye aldığım yedek bir sonraki komutta yoktu; M2 geri yüklenemedi ve o sırada koşan M3 ölçümü kirli sayılıp iptal edildi.
+- **Kök neden:** `.gitignore` kuralları **izlenen** dosyaları kapsamaz; bu dizinler `.gitignore` eklenmeden önce bir `git add -A` ile eklenmişti. Sandbox'ta `/tmp` komutlar arasında kalıcı değil.
+- **Çözüm:** `git rm -r --cached .dotnet-home .nuget-packages` (çalışma dosyaları yerinde kaldı), izlenen dosya sayısı 1649 → **342**. Mutasyon yedekleri artık `git checkout -- <dosya>` ile alınıyor. Borç #28: `.git` geçmişinde hâlâ ~66 MB önbellek blob'u var (tarih yeniden yazılmadı).
+- **Ders:** Geri alma mekanizması **depo içinde** olmalı (git), geçici dizinde değil. `git add -A` sonrası `git status --short` ile ne eklendiğine bakılmalı.
+
 ---
 
 ## 4. Açık borçlar ve riskler
@@ -291,8 +309,11 @@
 | 17 | `PendingPayment` artığı: çökme sonrası kilit toplanmıyor (D-P3-5) | Sahipsiz hold TTL ile düşer ama booking satırı kalır | P3b reaper |
 | 22 | Mesajlaşma yayıncısı (transport, dispatcher, metrikler) Booking ve Payment'ta **kopya** (D-P5-7) | İki yerde düzeltme/regresyon riski | P8 `Kirala.Messaging` ortak kütüphanesi |
 | 23 | Authorize/capture/refund sağlayıcı çağrısı boyunca DB transaction açık (P5-A raporu #3) | Simüle sağlayıcıda sorun yok; gerçek PSP'de uzun kilit + bağlantı tutma | P6 gerçek PSP: outbox deseniyle iki aşamalı yazım |
-| 24 | Tam süitte Booking `AC_15_gercek_availability_ve_catalog` bir kez paralel yükte düştü (P5-A notu) | Uzak Postgres + 4 proje paralel; CI'da yanlış alarm | Test izolasyonu (proje başına ayrı DB) — borç #19 ile birlikte |
+| 24 | ✅ Availability iç çağrı bütçesi 2 sn → flake (INC-36) | — | `c0216bf`: 5 sn (Payment bütçesiyle hizalı) |
 | 25 | Kısmi iade yok; iade yalnız tam (rev 2) | Ceza/kesinti politikası uygulanamaz | P6: `refunded_amount` + kalan bakiye, kısmi iade AC'leri |
+| 26 | İptalde **önce** booking `Cancelled` yazılıyor, iade sonra çağrılıyor | Tam arada süreç çökerse iade hiç denenmemiş olur ve `compensation_failed` de yazılmaz — para müşteride kalır, kimse görmez | P6: iptal transaction'ında "iade bekliyor" işareti/olayı + arka plan iade işi (reaper deseni) |
+| 27 | Test host'larının uygulama logları toplanmıyor | Arıza teşhisi zor (INC-36'da gRPC durum kodu görülemedi) | Test factory'ye `ILoggerProvider` → dosya/xunit output |
+| 28 | `.git` geçmişinde ~66 MB build önbelleği blob'u (INC-38) | Klon boyutu; geçmiş kirli | Tarih yeniden yazımı (gerekirse `git filter-repo`), ekip kararı |
 
 ---
 
@@ -301,7 +322,8 @@
 1. **P3a + P3b kapandı:** Booking (saga, idempotency, outbox, iptal), outbox yayıncısı (RabbitMQ), reaper. 193/193.
 2. **P5-A kapandı (2026-11-05):** Payment servisi 33 test, 226/226, rev 2 (yalnız tam iade, idempotent void) + lead düzeltmesi (void'da capture 409). Canlı smoke PASS; outbox olayları broker tarafından onaylandı.
 3. **P5-B sırada:** Booking → Payment (capture, iptalde iade, deterministik idempotency anahtarları), AC-13…16.
-4. **Sonra:** P4 Search tüketicisi + inbox; P6 JWT + BFF; vergi ve teslimde capture; kısmi iade (borç #25).
+4. **P5 kapandı (2026-11-05):** Booking gerçek Payment'a bağlı (`Payments__Mode=real`), capture + iptalde tam iade; 234/234, iki canlı smoke PASS, tag `p5a`/`p5b`.
+5. **Sonra:** P4 Search tüketicisi + inbox; P6 JWT + BFF; vergi ve teslimde capture; kısmi iade (borç #25); iade çökme penceresi (borç #26).
 
 ---
 

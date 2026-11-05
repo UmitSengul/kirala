@@ -18,15 +18,16 @@
 | P3 | Booking: saga, idempotency, outbox, iptal (P3a) | ✅ 57 test |
 | P3b | Outbox yayıncısı (RabbitMQ) + `PendingPayment` reaper | ✅ 75 test |
 | P5 | Payment servisi: authorize/capture/void/refund + kendi outbox'ı (P5-A) | ✅ 33 test |
+| P5 | Booking → gerçek Payment: capture, iptalde tam iade (P5-B) | ✅ 83 test |
 
-**Kanıt:** `dotnet test Kirala.slnx` → **226/226** (Catalog 61 + Availability 57 + Payment 33 + Booking 75);
+**Kanıt:** `dotnet test Kirala.slnx` → **234/234** (Catalog 61 + Availability 57 + Payment 33 + Booking 83);
 Booking ve Payment smoke'ları desktop'ta PASS; outbox'lar canlıda RabbitMQ'ya yayınlanıyor, reaper eski `pending_payment` kayıtlarını topluyor. Ayrıntılı kayıt ve
 olay günlüğü: `docs/projectstatus.md`.
 
 Açık uçlar (bilinçli):
 - `GetCalendar` yüzeyi `Unimplemented` — ekipman saat dilimi kaynağı (Catalog `time_zone`) yok (D-P2-3).
 - Hold süresi Postgres'te; Redis yalnız hızlandırıcı olarak P2c'de (ADR-0006).
-- Booking kimliği `X-Customer-Id` başlığından (dev-only); JWT P6'da (borç #15). Payment servisi var (P5-A) ama Booking hâlâ fake ödeme portuyla çalışıyor; gerçek bağlantı P5-B.
+- Booking kimliği `X-Customer-Id` başlığından (dev-only); JWT P6'da (borç #15). Ödeme gerçek Payment servisi üzerinden (simüle sağlayıcı); fake port yalnız testlerde.
 - Outbox olayları yayınlanıyor ama **tüketen yok** (Search inbox P4'te).
 
 ## Yapı

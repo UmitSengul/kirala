@@ -50,7 +50,9 @@ BASE_URL=http://localhost:5082 ./scripts/booking-smoke.sh   # veya 10.200.0.2:50
 ```
 Beklenen: `health 200 → create 201 Confirmed → replay 200 aynı id → conflict 409 → cancel 200 → get 200 Cancelled`.
 Her koşu rastgele ileri tarih ve yeni UUID'ler kullanır (tekrar koşu güvenli).
-Ödeme `Payments__Mode=fake` (yalnız Development); `Production`'da startup hata verir (D-P3-3).
+Ödeme artık **gerçek Payment servisi** üzerinden: `Payments__Mode=real`, `Payment__BaseUrl=http://payment:8080`
+(P5-B). Smoke bu yüzden para akışını da kapsar: `create` → Payment'ta `captured`, `cancel` → `refunded` + tek `refund` satırı.
+Süreç arada çökerse iade denenmemiş olabilir (borç #26).
 
 ## Pazar alt alan adları (P1)
 Edge, `Host` başlığından pazarı çözer ve `X-Market` üretir (ADR-0005):
