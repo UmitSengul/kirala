@@ -3,6 +3,9 @@ namespace Booking.Api.Booking;
 /// <summary>Servis düzeyi hata kodları (HTTP eşlemesi A2'de).</summary>
 public static class BookingErrors
 {
+    public const string MarketRequired = "market.required";
+    public const string MarketUnknown = "market.unknown";
+    public const string RequestInvalid = "request.invalid";
     public const string PeriodInvalid = "period.invalid";
     public const string PeriodInPast = "period.in_past";
     public const string ItemNotFound = "item.not_found";
