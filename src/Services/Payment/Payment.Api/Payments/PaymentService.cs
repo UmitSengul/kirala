@@ -147,12 +147,6 @@ public sealed class PaymentService(
             return Result<Payment>.Success(payment);
         }
 
-        if (payment.Status == PaymentStatus.Voided)
-        {
-            // D-P5-5 rev 2: void idempotent — sağlayıcı çağrısı ve olay yok.
-            return Result<Payment>.Success(payment);
-        }
-
         if (payment.Status != PaymentStatus.Authorized || payment.ProviderReference is null)
         {
             return Result<Payment>.Failure(PaymentErrors.InvalidTransition);

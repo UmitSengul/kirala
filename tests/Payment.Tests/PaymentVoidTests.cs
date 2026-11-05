@@ -33,6 +33,14 @@ public class PaymentVoidTests(PaymentFixture fixture)
         Assert.Equal("Voided", PaymentHttp.Status(secondVoid.Body));
         Assert.Equal(1, provider.VoidCalls);
 
+        // Lead bulgusu (rev 2): void edilmiş ödeme **tahsil edilemez** — 409, sağlayıcı çağrısı yok.
+        var captureAfterVoid = await PaymentHttp.CaptureAsync(
+            client, authorizedId, Guid.NewGuid().ToString("D"));
+
+        Assert.Equal(HttpStatusCode.Conflict, captureAfterVoid.Status);
+        Assert.Equal("payment.invalid_transition", PaymentHttp.Code(captureAfterVoid.Body));
+        Assert.Equal(0, provider.CaptureCalls);
+
         // Captured ödeme void edilemez; iade gerekir.
         var (capturedId, _) = await AuthorizeAndCaptureAsync(client, capture: true);
 
