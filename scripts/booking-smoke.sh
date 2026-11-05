@@ -31,8 +31,11 @@ IDEMPOTENCY_KEY="${IDEMPOTENCY_KEY:-$(new_uuid)}"
 CONFLICT_KEY="${CONFLICT_KEY:-$(new_uuid)}"
 
 # Aralık gerçek "şimdi"nin geleceğinde olmalı (Booking period.in_past reddeder).
-START="$(date -u -d '+2 days' +%Y-%m-%dT%H:%M:%SZ)"
-END="$(date -u -d '+2 days +2 hours' +%Y-%m-%dT%H:%M:%SZ)"
+# Rastgele ileri tarih: aynı gün ikinci koşu, önceki rezervasyonla çakışıp yanlış kırmızı vermesin.
+OFFSET_DAYS=$(( (RANDOM % 58) + 3 ))
+OFFSET_HOURS=$(( RANDOM % 24 ))
+START="$(date -u -d "+${OFFSET_DAYS} days ${OFFSET_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ)"
+END="$(date -u -d "+${OFFSET_DAYS} days ${OFFSET_HOURS} hours 2 hours" +%Y-%m-%dT%H:%M:%SZ)"
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
