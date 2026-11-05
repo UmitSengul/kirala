@@ -97,7 +97,7 @@ public static class SearchEndpoints
 
     /// <summary>
     /// D-P4-8: <c>X-Market</c> zorunlu. Eksik/boş ve bilinmeyen pazar aynı kodla döner
-    /// (<c>market.invalid</c>); ayrım <c>details</c> içinde taşınır. Değer büyük harfe çevrilir,
+    /// (<c>market.invalid</c>); ayrım <c>errors</c> içinde taşınır. Değer büyük harfe çevrilir,
     /// böylece <c>us</c> geçerlidir.
     /// </summary>
     private static IResult? ValidateMarket(HttpRequest request, out string market)
@@ -179,7 +179,7 @@ public static class SearchEndpoints
             extensions: new Dictionary<string, object?>
             {
                 ["code"] = MarketInvalidCode,
-                ["details"] = new Dictionary<string, string[]>
+                ["errors"] = new Dictionary<string, string[]>
                 {
                     ["market"] = [reason],
                 },
@@ -192,7 +192,7 @@ public static class SearchEndpoints
             extensions: new Dictionary<string, object?>
             {
                 ["code"] = RequestInvalidCode,
-                ["details"] = errors,
+                ["errors"] = errors,
             });
 
     private static IResult ItemNotFound() =>

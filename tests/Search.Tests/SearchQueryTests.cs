@@ -382,11 +382,11 @@ public class SearchQueryTests
         }
 
         Assert.True(
-            root.TryGetProperty("details", out var details),
-            $"Problem yanıtında details yok: {body}");
+            root.TryGetProperty("errors", out var details),
+            $"Problem yanıtında errors yok: {body}");
         Assert.True(
             details.TryGetProperty(detailKey, out _),
-            $"details.{detailKey} yok: {body}");
+            $"errors.{detailKey} yok: {body}");
     }
 
     private sealed record ItemsResponse(
