@@ -20,7 +20,8 @@
    - Port: `CaptureAsync(string reference, string idempotencyKey, ct)`, `RefundAsync(string reference, string idempotencyKey, ct)` (rev 2: **tutar yok**, tam iade), `VoidAsync` (değişmez imza).
    - HTTP eşlemesi: `402 → Declined`, `409 → InvalidTransition`, `404 → NotFound` (void/refund/capture), `5xx/timeout → Unavailable`.
    - İptalde iade başarısızsa yeni hata kodu: `payment.refund_failed` → HTTP `502` (Booking `Problems`).
-3. **Saga (D-P5-2):** `CreateHold → Authorize → ConfirmHold → Capture`. Capture hatası → `Void` + `CancelReservation` + booking `Cancelled` (`capture_failed`), `503 payment.unavailable`.
+3. **Saga (D-P5-2):** `CreateHold → Authorize → ConfirmHold → Capture`. Capture hatası → `Void` (başarısızsa `compensation_failed` kaydı) + `CancelReservation` + booking `Cancelled` + `CancellationReasons.PaymentUnavailable`, `503 payment.unavailable`.
+   *Not (lead kararı):* `capture_failed` diye bir iptal nedeni **yok** — sözleşme enum'u tüketiciye dönük ve 6 değer sabit; DB ile event **aynı** değeri (`payment_unavailable`) yazar (INC-31/32 dersi: iki sözlük olmaz).
 4. **İptal:** booking `Confirmed` ve `paymentReference` dolu → **önce** `Refund` (idempotent), sonra `CancelReservation`; iade hatası → `502 payment.refund_failed` ve booking `Cancelled` yine yazılır + `compensation_failed` olayı (para iadesi manuel kuyruk).
 5. **Compose:** `booking` → `Payment__BaseUrl: http://payment:8080` (**konteyner** portu; host'ta 5083), `depends_on payment: { condition: service_healthy }` (payment imajı kendi `HEALTHCHECK`'ini taşıyor), `Payments__Mode: real`. Test fake'i yalnız testlerde (`Payments:Mode=fake`).
 5b. **Deterministik idempotency anahtarları (ZORUNLU).** Rastgele anahtar, retry'da ikinci iade/yetki denemesi üretir; Payment rev 2'de ikinci iade `409 payment.invalid_transition` döner ve gerçek bir hatadan ayırt edilemez.
