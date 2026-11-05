@@ -57,6 +57,42 @@
   "language": {
     "label": "Language"
   },
+  "auth": {
+    "login": "Sign in",
+    "logout": "Sign out",
+    "signedIn": "Signed in",
+    "signedInAs": "Signed in as {name}",
+    "signInToBook": "Sign in to book this item"
+  },
+  "booking": {
+    "title": "Book this item",
+    "start": "Start date",
+    "end": "End date",
+    "submit": "Request booking",
+    "submitting": "Booking…",
+    "resultTitle": "Booking created",
+    "resultId": "Booking ID",
+    "resultStatus": "Status",
+    "resultTotal": "Total",
+    "errors": {
+      "conflict": "These dates are no longer available.",
+      "forbidden": "You are not allowed to book this item.",
+      "unauthenticated": "Your session expired. Please sign in again.",
+      "unavailable": "Booking is temporarily unavailable. Please try again.",
+      "invalid": "Please check the dates and try again.",
+      "default": "Something went wrong. Please try again."
+    },
+    "status": {
+      "pendingPayment": "Pending payment",
+      "confirmed": "Confirmed",
+      "pickedUp": "Picked up",
+      "returned": "Returned",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "expired": "Expired",
+      "lateReturned": "Late return"
+    }
+  },
   "states": {
     "emptyTitle": "No gear yet",
     "emptyText": "Try another city or date range.",

@@ -57,6 +57,42 @@
   "language": {
     "label": "Sprache"
   },
+  "auth": {
+    "login": "Anmelden",
+    "logout": "Abmelden",
+    "signedIn": "Angemeldet",
+    "signedInAs": "Angemeldet als {name}",
+    "signInToBook": "Anmelden, um diesen Artikel zu buchen"
+  },
+  "booking": {
+    "title": "Diesen Artikel buchen",
+    "start": "Startdatum",
+    "end": "Enddatum",
+    "submit": "Buchung anfragen",
+    "submitting": "Wird gebucht…",
+    "resultTitle": "Buchung erstellt",
+    "resultId": "Buchungsnummer",
+    "resultStatus": "Status",
+    "resultTotal": "Gesamt",
+    "errors": {
+      "conflict": "Diese Tage sind nicht mehr verfügbar.",
+      "forbidden": "Sie dürfen diesen Artikel nicht buchen.",
+      "unauthenticated": "Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.",
+      "unavailable": "Buchung ist vorübergehend nicht möglich. Bitte versuchen Sie es erneut.",
+      "invalid": "Bitte prüfen Sie die Daten und versuchen Sie es erneut.",
+      "default": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut."
+    },
+    "status": {
+      "pendingPayment": "Zahlung ausstehend",
+      "confirmed": "Bestätigt",
+      "pickedUp": "Abgeholt",
+      "returned": "Zurückgegeben",
+      "completed": "Abgeschlossen",
+      "cancelled": "Storniert",
+      "expired": "Abgelaufen",
+      "lateReturned": "Verspätete Rückgabe"
+    }
+  },
   "states": {
     "emptyTitle": "Noch keine Ausrüstung",
     "emptyText": "Versuche eine andere Stadt oder einen anderen Zeitraum.",
