@@ -76,6 +76,21 @@ public sealed class AvailabilityGrpcService(HoldService holdService) : Availabil
         return new ConfirmHoldResponse { ReservationId = result.Value.ToString() };
     }
 
+    public override async Task<CancelReservationResponse> CancelReservation(
+        CancelReservationRequest request,
+        ServerCallContext context)
+    {
+        var result = await holdService.CancelReservationAsync(
+            request.HoldId,
+            request.BookingId,
+            request.Reason,
+            context.CancellationToken);
+
+        ThrowIfFailed(result);
+
+        return new CancelReservationResponse { Cancelled = result.Value };
+    }
+
     /// <summary>
     /// D-P2-3: ekipman saat diliminin kaynağı henüz açık (Catalog'da <c>time_zone</c> yok) ve
     /// <see cref="HoldService"/>'te takvim I/O metodu yok. Varsayımla UTC'ye düşmemek için yüzey
