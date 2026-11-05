@@ -15,7 +15,12 @@
 2. **`IPaymentGateway` genişlemesi:** `RefundAsync`, `CaptureAsync` (A1'de yoktu); `PaymentOutcome`'a `Captured`, `Refunded` ekle.
 3. **Saga (D-P5-2):** `CreateHold → Authorize → ConfirmHold → Capture`. Capture hatası → `Void` + `CancelReservation` + booking `Cancelled` (`capture_failed`), `503 payment.unavailable`.
 4. **İptal:** booking `Confirmed` ve `paymentReference` dolu → **önce** `Refund` (idempotent), sonra `CancelReservation`; iade hatası → `502 payment.refund_failed` ve booking `Cancelled` yine yazılır + `compensation_failed` olayı (para iadesi manuel kuyruk).
-5. **Compose:** `booking` → `Payment__BaseUrl: http://payment:5080`, `depends_on payment: service_healthy`; `Payments__Mode: real`. Test fake'i yalnız testlerde (`Payments:Mode=fake`).
+5. **Compose:** `booking` → `Payment__BaseUrl: http://payment:8080` (**konteyner** portu; host'ta 5083), `depends_on payment: { condition: service_healthy }` (payment imajı kendi `HEALTHCHECK`'ini taşıyor), `Payments__Mode: real`. Test fake'i yalnız testlerde (`Payments:Mode=fake`).
+5b. **Deterministik idempotency anahtarları (ZORUNLU).** Rastgele anahtar, retry'da ikinci iade/yetki denemesi üretir; Payment rev 2'de ikinci iade `409 payment.invalid_transition` döner ve gerçek bir hatadan ayırt edilemez.
+   - `PaymentIdempotency.Authorize(bookingId)` ve `PaymentIdempotency.Refund(bookingId)`: UUIDv5 benzeri **deterministik** türetme (SHA-256(`kirala:{kind}:{bookingId}`) ilk 16 bayt → `Guid`; RFC 4122 v5 biçimi). Yardımcı sınıf `Booking/Payments/` altında; birim testi: aynı girdi → aynı GUID, farklı kind → farklı GUID.
+   - Capture anahtarı rastgele olabilir: capture **durumla** idempotent (D-P5-5).
+   - Void anahtarı: void anahtar istemiyor.
+5c. **Rev 2 etkisi:** iade **yalnız tam** — `amount` göndermeyin (boş = tam iade). `void` zaten `Voided` ise `200` döner (telafi retry'ı başarılı sayılır); `409 payment.invalid_transition` **gerçek** hata sayılır (compensation failure).
 6. **`Payments:Mode` doğrulaması:** `real` iken `Payment:BaseUrl` zorunlu (yoksa startup hatası); `fake` + Production → startup hatası (mevcut desen).
 
 ## 3. Testler
@@ -32,10 +37,13 @@ dotnet test tests/Booking.Tests/Booking.Tests.csproj -v q --nologo
 ```
 Mevcut Booking testleri + A2'nin gerçek entegrasyon testi (AC-15 spec 0005) yeşil kalmalı.
 
-## 5. Durma koşulları (Kural 0)
+## 5. Test kancası (AC-14)
+Booking'in Payment istemcisi testte **Payment TestServer**'ına yönlenebilmeli: `AddHttpClient<IPaymentGateway, PaymentHttpClient>()` üzerinden `PrimaryHttpMessageHandler` (veya eşdeğeri) testte değiştirilebilir olsun; testte `PaymentApiFactory.Server.CreateHandler()` + varsayılan `X-Payment-Simulation: timeout` başlığı ekleyen bir `DelegatingHandler` kullanılır. Üretim kodunda simülasyon başlığı **hiç** gönderilmez.
+
+## 6. Durma koşulları (Kural 0)
 Payment sözleşmesi ile Booking beklentisi çelişirse, iade sırası belirsizse, kapsam dışı dosya → **dur ve sor** (en fazla 3 soru).
 
-## 6. Rapor
+## 7. Rapor
 ```
 Değişen dosyalar:
 AC↔test:
