@@ -3,12 +3,14 @@ using Booking.Api.Booking.Clients;
 using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
+using System.Net.Http;
 using Booking.Api.Outbox;
 using Booking.Api.Reaper;
 using Grpc.Net.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -33,10 +35,40 @@ builder.Services.AddSingleton<IOutboxTransport, RabbitMqOutboxTransport>();
 builder.Services.AddSingleton<OutboxMetrics>();
 builder.Services.AddHostedService<OutboxDispatcher>();
 
-// D-P3-3: mod host kurulurken (Build sonrası, ilk istekten önce) doğrulanır.
-builder.Services.AddSingleton<IPaymentGateway>(services => PaymentGatewayFactory.Create(
-    services.GetRequiredService<IConfiguration>(),
-    services.GetRequiredService<IHostEnvironment>()));
+// D-P5-4/D-P5-8: Payment HTTP istemcisi. Mod, test yapılandırması da görülsün diye
+// Build sonrası (ilk çözümlemede) okunur; gerçek modda bu istemci seçilir.
+builder.Services.AddHttpClient<IPaymentGateway, PaymentHttpClient>(
+    PaymentHttpClient.HttpClientName,
+    (services, client) =>
+    {
+        var configuration = services.GetRequiredService<IConfiguration>();
+        var baseUrl = configuration["Payment:BaseUrl"];
+
+        if (string.IsNullOrWhiteSpace(baseUrl))
+        {
+            throw new InvalidOperationException("Payment:BaseUrl tanımlı değil.");
+        }
+
+        client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
+        // D-P5-4: iç çağrı zaman aşımı 5 sn; 5xx/timeout → payment.unavailable.
+        client.Timeout = TimeSpan.FromSeconds(5);
+    });
+
+builder.Services.AddSingleton<IPaymentGateway>(services =>
+{
+    var configuration = services.GetRequiredService<IConfiguration>();
+    var environment = services.GetRequiredService<IHostEnvironment>();
+    var mode = PaymentGatewayFactory.ResolveMode(configuration, environment);
+
+    if (mode != PaymentGatewayFactory.RealMode)
+    {
+        return PaymentGatewayFactory.Create(configuration, environment);
+    }
+
+    return new PaymentHttpClient(
+        services.GetRequiredService<IHttpClientFactory>().CreateClient(PaymentHttpClient.HttpClientName),
+        services.GetRequiredService<ILogger<PaymentHttpClient>>());
+});
 
 // P3-A2 gerçek istemciler. D-P3-10 zaman bütçeleri: Catalog 3 sn, Availability 2 sn (çağrı başına).
 // Taban adresler yapılandırılmamışsa yerel varsayılana düşer; compose/Development açar.
