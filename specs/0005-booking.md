@@ -26,6 +26,7 @@ Bilinçli olarak yapılmayacak: gerçek ödeme tahsilatı (capture), iade, komis
 - **Kimlik:** P3a'da `X-Customer-Id` başlığı (UUID). *Dev-only*; P6'da JWT `sub` ile değişecek (D-P3-2).
 - **Envanter kararı yalnız Availability'de**; Booking hold/confirm çağırır, çakışma kuralını kopyalamaz (ADR-0004).
 - **Idempotency:** `Idempotency-Key` zorunlu (UUID). Availability'ye türetilmiş anahtar geçirilir (`booking:{bookingId}`) → tekrar denemede ikinci kilit açılmaz.
+- **İptal penceresi:** iptal yalnız `period.start > now` iken; başladıktan sonra `409 booking.cancel_window_closed` (erken dönüş/iade P6).
 - **Minimal API**, RFC 7807 `application/problem+json` + makine okunur `code`; Türkçe/yerelleşmiş metin yok.
 - **KAPSAM DIŞI:** gerçek ödeme servisi ve capture/refund (P4/P5), outbox yayını + RabbitMQ (P3b), JWT/Keycloak doğrulaması (P6), teslim/iade yaşam döngüsü (`PickedUp`…`LateReturned`), takvim, UI.
 
@@ -53,6 +54,7 @@ Bilinçli olarak yapılmayacak: gerçek ödeme tahsilatı (capture), iade, komis
 | AC-13 | Sınır değerler: 1 dk → 1 gün; 24 sa → 1 gün; 24 sa + 1 sn → 2 gün; 90 gün OK; 90 gün + 1 sn → `400`; `end<=start` → `400`; geçmiş `start` → `400` | `BookingValidationTests.AC_13_sinirlar` |
 | AC-14 | Pazar sınırı: DE pazarında US ürünü → `404 item.not_found` (Catalog 404'ü aynen); fiyat başka pazardan alınmaz | `BookingCatalogTests.AC_14_baska_pazar_urunu_404` |
 | AC-15 | Gerçek entegrasyon: gerçek Availability gRPC sunucusu (in-process kanal) + gerçek Catalog TestServer; fake yalnız ödeme portunda | `BookingIntegrationTests.AC_15_gercek_availability_ve_catalog` |
+| AC-16 | Başlangıcı geçmiş rezervasyon iptali → `409 booking.cancel_window_closed`; durum `Confirmed` kalır, hold serbest **bırakılmaz** (ekipman kullanımda) | `BookingCancelTests.AC_16_baslamis_rezervasyon_iptal_edilemez` |
 
 ## Sınır değerleri (testte ayrıca)
 | Alan | Değerler |

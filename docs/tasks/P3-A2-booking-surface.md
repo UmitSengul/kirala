@@ -28,7 +28,7 @@
 |---|---|
 | `market.required`, `market.unknown`, `request.invalid`, `period.invalid`, `period.in_past` | 400 |
 | `booking.not_found`, `item.not_found` | 404 |
-| `availability.conflict`, `payment.declined`, `hold.expired`, `idempotency.conflict`, `booking.invalid_transition` | 409 |
+| `availability.conflict`, `payment.declined`, `hold.expired`, `idempotency.conflict`, `booking.invalid_transition`, `booking.cancel_window_closed` | 409 |
 | `catalog.unavailable`, `availability.unavailable`, `payment.unavailable` | 503 |
 
 ## 4. Test gereksinimleri

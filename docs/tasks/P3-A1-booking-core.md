@@ -5,7 +5,7 @@
 
 ## 1. Rol ve kapsam
 - **Rol:** Developer.
-- **Görev:** `specs/0005-booking.md` AC-1…AC-8, AC-11…AC-13 (servis düzeyi).
+- **Görev:** `specs/0005-booking.md` AC-1…AC-8, AC-11…AC-13, AC-16 (servis düzeyi).
 - **Yazma izni:** `src/Services/Booking/`, `tests/Booking.Tests/`, `Kirala.slnx`.
 - **Okuma:** `AGENTS.md`, `docs/agent-brief.md`, spec 0005, plan 0005, `docs/conventions.md`, `docs/contracts/openapi/booking.yaml`, `docs/contracts/events/booking-{confirmed,cancelled}.v1.json`, `docs/contracts/availability.proto`, `src/Services/Availability/Availability.Api/Availability/HoldService.cs` (hata kodları), `tests/Availability.Tests/Infrastructure/` (desen).
 
@@ -45,6 +45,7 @@ tests/Booking.Tests/
   BookingOutboxTests.cs      AC-11
   BookingStateTests.cs       AC-12
   BookingValidationTests.cs  AC-13 + sınırlar
+  (AC-16 → BookingCancelTests)
   PaymentsModeTests.cs       D-P3-3 (fake + non-Development → startup hatası)
 ```
 
@@ -53,7 +54,7 @@ tests/Booking.Tests/
 - **Gün:** `days = max(1, ceil((end - start) / 24h))`; `end > start`, süre ≤ 90 gün, `start >= now` (D-P3-1).
 - **Akış (D-P3-5):** tx1 → `bookings(PendingPayment)` + `booking_events(booking.created)`; dış çağrılar (catalog → hold → authorize → confirm); tx2 → durum + event + outbox. Telafi matrisi D-P3-4'te; telafi hatası yutulmaz (`compensation_failed` event + log).
 - **Idempotency (D-P3-6):** `(customer_id, idempotency_key)` unique; aynı hash → mevcut kayıt; farklı hash → `idempotency.conflict`. `23505` → mevcut satırı oku → replay. Availability'ye anahtar: `booking:{bookingId}` (≤128 karakter).
-- **Durum:** D-P3-7; `Cancelled` terminal; tekrar iptal yan etkisiz 200.
+- **Durum:** D-P3-7; `Cancelled` terminal; tekrar iptal yan etkisiz 200. İptal yalnız `period.start > now` iken; başladıysa `booking.cancel_window_closed` (hold **bırakılmaz**).
 - **Result kodları:** `period.invalid`, `period.in_past`, `item.not_found`, `catalog.unavailable`, `availability.conflict`, `availability.unavailable`, `payment.declined`, `payment.unavailable`, `hold.expired`, `idempotency.conflict`, `booking.not_found`, `booking.invalid_transition`.
 - **Outbox payload:** `booking.confirmed` / `booking.cancelled` v1 şemalarına **birebir** uyar (`eventId`, `type`, `schemaVersion`, `occurredAt`, `producer:"booking"`, `traceId`, `payload`). `vendorId` Catalog'dan gelir (C paketi; A1'de fake Catalog döndürür).
 - **Ödeme modu (D-P3-3):** `unavailable` varsayılan; `fake` yalnız Development, aksi halde startup `InvalidOperationException`. `real` şimdilik startup hatası.
