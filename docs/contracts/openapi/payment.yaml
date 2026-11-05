@@ -74,7 +74,7 @@ paths:
         '503': { $ref: '#/components/responses/Problem' }
   /api/payments/{id}/void:
     post:
-      summary: Yetki iptali (yalnız Authorized)
+      summary: Yetki iptali (Authorized → Voided; zaten Voided → 200 idempotent)
       parameters:
         - in: path
           name: id
@@ -103,7 +103,7 @@ paths:
             schema:
               type: object
               properties:
-                amount: { type: number, multipleOf: 0.01, description: 'Boşsa tam iade' }
+                amount: { type: number, multipleOf: 0.01, description: 'Boş veya ödeme tutarına eşit — yalnız tam iade. Kısmi tutar → 400 refund.partial_not_allowed (D-P5-3)' }
                 reason: { type: string, enum: [customer_cancelled, pending_timeout, other] }
       responses:
         '200': { description: İade edildi, content: { application/json: { schema: { $ref: '#/components/schemas/Refund' } } } }
