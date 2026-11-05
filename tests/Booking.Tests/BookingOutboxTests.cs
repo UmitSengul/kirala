@@ -62,6 +62,7 @@ public class BookingOutboxTests(BookingFixture fixture)
 
         // Durum commit edilmediği için hold serbest bırakma da çağrılmadı.
         Assert.Equal(0, availability.ReleaseHoldCalls);
+        Assert.Equal(0, availability.CancelReservationCalls);
     }
 
     [Fact]

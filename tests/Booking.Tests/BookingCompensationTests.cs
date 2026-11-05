@@ -118,6 +118,10 @@ public class BookingCompensationTests(BookingFixture fixture)
             CancellationReasons.PaymentDeclined,
             document.RootElement.GetProperty("payload").GetProperty("reason").GetString());
 
+        // Create-saga telafisi ReleaseHold kullanır (CancelReservation değil).
+        Assert.Equal(1, availability.ReleaseHoldCalls);
+        Assert.Equal(0, availability.CancelReservationCalls);
+
         // Aralık gerçekten yeniden kiralanabilir.
         await using var rebookDb = fixture.CreateDbContext();
         var rebookService = fixture.CreateService(rebookDb, time, catalog, availability, new FakePayment());
@@ -174,5 +178,9 @@ public class BookingCompensationTests(BookingFixture fixture)
         Assert.Equal(
             CancellationReasons.PaymentUnavailable,
             document.RootElement.GetProperty("payload").GetProperty("reason").GetString());
+
+        // Create-saga telafisi ReleaseHold kullanır (CancelReservation değil).
+        Assert.Equal(1, availability.ReleaseHoldCalls);
+        Assert.Equal(0, availability.CancelReservationCalls);
     }
 }

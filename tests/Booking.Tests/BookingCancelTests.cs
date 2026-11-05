@@ -61,7 +61,10 @@ public class BookingCancelTests(BookingFixture fixture)
 
         Assert.Equal(3, eventsAfter); // created + confirmed + cancelled
         Assert.Equal(2, outboxAfter); // confirmed + cancelled
-        Assert.Equal(1, availability.ReleaseHoldCalls);
+        Assert.Equal(1, availability.CancelReservationCalls);
+        Assert.Equal(0, availability.ReleaseHoldCalls);
+        Assert.Equal(CancellationReasons.CustomerCancelled, availability.LastCancelReservationReason);
+        Assert.Equal(bookingId, availability.LastCancelReservationBookingId);
 
         // İkinci iptal: 200/aynı sonuç, yan etki yok.
         var second = await service.CancelAsync(bookingId, customerId);
@@ -80,7 +83,8 @@ public class BookingCancelTests(BookingFixture fixture)
             outboxAfter,
             (await finalDb.OutboxMessages.AsNoTracking().ToListAsync())
                 .Count(message => OutboxReader.BookingId(message.Payload) == bookingId));
-        Assert.Equal(1, availability.ReleaseHoldCalls);
+        Assert.Equal(1, availability.CancelReservationCalls);
+        Assert.Equal(0, availability.ReleaseHoldCalls);
     }
 
     [Fact]
@@ -138,6 +142,7 @@ public class BookingCancelTests(BookingFixture fixture)
         Assert.Equal(HoldState.Confirmed, hold!.State);
         Assert.False(availability.IsAvailable(itemId, start, end));
         Assert.Equal(0, availability.ReleaseHoldCalls);
+        Assert.Equal(0, availability.CancelReservationCalls);
 
         Assert.Equal(
             eventsBefore,

@@ -14,6 +14,7 @@ public sealed class FakeAvailability : IAvailabilityGateway
     private int _createCalls;
     private int _releaseCalls;
     private int _confirmCalls;
+    private int _cancelReservationCalls;
 
     public bool FailCreate { get; set; }
 
@@ -21,11 +22,19 @@ public sealed class FakeAvailability : IAvailabilityGateway
 
     public bool FailConfirm { get; set; }
 
+    public bool FailCancelReservation { get; set; }
+
     public int CreateHoldCalls => Volatile.Read(ref _createCalls);
 
     public int ReleaseHoldCalls => Volatile.Read(ref _releaseCalls);
 
     public int ConfirmHoldCalls => Volatile.Read(ref _confirmCalls);
+
+    public int CancelReservationCalls => Volatile.Read(ref _cancelReservationCalls);
+
+    public string? LastCancelReservationReason { get; private set; }
+
+    public Guid? LastCancelReservationBookingId { get; private set; }
 
     public Task<HoldOutcome> CreateHoldAsync(
         Guid itemId,
@@ -86,12 +95,12 @@ public sealed class FakeAvailability : IAvailabilityGateway
         {
             var hold = _holds.SingleOrDefault(candidate => candidate.Id == holdId);
 
-            if (hold is null || hold.State == HoldState.Released)
+            // Gerçek semantik: ReleaseHold yalnız held bırakır; confirmed terminaldir (D-P3-13).
+            if (hold is null || hold.State != HoldState.Held)
             {
                 return Task.FromResult<ReleaseOutcome>(new ReleaseOutcome.NotHeld());
             }
 
-            // İptal, confirm edilmiş hold'u da serbest bırakır (AC-8).
             hold.State = HoldState.Released;
             return Task.FromResult<ReleaseOutcome>(new ReleaseOutcome.Released());
         }
@@ -131,6 +140,47 @@ public sealed class FakeAvailability : IAvailabilityGateway
 
             return Task.FromResult<ConfirmOutcome>(
                 new ConfirmOutcome.Confirmed(hold.ReservationId.Value));
+        }
+    }
+
+    /// <summary>D-P3-13: onaylı rezervasyonu (veya held kaydı) iptal eder; booking_id uyuşmazsa NotFound.</summary>
+    public Task<CancelOutcome> CancelReservationAsync(
+        Guid holdId,
+        Guid bookingId,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref _cancelReservationCalls);
+
+        lock (_gate)
+        {
+            LastCancelReservationReason = reason;
+            LastCancelReservationBookingId = bookingId;
+        }
+
+        if (FailCancelReservation)
+        {
+            return Task.FromResult<CancelOutcome>(new CancelOutcome.Unavailable());
+        }
+
+        lock (_gate)
+        {
+            var hold = _holds.SingleOrDefault(candidate => candidate.Id == holdId);
+
+            if (hold is null || hold.State == HoldState.Released)
+            {
+                return Task.FromResult<CancelOutcome>(new CancelOutcome.NotFound());
+            }
+
+            if (hold.State == HoldState.Confirmed
+                && hold.BookingId is { } confirmedBooking
+                && confirmedBooking != bookingId)
+            {
+                return Task.FromResult<CancelOutcome>(new CancelOutcome.NotFound());
+            }
+
+            hold.State = HoldState.Released;
+            return Task.FromResult<CancelOutcome>(new CancelOutcome.Cancelled());
         }
     }
 

@@ -64,6 +64,37 @@ internal sealed class BookingCompensator(
         return failures;
     }
 
+    /// <summary>
+    /// D-P3-13: müşteri iptalinde <c>CancelReservation</c> çağrılır. <c>NotFound</c> yan etkisizdir
+    /// (zaten iptal/başka booking); <c>Unavailable</c> telafi hatası olarak kaydedilir.
+    /// </summary>
+    public async Task<List<CompensationFailure>> CancelReservationAsync(
+        Guid bookingId,
+        Guid holdId,
+        CancellationToken cancellationToken)
+    {
+        var failures = new List<CompensationFailure>();
+
+        try
+        {
+            var outcome = await availability.CancelReservationAsync(
+                holdId, bookingId, CancellationReasons.CustomerCancelled, cancellationToken);
+
+            if (outcome is CancelOutcome.Unavailable)
+            {
+                failures.Add(new CompensationFailure("cancel_reservation", "unavailable"));
+                logger.LogError("cancel_reservation unavailable: booking={BookingId}", bookingId);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            failures.Add(new CompensationFailure("cancel_reservation", exception.GetType().Name));
+            logger.LogError(exception, "cancel_reservation hata verdi: booking={BookingId}", bookingId);
+        }
+
+        return failures;
+    }
+
     /// <summary>Müşteri iptalinde hold bırakılamazsa durum commit'inden sonra olay yazılır.</summary>
     public async Task RecordCompensationFailuresAsync(
         Booking booking,

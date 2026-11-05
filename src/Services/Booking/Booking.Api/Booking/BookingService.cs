@@ -84,11 +84,11 @@ public sealed class BookingService(
                     : Result<Booking>.Failure(BookingErrors.InvalidTransition);
         }
 
-        // Hold serbest bırakma durum commit'inden sonra; hata yutulmaz (D-P3-4).
+        // Rezervasyon iptali durum commit'inden sonra; hata yutulmaz (D-P3-4, D-P3-13).
         if (booking.HoldId is { } holdId)
         {
-            var failures = await _compensator.CompensateAsync(
-                booking.Id, holdId, null, releaseHold: true, voidPayment: false, cancellationToken);
+            var failures = await _compensator.CancelReservationAsync(
+                booking.Id, holdId, cancellationToken);
 
             if (failures.Count > 0)
             {

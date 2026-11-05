@@ -60,5 +60,6 @@ public class BookingAccessTests(BookingFixture fixture)
         Assert.Equal(HoldState.Confirmed, hold!.State);
         Assert.False(availability.IsAvailable(itemId, start, end));
         Assert.Equal(0, availability.ReleaseHoldCalls);
+        Assert.Equal(0, availability.CancelReservationCalls);
     }
 }
