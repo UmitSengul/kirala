@@ -108,6 +108,29 @@ services:
       postgres:
         condition: service_healthy
 
+  booking:
+    build:
+      context: ../..
+      dockerfile: src/Services/Booking/Booking.Api/Dockerfile
+      network: host
+    environment:
+      ConnectionStrings__Booking: Host=postgres;Port=5432;Database=booking;Username=booking;Password=${BOOKING_DB_PASSWORD:-booking_dev}
+      MigrateOnStartup: "true"
+      # D-P3-3: sahte ödeme yalnız Development'ta; Production'da startup hatası verir.
+      ASPNETCORE_ENVIRONMENT: Development
+      Payments__Mode: fake
+      Catalog__BaseUrl: http://catalog:8080
+      Availability__GrpcAddress: http://availability:8080
+    # Smoke host'tan koşabilsin diye; nginx yönlendirmesi P3 kapsamı dışında (lead).
+    ports: ["5082:8080"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+      availability:
+        condition: service_healthy
+
   web:
     build:
       context: ../../frontend
