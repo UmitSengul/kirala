@@ -2,10 +2,12 @@ using Booking.Api.Booking;
 using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
 using Booking.Api.Outbox;
+using Booking.Api.Reaper;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace Booking.Tests.Infrastructure;
 
@@ -62,6 +64,34 @@ public sealed class BookingFixture : IAsyncLifetime
         services.AddDbContext<BookingDbContext>(options => options.UseNpgsql(Database.ConnectionString));
         services.AddSingleton(timeProvider);
         services.AddSingleton<OutboxMetrics>();
+
+        return services.BuildServiceProvider();
+    }
+
+    /// <summary>
+    /// P3b-B reaper testleri: gerçek DB + fake Availability/Payment + <c>Reaper:Enabled=false</c>.
+    /// Testler <see cref="Booking.Api.Reaper.PendingBookingReaper.RunOnceAsync"/>'i doğrudan çağırır.
+    /// </summary>
+    public ServiceProvider BuildReaperServiceProvider(
+        TimeProvider timeProvider,
+        IAvailabilityGateway availability,
+        IPaymentGateway payment,
+        ReaperOptions? options = null)
+    {
+        var services = new ServiceCollection();
+
+        services.AddLogging();
+        services.AddDbContext<BookingDbContext>(db => db.UseNpgsql(Database.ConnectionString));
+        services.AddSingleton(timeProvider);
+        services.AddSingleton(availability);
+        services.AddSingleton(payment);
+        services.AddSingleton<IOptions<ReaperOptions>>(Options.Create(options ?? new ReaperOptions
+        {
+            Enabled = false,
+            PendingTimeoutMinutes = 10,
+            BatchSize = 50,
+        }));
+        services.AddSingleton<PendingBookingReaper>();
 
         return services.BuildServiceProvider();
     }

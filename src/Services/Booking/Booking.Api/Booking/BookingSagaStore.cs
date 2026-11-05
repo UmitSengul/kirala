@@ -64,9 +64,16 @@ internal sealed class BookingSagaStore(BookingDbContext db, ILogger<BookingServi
         }
     }
 
-    /// <summary>Müşteri iptali tx2: durum + booking.cancelled + outbox aynı transaction'da (AC-8, AC-11).</summary>
+    /// <summary>
+    /// İptal tx2: guard'lı durum geçişi + <c>booking.cancelled</c> + outbox aynı transaction'da (AC-8/AC-11).
+    /// <paramref name="reason"/> ve izinli kaynak durumları çağırana aittir: müşteri iptali
+    /// (<c>customer_cancelled</c>; PendingPayment|Confirmed) veya reaper (<c>pending_timeout</c>; yalnız
+    /// PendingPayment, D-P3b-4). Guard 0 satır derse yan etki yoktur.
+    /// </summary>
     public async Task<bool> CommitCancellationAsync(
         Booking booking,
+        string reason,
+        BookingStatus[] allowedSourceStatuses,
         DateTimeOffset now,
         string traceId,
         CancellationToken cancellationToken)
@@ -76,12 +83,11 @@ internal sealed class BookingSagaStore(BookingDbContext db, ILogger<BookingServi
         var affected = await db.Bookings
             .Where(candidate => candidate.Id == booking.Id
                 && candidate.CustomerId == booking.CustomerId
-                && (candidate.Status == BookingStatus.PendingPayment
-                    || candidate.Status == BookingStatus.Confirmed))
+                && allowedSourceStatuses.Contains(candidate.Status))
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(candidate => candidate.Status, BookingStatus.Cancelled)
-                    .SetProperty(candidate => candidate.CancellationReason, CancellationReasons.CustomerCancelled)
+                    .SetProperty(candidate => candidate.CancellationReason, reason)
                     .SetProperty(candidate => candidate.UpdatedAt, now),
                 cancellationToken);
 
@@ -91,7 +97,7 @@ internal sealed class BookingSagaStore(BookingDbContext db, ILogger<BookingServi
             return false;
         }
 
-        var cancelled = BookingEvents.Cancelled(booking, CancellationReasons.CustomerCancelled, traceId, now);
+        var cancelled = BookingEvents.Cancelled(booking, reason, traceId, now);
         db.BookingEvents.Add(ToEntity(cancelled, booking.Id));
         db.OutboxMessages.Add(ToOutbox(cancelled));
 
@@ -99,7 +105,7 @@ internal sealed class BookingSagaStore(BookingDbContext db, ILogger<BookingServi
         await transaction.CommitAsync(cancellationToken);
 
         booking.Status = BookingStatus.Cancelled;
-        booking.CancellationReason = CancellationReasons.CustomerCancelled;
+        booking.CancellationReason = reason;
         booking.UpdatedAt = now;
         return true;
     }

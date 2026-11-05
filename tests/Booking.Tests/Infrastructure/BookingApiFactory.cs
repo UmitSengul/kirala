@@ -23,8 +23,9 @@ public sealed class BookingApiFactory(string connectionString) : WebApplicationF
             {
                 ["ConnectionStrings:Booking"] = connectionString,
                 ["Payments:Mode"] = "fake",
-                // D-P3b-6: test host'larında arka plan yayıncısı çalışmaz; testler RunOnceAsync çağırır.
+                // D-P3b-6: test host'larında arka plan işleri çalışmaz; testler RunOnceAsync çağırır.
                 ["Outbox:Enabled"] = "false",
+                ["Reaper:Enabled"] = "false",
                 // Testlerde portlar değiştirilir; bu adresler yalnız yanlışlıkla gerçek çağrı olursa görünür.
                 ["Catalog:BaseUrl"] = "http://catalog.invalid",
                 ["Availability:GrpcAddress"] = "http://availability.invalid",
