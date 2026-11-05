@@ -10,6 +10,12 @@ public sealed class Item
 
     public required string Title { get; init; }
 
+    /// <summary>
+    /// Ürünün satıcısı. P3-C'de pazar başına tek demo satıcı; gerçek satıcı yönetimi kapsam dışı.
+    /// <c>booking-confirmed.v1</c> olayı bu alanı zorunlu kılar.
+    /// </summary>
+    public required Guid VendorId { get; init; }
+
     /// <summary>Kuruşsuz ondalık; <c>numeric(18,2)</c>.</summary>
     public required decimal Amount { get; init; }
 

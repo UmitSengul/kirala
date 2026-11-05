@@ -60,6 +60,10 @@ namespace Catalog.Api.Data.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("title");
 
+                    b.Property<Guid>("VendorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vendor_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Market", "Id")
@@ -83,7 +87,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "EUR",
                             ImageUrl = "/items/de-camera.jpg",
                             Market = "DE",
-                            Title = "Kamera"
+                            Title = "Kamera",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
                         {
@@ -93,7 +98,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "EUR",
                             ImageUrl = "/items/de-tent.jpg",
                             Market = "DE",
-                            Title = "Çadır"
+                            Title = "Çadır",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
                         {
@@ -103,7 +109,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "EUR",
                             ImageUrl = "/items/de-drone.jpg",
                             Market = "DE",
-                            Title = "Drone"
+                            Title = "Drone",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
                         {
@@ -113,7 +120,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "EUR",
                             ImageUrl = "/items/de-drone.jpg",
                             Market = "DE",
-                            Title = "Beamer"
+                            Title = "Beamer",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
                         {
@@ -123,7 +131,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "EUR",
                             ImageUrl = "/items/de-tent.jpg",
                             Market = "DE",
-                            Title = "Kajak"
+                            Title = "Kajak",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
                         {
@@ -133,7 +142,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "EUR",
                             ImageUrl = "/items/de-camera.jpg",
                             Market = "DE",
-                            Title = "Fahrrad"
+                            Title = "Fahrrad",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
                         {
@@ -143,7 +153,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "EUR",
                             ImageUrl = "/items/de-tent.jpg",
                             Market = "DE",
-                            Title = "Grill"
+                            Title = "Grill",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
                         {
@@ -153,7 +164,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "EUR",
                             ImageUrl = "/items/de-drone.jpg",
                             Market = "DE",
-                            Title = "Lautsprecher"
+                            Title = "Lautsprecher",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
                         {
@@ -163,7 +175,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "EUR",
                             ImageUrl = "/items/de-camera.jpg",
                             Market = "DE",
-                            Title = "Schlafsack"
+                            Title = "Schlafsack",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
                         {
@@ -173,7 +186,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "USD",
                             ImageUrl = "/items/us-camera.jpg",
                             Market = "US",
-                            Title = "Camera"
+                            Title = "Camera",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
                         {
@@ -183,7 +197,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "USD",
                             ImageUrl = "/items/us-tent.jpg",
                             Market = "US",
-                            Title = "Tent"
+                            Title = "Tent",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
                         {
@@ -193,7 +208,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "USD",
                             ImageUrl = "/items/us-camera.jpg",
                             Market = "US",
-                            Title = "Drone"
+                            Title = "Drone",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
                         {
@@ -203,7 +219,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "USD",
                             ImageUrl = "/items/us-tent.jpg",
                             Market = "US",
-                            Title = "Tripod"
+                            Title = "Tripod",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
                         {
@@ -213,7 +230,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "USD",
                             ImageUrl = "/items/us-camera.jpg",
                             Market = "US",
-                            Title = "Projector"
+                            Title = "Projector",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
                         {
@@ -223,7 +241,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "USD",
                             ImageUrl = "/items/us-tent.jpg",
                             Market = "US",
-                            Title = "Kayak"
+                            Title = "Kayak",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
                         {
@@ -233,7 +252,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "USD",
                             ImageUrl = "/items/us-camera.jpg",
                             Market = "US",
-                            Title = "Bike"
+                            Title = "Bike",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
                         {
@@ -243,7 +263,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "USD",
                             ImageUrl = "/items/us-tent.jpg",
                             Market = "US",
-                            Title = "Grill"
+                            Title = "Grill",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
                         {
@@ -253,7 +274,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "USD",
                             ImageUrl = "/items/us-camera.jpg",
                             Market = "US",
-                            Title = "Speaker"
+                            Title = "Speaker",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
                         {
@@ -263,7 +285,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "TRY",
                             ImageUrl = "/items/tr-camera.jpg",
                             Market = "TR",
-                            Title = "Kamera"
+                            Title = "Kamera",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
                         {
@@ -273,7 +296,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "TRY",
                             ImageUrl = "/items/tr-tent.jpg",
                             Market = "TR",
-                            Title = "Çadır"
+                            Title = "Çadır",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
                         {
@@ -283,7 +307,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "TRY",
                             ImageUrl = "/items/tr-camera.jpg",
                             Market = "TR",
-                            Title = "Drone"
+                            Title = "Drone",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
                         {
@@ -293,7 +318,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "TRY",
                             ImageUrl = "/items/tr-tent.jpg",
                             Market = "TR",
-                            Title = "Tripod"
+                            Title = "Tripod",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
                         {
@@ -303,7 +329,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "TRY",
                             ImageUrl = "/items/tr-camera.jpg",
                             Market = "TR",
-                            Title = "Projeksiyon"
+                            Title = "Projeksiyon",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
                         {
@@ -313,7 +340,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "TRY",
                             ImageUrl = "/items/tr-tent.jpg",
                             Market = "TR",
-                            Title = "Kano"
+                            Title = "Kano",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
                         {
@@ -323,7 +351,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "TRY",
                             ImageUrl = "/items/tr-camera.jpg",
                             Market = "TR",
-                            Title = "Bisiklet"
+                            Title = "Bisiklet",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
                         {
@@ -333,7 +362,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "TRY",
                             ImageUrl = "/items/tr-tent.jpg",
                             Market = "TR",
-                            Title = "Mangal"
+                            Title = "Mangal",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
                         {
@@ -343,7 +373,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "TRY",
                             ImageUrl = "/items/tr-camera.jpg",
                             Market = "TR",
-                            Title = "Hoparlör"
+                            Title = "Hoparlör",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
                         {
@@ -353,7 +384,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "RUB",
                             ImageUrl = "/items/ru-camera.jpg",
                             Market = "RU",
-                            Title = "Камера"
+                            Title = "Камера",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
                         {
@@ -363,7 +395,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "RUB",
                             ImageUrl = "/items/ru-tent.jpg",
                             Market = "RU",
-                            Title = "Палатка"
+                            Title = "Палатка",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
                         {
@@ -373,7 +406,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "RUB",
                             ImageUrl = "/items/ru-camera.jpg",
                             Market = "RU",
-                            Title = "Дрон"
+                            Title = "Дрон",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
                         {
@@ -383,7 +417,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "RUB",
                             ImageUrl = "/items/ru-tent.jpg",
                             Market = "RU",
-                            Title = "Штатив"
+                            Title = "Штатив",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
                         {
@@ -393,7 +428,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "RUB",
                             ImageUrl = "/items/ru-camera.jpg",
                             Market = "RU",
-                            Title = "Проектор"
+                            Title = "Проектор",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
                         {
@@ -403,7 +439,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "RUB",
                             ImageUrl = "/items/ru-tent.jpg",
                             Market = "RU",
-                            Title = "Каяк"
+                            Title = "Каяк",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
                         {
@@ -413,7 +450,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "RUB",
                             ImageUrl = "/items/ru-camera.jpg",
                             Market = "RU",
-                            Title = "Велосипед"
+                            Title = "Велосипед",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
                         {
@@ -423,7 +461,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "RUB",
                             ImageUrl = "/items/ru-tent.jpg",
                             Market = "RU",
-                            Title = "Гриль"
+                            Title = "Гриль",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
                         {
@@ -433,7 +472,8 @@ namespace Catalog.Api.Data.Migrations
                             Currency = "RUB",
                             ImageUrl = "/items/ru-camera.jpg",
                             Market = "RU",
-                            Title = "Колонка"
+                            Title = "Колонка",
+                            VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         });
                 });
 #pragma warning restore 612, 618

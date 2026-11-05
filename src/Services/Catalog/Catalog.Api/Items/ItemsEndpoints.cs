@@ -58,6 +58,7 @@ public static class ItemsEndpoints
                 .Select(item => new ItemDto(
                     item.Id,
                     item.Title,
+                    item.VendorId,
                     new MoneyDto(item.Amount, item.Currency),
                     item.ImageUrl))
                 .ToListAsync(cancellationToken);
@@ -89,6 +90,7 @@ public static class ItemsEndpoints
             .Select(candidate => new ItemDto(
                 candidate.Id,
                 candidate.Title,
+                candidate.VendorId,
                 new MoneyDto(candidate.Amount, candidate.Currency),
                 candidate.ImageUrl))
             .SingleOrDefaultAsync(cancellationToken);
