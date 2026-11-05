@@ -1,6 +1,7 @@
 using Availability.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 namespace Availability.Api.Availability;
@@ -11,6 +12,9 @@ public sealed class HoldService(
     TimeProvider timeProvider,
     ILogger<HoldService>? logger = null)
 {
+    // Opsiyonel logger testlerin 18 doğrudan örneklemesini kırmamak için; null ise sessiz değil, no-op logger.
+    private readonly ILogger _logger = logger ?? NullLogger<HoldService>.Instance;
+
     public const int DefaultTtlSeconds = 480;
     public const int MinTtlSeconds = 60;
     public const int MaxTtlSeconds = 900;
@@ -278,7 +282,7 @@ public sealed class HoldService(
 
         if (affected > 0)
         {
-            logger?.LogInformation(
+            _logger.LogInformation(
                 "CancelReservation: hold {HoldId} booking {BookingId} reason {Reason} -> cancelled",
                 parsedHoldId,
                 bookingId,

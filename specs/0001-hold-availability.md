@@ -41,7 +41,7 @@ Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmad
 
 ## Definition of Done
 - [x] AC-1…AC-10 testli ve yeşil
-- [ ] AC-11 testli ve yeşil (P3-D)
+- [x] AC-11 testli ve yeşil (P3-D, `ef623bb`, merge `58ebaa4`)
 - [x] Çakışma testi DB kısıtını da kanıtlıyor (kısıt kaldırılınca kırmızı — 50/50 kazandı)
 - [x] Sınır değerler: 0 dk, 1 dk, 90 gün, TTL+1 sn (D-P2-4)
 - [x] ADR-0006 (hold TTL Postgres'te, Redis ertelendi) yazıldı
@@ -49,7 +49,8 @@ Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmad
 - [ ] Trace: Booking → Availability tek trace (P3)
 
 ## Verification Evidence
-- `./scripts/test.sh` → **92/92** (Catalog 46 + Availability 46).
+- P2: `./scripts/test.sh` → **92/92** (Catalog 46 + Availability 46).
+- P3-D: Availability **57/57** (46 → 57, +11); bağımsız lead koşusu 57/57.
 - Mutasyon: `ex_holds_period` kısıtı migration'dan çıkarılınca `AC_4…` kırmızı (beklenen 1 kazanan, gerçek 50) — test boş değil.
 - Gerçek DB (`availability`): `\d holds` → generated `period`, `ex_holds_period`, kısmi `ux_holds_idempotency_key`, `ck_holds_period`.
 - Host `:5081/health` → 200 (gerçek DB, Development).
@@ -61,7 +62,7 @@ Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmad
 - İdempotency yalnız **aktif** hold'u replay eder; `expired`/`released` kayıt yeni hold üretir (kısmi unique index).
 - `end_at < start_at` generated `tstzrange` yüzünden SQLSTATE **22000** ile, `end_at == start_at` ise **23514** ile reddedilir; ikisi de DB'de.
 - `GetCalendar` sözleşmede var ama P2'de `Unimplemented`; UTC varsayımı yapılmadı (yanlış gün sınırı sessiz hata olurdu).
-- **rev 4 (P3-D):** `ConfirmHold` sonrası kilit "terminal" olduğu için `ReleaseHold` onu bırakmıyor (D-P2-8 korunur). Rezervasyon iptali ayrı çağrıdır: `CancelReservation(hold_id, booking_id)` → `confirmed|held` kaydı `cancelled` yapar; `EXCLUDE` kısıtı yalnız `held|confirmed` satırları gördüğü için aralık açılır. `reason` yalnız log/audit içindir.
+- **rev 4 (P3-D):** `ConfirmHold` sonrası kilit "terminal" olduğu için `ReleaseHold` onu bırakmıyor (D-P2-8 korunur). Rezervasyon iptali ayrı çağrıdır: `CancelReservation(hold_id, booking_id)` → `confirmed|held` kaydı `cancelled` yapar. **Sınır durumu:** TTL'i dolmuş ama henüz işaretlenmemiş `held` satırı önce `expired` olur ve çağrı `cancelled=false` döner (expire-on-read ile tutarlı; kayıt zaten envanteri tutmuyor). `EXCLUDE` kısıtı yalnız `held|confirmed` satırları gördüğü için aralık açılır. `reason` yalnız log/audit içindir.
 
 ## Scorecard
 | Metrik | Değer |
