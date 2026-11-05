@@ -172,6 +172,30 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  search:
+    build:
+      context: ../..
+      dockerfile: src/Services/Search/Search.Api/Dockerfile
+      network: host
+    environment:
+      ConnectionStrings__Search: mongodb://mongo:27017
+      Search__DatabaseName: kirala_search
+      # P4-B: item.upserted tüketicisi + boş indekste Catalog REST backfill'i (D-P4-5/7).
+      Search__ConsumerEnabled: "true"
+      Search__BackfillOnStartup: "true"
+      RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
+      Catalog__BaseUrl: http://catalog:8080
+      # DLQ replay ucu yalnız Development'ta açıktır (D-P4-6); yerel compose Development.
+      ASPNETCORE_ENVIRONMENT: Development
+    # Host portu P4-C'de eklenecek (smoke); blok şimdilik port açmaz.
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      catalog:
+        condition: service_healthy
+
   web:
     build:
       context: ../../frontend
