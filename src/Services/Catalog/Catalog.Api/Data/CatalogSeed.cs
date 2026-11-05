@@ -10,6 +10,22 @@ internal static class CatalogSeed
 {
     private static readonly DateTimeOffset SeededAt = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
+    // P3-C: pazar başına tek demo satıcı. Gerçek satıcı yönetimi kapsam dışı; GUID'ler sabittir
+    // ki testler, yerel ortam ve booking-confirmed.v1 olayı aynı satıcıyı görsün.
+    private static readonly Guid DeVendorId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000001");
+    private static readonly Guid UsVendorId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000002");
+    private static readonly Guid TrVendorId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000003");
+    private static readonly Guid RuVendorId = Guid.Parse("aaaaaaaa-0000-0000-0000-000000000004");
+
+    internal static Guid VendorIdFor(string market) => market switch
+    {
+        "DE" => DeVendorId,
+        "US" => UsVendorId,
+        "TR" => TrVendorId,
+        "RU" => RuVendorId,
+        _ => throw new ArgumentOutOfRangeException(nameof(market), market, "Bilinmeyen pazar."),
+    };
+
     internal static readonly Item[] Items =
     [
         Item("11111111-1111-1111-1111-111111111101", "DE", "Kamera", 45.00m, "EUR", "/items/de-camera.jpg"),
@@ -65,6 +81,7 @@ internal static class CatalogSeed
             Id = Guid.Parse(id),
             Market = market,
             Title = title,
+            VendorId = VendorIdFor(market),
             Amount = amount,
             Currency = currency,
             CreatedAt = SeededAt,

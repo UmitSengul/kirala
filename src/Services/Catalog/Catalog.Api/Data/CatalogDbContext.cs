@@ -22,6 +22,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
         item.Property(i => i.Id).HasColumnName("id").ValueGeneratedNever();
         item.Property(i => i.Market).HasColumnName("market").HasMaxLength(2).IsRequired();
         item.Property(i => i.Title).HasColumnName("title").HasMaxLength(200).IsRequired();
+        item.Property(i => i.VendorId).HasColumnName("vendor_id").IsRequired();
         item.Property(i => i.Amount).HasColumnName("amount").HasPrecision(18, 2);
         item.Property(i => i.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
         item.Property(i => i.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
