@@ -309,6 +309,12 @@
 - **Çözüm:** Transport testi test kapsamlı anahtarlar kullanıyor (`test.warmup`, `test.item.upserted`; bağlama `test.item.*`). Exchange adı yine `kirala.events` (sözleşme kanıtı korunur). Commit `e349f3d`.
 - **Ders:** Paylaşılan broker'da **hem kuyruk hem routing key** test kapsamlı olmalı. Ayrıca canlı ortamda test koşarken üretim kuyruğunu izlemek, bu sınıf sızıntıyı görünür kılar (bu turda tam olarak öyle yakalandı).
 
+### INC-43 — Konteynerler host'a yayınlanan portlara erişemiyor; BFF issuer tasarımı değişti (P6 planı, lead bulgusu)
+- **Belirti:** Compose içinden Keycloak'a erişim planlanırken `catalog` konteynerinden host'a (`10.200.0.2`) yapılan `/dev/tcp` denemeleri 5432/5080/8081 için **timeout** verdi; `host.docker.internal` çözülmüyor, `172.17.0.1:8081` de kapalı. Host→konteyner yönü (yayın portları) çalışıyor.
+- **Kök neden:** Desktop Docker köprüsünde konteyner→host INPUT trafiği kapalı (yerel politika). Bu, "BFF Keycloak'a host IP'sinden gider" varsayımını geçersiz kılar; aynı token farklı bileşenlerde farklı `iss` görürse JWT doğrulaması kaçınılmaz 401 verir.
+- **Çözüm:** D-P6-6 revize: Keycloak `KC_HOSTNAME=http://keycloak:8081` (token'lar hangi adresten istenirse istensin `iss` sabit; Host başlığı deneyiyle doğrulandı). Booking/BFF discovery/JWKS'i **iç** adresten, tarayıcı authorize'u **dış** adresten (`10.200.0.2:8081`) kullanır. Plan + P6-A/B paketleri güncellendi (commit `2487cbf`).
+- **Ders:** Yerel ağ varsayımlarını ölçmeden mimari karara yazma; issuer tekliği, taşıma adresinden bağımsız kurulmalı.
+
 ---
 
 ## 4. Açık borçlar ve riskler
@@ -329,7 +335,7 @@
 | 10 | TLS yok (HTTP-only) | P8'de mkcert/gerçek sertifika | P8 |
 | 11 | `GetCalendar` `Unimplemented` (INC-24) | Takvim ucu kullanılamaz; P2 kapsamı eksik | Catalog `time_zone` + bağlama (P2c) |
 | 12 | ✅ Contracts projesi sunucu paketi referans ediyor (INC-25) | — | `97d236f`: `Grpc.Core.Api` + `Google.Protobuf`/`Grpc.Tools` |
-| 15 | Booking kimliği `X-Customer-Id` başlığından (D-P3-2) | Başlık sahtelenebilir; yetki kontrolü yok | P6 JWT (`sub`) + BFF |
+| 15 | Booking kimliği `X-Customer-Id` başlığından (D-P3-2) | Başlık sahtelenebilir; yetki kontrolü yok | **P6'da kapanıyor** (P6-A JWT, P6-B BFF) |
 | 16 | Satıcı = pazar başına tek demo GUID (D-P3-8) | Satıcı yönetimi, çoklu satıcı, komisyon yok | P5/P6 |
 | 21 | `bookings.status` için DB CHECK constraint yok | Bilinmeyen durum değeri sessizce yazılabilir (INC-31) | Migration ile izinli değerler |
 | 20 | Nginx `/api/bookings` yönlendirmiyor; smoke host portu 5082 | Edge'den booking yok | P4 Gateway |
