@@ -12,6 +12,7 @@ public static class Problems
             or PaymentErrors.AmountInvalid
             or PaymentErrors.CurrencyUnsupported
             or PaymentErrors.RefundExceedsAmount
+            or PaymentErrors.RefundPartialNotAllowed
             or PaymentErrors.SimulationNotAllowed => StatusCodes.Status400BadRequest,
         PaymentErrors.PaymentDeclined => StatusCodes.Status402PaymentRequired,
         PaymentErrors.PaymentNotFound => StatusCodes.Status404NotFound,

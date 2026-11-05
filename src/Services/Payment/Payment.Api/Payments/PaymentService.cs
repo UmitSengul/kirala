@@ -147,6 +147,12 @@ public sealed class PaymentService(
             return Result<Payment>.Success(payment);
         }
 
+        if (payment.Status == PaymentStatus.Voided)
+        {
+            // D-P5-5 rev 2: void idempotent — sağlayıcı çağrısı ve olay yok.
+            return Result<Payment>.Success(payment);
+        }
+
         if (payment.Status != PaymentStatus.Authorized || payment.ProviderReference is null)
         {
             return Result<Payment>.Failure(PaymentErrors.InvalidTransition);
@@ -211,6 +217,12 @@ public sealed class PaymentService(
             return Result<Payment>.Failure(PaymentErrors.PaymentNotFound);
         }
 
+        if (payment.Status == PaymentStatus.Voided)
+        {
+            // D-P5-5 rev 2: void idempotent — sağlayıcı çağrısı ve olay yok.
+            return Result<Payment>.Success(payment);
+        }
+
         if (payment.Status != PaymentStatus.Authorized || payment.ProviderReference is null)
         {
             return Result<Payment>.Failure(PaymentErrors.InvalidTransition);
@@ -238,7 +250,9 @@ public sealed class PaymentService(
 
             return current is null
                 ? Result<Payment>.Failure(PaymentErrors.PaymentNotFound)
-                : Result<Payment>.Failure(PaymentErrors.InvalidTransition);
+                : current.Status == PaymentStatus.Voided
+                    ? Result<Payment>.Success(current)
+                    : Result<Payment>.Failure(PaymentErrors.InvalidTransition);
         }
 
         var outcome = await provider.VoidAsync(payment.ProviderReference, cancellationToken);
@@ -317,6 +331,12 @@ public sealed class PaymentService(
         if (money.Amount > payment.Amount)
         {
             return Result<Refund>.Failure(PaymentErrors.RefundExceedsAmount);
+        }
+
+        // D-P5-3 rev 2: yalnız tam iade; kısmi tutarda ödeme Captured kalır, kayıt/olay yazılmaz.
+        if (money.Amount < payment.Amount)
+        {
+            return Result<Refund>.Failure(PaymentErrors.RefundPartialNotAllowed);
         }
 
         var now = timeProvider.GetUtcNow();

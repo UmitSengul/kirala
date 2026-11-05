@@ -14,7 +14,7 @@ public sealed record AuthorizePaymentRequest(
 /// <summary>Authorize sonucu: <c>Replayed</c> true ise 200, değilse 201 döner (AC-1).</summary>
 public sealed record PaymentCreation(Payment Payment, bool Replayed);
 
-/// <summary>İade isteği; tutar boşsa tam iade, neden boşsa <c>customer_cancelled</c>.</summary>
+/// <summary>İade isteği; tutar boş ya da tam tutar olmalı (D-P5-3 rev 2), neden boşsa <c>customer_cancelled</c>.</summary>
 public sealed record RefundRequest(decimal? Amount, string? Reason);
 
 public sealed record MoneyDto(decimal Amount, string Currency)

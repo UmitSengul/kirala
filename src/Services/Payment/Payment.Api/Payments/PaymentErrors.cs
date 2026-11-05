@@ -12,5 +12,6 @@ public static class PaymentErrors
     public const string InvalidTransition = "payment.invalid_transition";
     public const string IdempotencyConflict = "idempotency.conflict";
     public const string RefundExceedsAmount = "refund.exceeds_amount";
+    public const string RefundPartialNotAllowed = "refund.partial_not_allowed";
     public const string SimulationNotAllowed = "simulation.not_allowed";
 }

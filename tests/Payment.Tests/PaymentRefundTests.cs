@@ -138,6 +138,40 @@ public class PaymentRefundTests(PaymentFixture fixture)
     }
 
     [Fact]
+    public async Task AC_8_kismi_iade_reddedilir()
+    {
+        using var factory = fixture.CreateFactory();
+        using var client = factory.CreateClient();
+
+        var (paymentId, _) = await AuthorizeAndCaptureAsync(client, Guid.NewGuid(), Guid.NewGuid());
+
+        // D-P5-3 rev 2: tam − 0,01 kısmi iadedir; ödeme Captured kalır, kayıt/olay yazılmaz.
+        var partial = await PaymentHttp.RefundAsync(
+            client,
+            paymentId,
+            Guid.NewGuid().ToString("D"),
+            new { amount = 44.99m, reason = "other" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, partial.Status);
+        Assert.Equal("refund.partial_not_allowed", PaymentHttp.Code(partial.Body));
+
+        await using var db = fixture.CreateDbContext();
+
+        Assert.Equal(
+            PaymentStatus.Captured,
+            (await db.Payments.AsNoTracking().SingleAsync(candidate => candidate.Id == paymentId)).Status);
+        Assert.Equal(0, await db.Refunds.CountAsync(candidate => candidate.PaymentId == paymentId));
+
+        var messages = await db.OutboxMessages.AsNoTracking().ToListAsync();
+        var paymentEvents = PaymentOutboxReader.ForPayment(messages, paymentId);
+
+        Assert.Single(paymentEvents);
+        Assert.Equal("payment.captured", paymentEvents[0].Type);
+        var fetched = await PaymentHttp.GetAsync(client, $"/api/payments/{paymentId}");
+        Assert.Equal("Captured", PaymentHttp.Status(fetched.Body));
+    }
+
+    [Fact]
     public async Task AC_8_iade_alt_sinir_ve_sifir()
     {
         using var factory = fixture.CreateFactory();
@@ -145,27 +179,22 @@ public class PaymentRefundTests(PaymentFixture fixture)
 
         var (paymentId, _) = await AuthorizeAndCaptureAsync(client, Guid.NewGuid(), Guid.NewGuid());
 
-        // 0.01 alt sınırı kabul edilir (tam tutar değil; iade tutarı ödemeyi aşmıyor).
-        var accepted = await PaymentHttp.RefundAsync(
-            client,
-            paymentId,
-            Guid.NewGuid().ToString("D"),
-            new { amount = 0.01m, reason = "other" });
-
-        Assert.Equal(HttpStatusCode.OK, accepted.Status);
-        Assert.Equal(0.01m, PaymentHttp.Amount(accepted.Body));
-
-        var (otherPaymentId, _) = await AuthorizeAndCaptureAsync(client, Guid.NewGuid(), Guid.NewGuid());
-
-        // 0 reddedilir: iade alt sınırı 0.01.
+        // 0 reddedilir: iade tutarı pozitif olmalı (kısmi kontrolünden önce).
         var rejected = await PaymentHttp.RefundAsync(
             client,
-            otherPaymentId,
+            paymentId,
             Guid.NewGuid().ToString("D"),
             new { amount = 0m, reason = "other" });
 
         Assert.Equal(HttpStatusCode.BadRequest, rejected.Status);
         Assert.Equal("amount.invalid", PaymentHttp.Code(rejected.Body));
+
+        await using var db = fixture.CreateDbContext();
+
+        Assert.Equal(
+            PaymentStatus.Captured,
+            (await db.Payments.AsNoTracking().SingleAsync(candidate => candidate.Id == paymentId)).Status);
+        Assert.Equal(0, await db.Refunds.CountAsync(candidate => candidate.PaymentId == paymentId));
     }
 
     private static async Task<(Guid PaymentId, Guid BookingId)> AuthorizeAndCaptureAsync(

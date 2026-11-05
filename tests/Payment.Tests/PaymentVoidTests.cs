@@ -5,14 +5,15 @@ using Payment.Tests.Infrastructure;
 
 namespace Payment.Tests;
 
-/// <summary>AC-6: void yalnız Authorized; Captured/voided geçişleri 409.</summary>
+/// <summary>AC-6 rev 2: Authorized → Voided; zaten Voided → 200 idempotent; Captured → 409.</summary>
 [Collection("payment-db")]
 public class PaymentVoidTests(PaymentFixture fixture)
 {
     [Fact]
     public async Task AC_6_void_kurallari()
     {
-        using var factory = fixture.CreateFactory();
+        var provider = new CountingPaymentProvider();
+        using var factory = fixture.CreateFactory(provider: provider);
         using var client = factory.CreateClient();
 
         var (authorizedId, _) = await AuthorizeAndCaptureAsync(client, capture: false);
@@ -22,12 +23,15 @@ public class PaymentVoidTests(PaymentFixture fixture)
         Assert.Equal(HttpStatusCode.OK, voided.Status);
         Assert.Equal("Voided", PaymentHttp.Status(voided.Body));
         Assert.Equal(authorizedId, PaymentHttp.Id(voided.Body));
+        Assert.Equal(1, provider.VoidCalls);
 
-        // Voided terminal: ikinci void geçersiz geçiş.
+        // D-P5-5 rev 2: ikinci void idempotent — 200 aynı kayıt; sağlayıcı tekrar çağrılmaz.
         var secondVoid = await PaymentHttp.VoidAsync(client, authorizedId);
 
-        Assert.Equal(HttpStatusCode.Conflict, secondVoid.Status);
-        Assert.Equal("payment.invalid_transition", PaymentHttp.Code(secondVoid.Body));
+        Assert.Equal(HttpStatusCode.OK, secondVoid.Status);
+        Assert.Equal(authorizedId, PaymentHttp.Id(secondVoid.Body));
+        Assert.Equal("Voided", PaymentHttp.Status(secondVoid.Body));
+        Assert.Equal(1, provider.VoidCalls);
 
         // Captured ödeme void edilemez; iade gerekir.
         var (capturedId, _) = await AuthorizeAndCaptureAsync(client, capture: true);
