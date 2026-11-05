@@ -14,7 +14,8 @@
 export DOTNET_CLI_HOME=$PWD/.dotnet-home
 export NUGET_PACKAGES=/home/umit/Belgeler/deepseek-harness/default-workspace/kirala/.nuget-packages
 export KIRALA_TEST_DB='Host=10.200.0.2;Port=5432;Database=postgres;Username=kirala;Password=change_me'
-export KIRALA_TEST_RABBIT='amqp://kirala:kirala_dev@10.200.0.2:5672/'
+# Parola compose .env'den gelir (varsayılan kirala_dev, bu ortamda change_me).
+export KIRALA_TEST_RABBIT='amqp://kirala:change_me@10.200.0.2:5672/'
 ```
 `RabbitMQ.Client` 7.2.2 `Directory.Packages.props`'ta hazır; `.csproj`'a `<PackageReference Include="RabbitMQ.Client" />` (sürümsüz) ekle.
 
