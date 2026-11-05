@@ -14,9 +14,10 @@
 | P0 | Repo, mimari, ADR 0001–0006, sözleşmeler, compose, nginx, frontend kabuğu | ✅ |
 | P1 | Catalog (liste, detay, görseller, kalıcılık), `/items` + sayfalama, edge alt alan adları, servisler compose'da | ✅ |
 | P2 | Availability (hold, yarış, TTL, DST), gRPC yüzeyi, Keycloak realm | ✅ (takvim ucu P2c) |
-| P3 | Booking + saga + outbox | ⬜ sırada |
+| P3 | Catalog `vendor_id` (satıcı) | ✅ 61 test |
+| P3 | Booking + saga + outbox | ⏳ P3a koşuyor (spec 0005) |
 
-**Kanıt:** `./scripts/test.sh` → **92/92** (Catalog 46 + Availability 46). Ayrıntılı kayıt ve
+**Kanıt:** `./scripts/test.sh` → **107/107** (Catalog 61 + Availability 46). Ayrıntılı kayıt ve
 olay günlüğü: `docs/projectstatus.md`.
 
 Açık uçlar (bilinçli):
@@ -27,8 +28,8 @@ Açık uçlar (bilinçli):
 ```
 docs/        mimari, kurallar, ADR, sözleşmeler, roller, AP, runbook, durum kaydı
 specs/       spec şablonu ve dilim spec'leri (+ planlar)
-src/         servisler: Catalog.Api, Availability.Api, Contracts
-tests/       servis testleri (Catalog.Tests, Availability.Tests)
+src/         servisler: Catalog.Api, Availability.Api (+ Booking.Api P3a'da), Contracts
+tests/       servis testleri (Catalog.Tests, Availability.Tests, Booking.Tests)
 frontend/    Next.js uygulaması
 deploy/      compose (tek Postgres / bölünmüş)
 infra/       nginx, keycloak
