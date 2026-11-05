@@ -15,20 +15,24 @@
 | P1 | Catalog (liste, detay, görseller, kalıcılık), `/items` + sayfalama, edge alt alan adları, servisler compose'da | ✅ |
 | P2 | Availability (hold, yarış, TTL, DST), gRPC yüzeyi, Keycloak realm | ✅ (takvim ucu P2c) |
 | P3 | Catalog `vendor_id` (satıcı) | ✅ 61 test |
-| P3 | Booking + saga + outbox | ⏳ P3a koşuyor (spec 0005) |
+| P3 | Booking: saga, idempotency, outbox, iptal (P3a) | ✅ 57 test |
+| P3b | Outbox yayıncısı (RabbitMQ) + `PendingPayment` reaper | ⬜ |
 
-**Kanıt:** `./scripts/test.sh` → **107/107** (Catalog 61 + Availability 46). Ayrıntılı kayıt ve
+**Kanıt:** `./scripts/test.sh` → **175/175** (Catalog 61 + Availability 57 + Booking 57);
+Booking smoke desktop'ta PASS (create → replay → conflict → cancel → get). Ayrıntılı kayıt ve
 olay günlüğü: `docs/projectstatus.md`.
 
 Açık uçlar (bilinçli):
 - `GetCalendar` yüzeyi `Unimplemented` — ekipman saat dilimi kaynağı (Catalog `time_zone`) yok (D-P2-3).
 - Hold süresi Postgres'te; Redis yalnız hızlandırıcı olarak P2c'de (ADR-0006).
+- Booking kimliği `X-Customer-Id` başlığından (dev-only); JWT P6'da (borç #15). Ödeme fake (P4'te gerçek servis).
+- Outbox yazılıyor, **yayınlanmıyor** (P3b).
 
 ## Yapı
 ```
 docs/        mimari, kurallar, ADR, sözleşmeler, roller, AP, runbook, durum kaydı
 specs/       spec şablonu ve dilim spec'leri (+ planlar)
-src/         servisler: Catalog.Api, Availability.Api (+ Booking.Api P3a'da), Contracts
+src/         servisler: Catalog.Api, Availability.Api, Booking.Api, Contracts
 tests/       servis testleri (Catalog.Tests, Availability.Tests, Booking.Tests)
 frontend/    Next.js uygulaması
 deploy/      compose (tek Postgres / bölünmüş)
@@ -41,8 +45,13 @@ infra/       nginx, keycloak
 cd deploy/compose && cp .env.example .env
 # İmajlar host ağıyla derlenir (INC-27/28): Docker Desktop köprü ağında dış DNS yok.
 docker build --network=host -f ../../src/Services/Catalog/Catalog.Api/Dockerfile -t kirala-catalog ../..
+docker build --network=host -f ../../src/Services/Availability/Availability.Api/Dockerfile -t kirala-availability ../..
+docker build --network=host -f ../../src/Services/Booking/Booking.Api/Dockerfile -t kirala-booking ../..
 docker build --network=host -f ../../frontend/Dockerfile -t kirala-web ../../frontend
 docker compose -f compose.yaml --profile single up -d
+
+# Booking smoke (host portu 5082)
+../../scripts/booking-smoke.sh
 
 # 2) Edge
 curl -s localhost:8080/healthz

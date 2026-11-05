@@ -68,19 +68,22 @@ Bilinçli olarak yapılmayacak: gerçek ödeme tahsilatı (capture), iade, komis
 
 ## Definition of Done
 - [x] AC-1…AC-9, AC-11…AC-13, AC-16 testli ve yeşil (A1, `2c36a87` + `74bf71e`, merge `23f53a6`)
-- [ ] AC-10, AC-14, AC-15 (A2)
-- [ ] `./scripts/test.sh` yeşil (mevcut 92 + yeni); mevcut testler zayıflatılmadı
+- [x] AC-10, AC-14, AC-15 testli ve yeşil (A2, `5ce6033`…`4abd1e9`, merge `c0b4e46`)
+- [x] `./scripts/test.sh` yeşil → **175/175** (61 + 57 + 57); mevcut testler zayıflatılmadı
 - [x] Mutasyon kanıtı: unique index kaldırılınca AC-4 kırmızı (lead koşusu: `Failed: 1`)
 - [x] Mutasyon kanıtı: transaction kaldırılınca AC-11 kırmızı (lead koşusu: `Failed: 1`)
-- [ ] `bookings`, `booking_events`, `outbox` şeması gerçek Postgres'te doğrulandı
-- [ ] `docs/contracts/events/booking-cancelled.v1.json` eklendi; `booking-confirmed` payload'u şemaya uyuyor
-- [ ] Compose: `booking` servisi + `booking` DB + `payments:mode=fake` yalnız Development'ta
-- [ ] Runbook'ta Booking smoke (curl) + INC kaydı gerekiyorsa `docs/projectstatus.md`'ye (lead)
-- [ ] Ajan `docs/` ve `specs/` düzenlemedi
+- [x] `bookings`, `booking_events`, `outbox` şeması gerçek Postgres'te doğrulandı (schema testleri + compose DB)
+- [x] `docs/contracts/events/booking-cancelled.v1.json` eklendi; `booking-confirmed` payload'u şemaya uyuyor
+- [x] Compose: `booking` servisi + `booking` DB + `payments:mode=fake` yalnız Development'ta
+- [x] Runbook'ta Booking smoke; INC-30 (h2c) kaydedildi
+- [x] Ajan `docs/` ve `specs/` düzenlemedi
 
 ## Verification Evidence
 - A1: Booking **33/33** (lead bağımsız koşusu); ana dal toplam **151/151** (Catalog 61 + Availability 57 + Booking 33).
+- A2: Booking **57/57** (lead koşusu); çözüm toplamı **175/175**.
 - Mutasyon (lead, scratch worktree): `ux_bookings_customer_idempotency_key` çıkarılınca AC-4 kırmızı; `CommitCancellationAsync` transaction'ı kaldırılınca AC-11 kırmızı. İkisi de geri alındı.
+- **Compose smoke (desktop, gerçek konteynerler):** `health 200 → create 201 Confirmed → replay 200 aynı id → conflict 409 availability.conflict → cancel 200 Cancelled → get 200 Cancelled` → **SMOKE PASS**. DB: `bookings=1 cancelled`, `outbox=booking.confirmed+booking.cancelled` (published_at null), `booking_events=created+confirmed+cancelled`, `holds=1 cancelled`.
+- Smoke ilk koşuda `503 availability.unavailable` verdi → gerçek hata: h2c uç noktası yok (INC-30, `8ee514b`).
 - Gerçek DB şeması: `booking_events`, `outbox` (jsonb), `numeric(18,2)`, `char(3)`, check'ler — `BookingSchemaTests` canlı `information_schema`/`pg_indexes` ile doğruluyor.
 - Gerçek DB şeması:
 - Compose smoke:
@@ -89,8 +92,8 @@ Bilinçli olarak yapılmayacak: gerçek ödeme tahsilatı (capture), iade, komis
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon | |
-| Düzeltme turu | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon | 6 (AC-16, AC-1 iç alan, D-P3-6 replay, D-P3-5 silme, AC-12, D-P3-13) |
+| Düzeltme turu | 2 (A1 iptal yolu; A2 smoke + h2c) |
+| Bulgu gerçek/gürültü | 3 / 0 (release-confirm boşluğu, smoke tekrar koşusu, h2c) |
+| Regresyon | 0 (mevcut 118 test değişmeden) |
+| Kaçan hata | 1 (h2c — P2'de in-process kanalla yetinilmişti) |

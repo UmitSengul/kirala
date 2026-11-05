@@ -16,6 +16,7 @@ docker compose -f compose.yaml -f compose.db-split.yaml --profile split up -d
 > ```bash
 > docker build --network=host -f src/Services/Catalog/Catalog.Api/Dockerfile  -t kirala-catalog      .
 > docker build --network=host -f src/Services/Availability/Availability.Api/Dockerfile -t kirala-availability .
+> docker build --network=host -f src/Services/Booking/Booking.Api/Dockerfile -t kirala-booking .
 > docker build --network=host -f frontend/Dockerfile -t kirala-web frontend
 > ```
 > Sonra `docker compose ... up -d` hazır imajları kullanır.
@@ -26,8 +27,19 @@ docker compose -f compose.yaml ps                       # tümü "healthy" olmal
 curl -s localhost:8080/healthz                          # nginx
 curl -s localhost:8081/realms/kirala | head -c 80       # keycloak realm
 ```
-Servis uçları yalnız iç ağda (`catalog:8080`, `availability:8080`, `web:3000`); dışarıya
-yalnız nginx (8080) ve Keycloak (8081) açılır.
+Servis uçları yalnız iç ağda (`catalog:8080`, `availability:8080` HTTP + `availability:8081` gRPC,
+`booking:8080`, `web:3000`); dışarıya nginx (8080), Keycloak (8081) ve booking (5082, smoke için) açılır.
+
+> **gRPC/h2c (INC-30):** TLS'siz HTTP/2 ayrı uç nokta ister (ALPN yok). Availability 8080'de HTTP/1.1
+> (health), 8081'de h2c (gRPC) dinler; uç noktalar `Kestrel__Endpoints__*` ile compose'da tanımlı.
+
+## Booking smoke (P3a)
+```bash
+BASE_URL=http://localhost:5082 ./scripts/booking-smoke.sh   # veya 10.200.0.2:5082
+```
+Beklenen: `health 200 → create 201 Confirmed → replay 200 aynı id → conflict 409 → cancel 200 → get 200 Cancelled`.
+Her koşu rastgele ileri tarih ve yeni UUID'ler kullanır (tekrar koşu güvenli).
+Ödeme `Payments__Mode=fake` (yalnız Development); `Production`'da startup hata verir (D-P3-3).
 
 ## Pazar alt alan adları (P1)
 Edge, `Host` başlığından pazarı çözer ve `X-Market` üretir (ADR-0005):
