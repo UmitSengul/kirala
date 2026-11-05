@@ -55,7 +55,7 @@ Bilinçli olarak yapılmayacak: gerçek PSP entegrasyonu, 3-D Secure, webhook, t
 | ID | Kriter | Test |
 |---|---|---|
 | AC-13 | Booking gerçek Payment ile: create → `Authorized → Captured`, booking `Confirmed`; `paymentId` booking'de saklanır | `BookingPaymentTests.AC_13_gercek_payment_ile_create` |
-| AC-14 | Tahsilat hatasında: void + hold bırakılır, booking `Cancelled`, istemciye `503 payment.unavailable` | `AC_14_tahsilat_hatasi_telafi` |
+| AC-14 | Tahsilat hatasında: void + hold bırakılır, booking `Cancelled` (neden `payment_unavailable` — sözleşme enum'u `capture_failed` içermez), istemciye `503 payment.unavailable` | `AC_14_tahsilat_hatasi_telafi` |
 | AC-15 | İptal: tam iade + `CancelReservation`; ikinci iptal tek iade (idempotent) | `AC_15_iptal_iade_idempotent` |
 | AC-16 | Payment erişilemez → `503 payment.unavailable`; hold açık kalmaz | `AC_16_payment_erisilemez` |
 
