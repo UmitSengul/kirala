@@ -26,5 +26,8 @@
 
     <!-- P4: Search read model'i (MongoDB 8, ADR-0004). Yalnız P4-B onayıyla eklendi. -->
     <PackageVersion Include="MongoDB.Driver" Version="3.13.0" />
+
+    <!-- P6-A: Booking JWT doğrulaması (D-P6-1). Yeni NuGet yalnız budur. -->
+    <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.14" />
   </ItemGroup>
 </Project>

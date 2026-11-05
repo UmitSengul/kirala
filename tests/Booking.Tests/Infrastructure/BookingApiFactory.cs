@@ -29,6 +29,10 @@ public sealed class BookingApiFactory(string connectionString) : WebApplicationF
                 // Testlerde portlar değiştirilir; bu adresler yalnız yanlışlıkla gerçek çağrı olursa görünür.
                 ["Catalog:BaseUrl"] = "http://catalog.invalid",
                 ["Availability:GrpcAddress"] = "http://availability.invalid",
+                // P6-A (D-P6-3): test issuer + test public anahtarı; gerçek RS256 yolu koşar.
+                ["Auth:Issuer"] = TestTokens.Issuer,
+                ["Auth:Audience"] = TestTokens.Audience,
+                ["Auth:TestSigningKeyPem"] = TestTokens.PublicKeyPem,
             }));
     }
 

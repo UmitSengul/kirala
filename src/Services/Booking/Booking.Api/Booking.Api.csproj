@@ -12,6 +12,8 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <!-- P3b outbox yayıncısı (D-P3b-1); sürüm merkezi Directory.Packages.props'ta. -->
     <PackageReference Include="RabbitMQ.Client" />
+    <!-- P6-A: Keycloak JWT doğrulaması (D-P6-1); RS256 + JWKS. -->
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
   </ItemGroup>
 
   <ItemGroup>

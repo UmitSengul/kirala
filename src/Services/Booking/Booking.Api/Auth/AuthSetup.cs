@@ -1,0 +1,101 @@
+using System.Security.Cryptography;
+using Booking.Api.Booking;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.IdentityModel.Tokens;
+
+namespace Booking.Api.Auth;
+
+/// <summary>
+/// D-P6-1/3/4: JwtBearer + Keycloak JWKS, RS256, kimlik <c>sub</c>. Test host'u
+/// <c>Auth:TestSigningKeyPem</c> ile kendi public anahtarını verir; üretimde bu anahtar yasaktır.
+/// </summary>
+public static class AuthSetup
+{
+    /// <summary>Test token'larının <c>kid</c> değeri; <see cref="AuthOptions.TestSigningKeyPem"/> ile eşleşir.</summary>
+    public const string TestKeyId = "kirala-test";
+
+    public static IServiceCollection AddBookingAuth(this IServiceCollection services)
+    {
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+
+        // Yapılandırma host kurulurken değil, options çözülürken okunur: WebApplicationFactory
+        // in-memory kaynakları ancak host build edildikten sonra görünür (ConnectionStrings ile aynı desen).
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IConfiguration, IHostEnvironment>(ConfigureJwtBearer);
+
+        services.AddAuthorization(options =>
+            options.AddPolicy(
+                AuthPolicies.Customer,
+                policy => policy
+                    .RequireAuthenticatedUser()
+                    .RequireAssertion(context => AuthClaims.HasCustomerRole(context.User))));
+
+        return services;
+    }
+
+    /// <summary>Startup doğrulaması: eksik issuer/audience ve üretimde test anahtarı host'u durdurur.</summary>
+    public static void ValidateConfiguration(IConfiguration configuration, IHostEnvironment environment)
+        => AuthOptions.Read(configuration, environment);
+
+    private static void ConfigureJwtBearer(
+        JwtBearerOptions options,
+        IConfiguration configuration,
+        IHostEnvironment environment)
+    {
+        var auth = AuthOptions.Read(configuration, environment);
+
+        // Keycloak claim adları ("sub", "realm_access.roles") olduğu gibi okunur.
+        options.MapInboundClaims = false;
+        options.RequireHttpsMetadata = false;
+        options.AutomaticRefreshInterval = TimeSpan.FromMinutes(5);
+        options.Audience = auth.Audience;
+
+        var parameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = auth.Issuer,
+            ValidateAudience = true,
+            ValidAudience = auth.Audience,
+            ValidateLifetime = true,
+            RequireExpirationTime = true,
+            RequireSignedTokens = true,
+            ValidateIssuerSigningKey = true,
+            // Sınır değeri: 1 sn geçmiş token reddedilir (AC-2).
+            ClockSkew = TimeSpan.Zero,
+            NameClaimType = AuthClaims.Subject,
+        };
+
+        if (!string.IsNullOrWhiteSpace(auth.TestSigningKeyPem))
+        {
+            // Test modu: JWKS çağrısı yok; public anahtar doğrudan doğrular (RS256 gerçek imza yolu).
+            parameters.IssuerSigningKey = CreateSigningKey(auth.TestSigningKeyPem);
+        }
+        else
+        {
+            // Üretim: discovery + JWKS; anahtarlar 5 dk'da bir yenilenir (D-P6-1).
+            options.Authority = auth.Issuer;
+        }
+
+        options.TokenValidationParameters = parameters;
+        options.Events = new JwtBearerEvents
+        {
+            OnChallenge = AuthEvents.ChallengeAsync,
+            OnForbidden = AuthEvents.ForbiddenAsync,
+        };
+    }
+
+    private static RsaSecurityKey CreateSigningKey(string publicKeyPem)
+    {
+        var rsa = RSA.Create();
+        rsa.ImportFromPem(publicKeyPem);
+
+        return new RsaSecurityKey(rsa) { KeyId = TestKeyId };
+    }
+}
+
+/// <summary>AC-4: yalnız <c>POST /api/bookings</c> için <c>customer</c> rolü istenir.</summary>
+public static class AuthPolicies
+{
+    public const string Customer = "customer";
+}

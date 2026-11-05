@@ -1,25 +1,41 @@
 using System.Text;
 using System.Text.Json;
+using System.Net.Http.Headers;
 
 namespace Booking.Tests.Infrastructure;
 
-/// <summary>HTTP yüzeyi testlerinde başlık/gövde kurma ve RFC 7807 yanıtı okuma yardımcıları.</summary>
+/// <summary>
+/// HTTP yüzeyi testlerinde başlık/gövde kurma ve RFC 7807 yanıtı okuma yardımcıları.
+/// P6-A: kimlik <c>X-Customer-Id</c> yerine <c>Authorization: Bearer</c> ile taşınır; <c>customerId</c>
+/// parametreleri test token'ının <c>sub</c> değeridir (yalnız kimlik kaynağı değişti).
+/// </summary>
 public static class BookingHttp
 {
     public const string MarketHeader = "X-Market";
-    public const string CustomerHeader = "X-Customer-Id";
     public const string IdempotencyHeader = "Idempotency-Key";
+    public const string AuthorizationHeader = "Authorization";
 
     public static HttpRequestMessage Create(
         string? market,
         string? customerId,
         string? idempotencyKey,
         string? body)
+        => CreateWithToken(
+            market,
+            customerId is null ? null : TestTokens.Create(customerId),
+            idempotencyKey,
+            body);
+
+    public static HttpRequestMessage CreateWithToken(
+        string? market,
+        string? accessToken,
+        string? idempotencyKey,
+        string? body)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/bookings");
 
         AddHeader(request, MarketHeader, market);
-        AddHeader(request, CustomerHeader, customerId);
+        AddBearer(request, accessToken);
         AddHeader(request, IdempotencyHeader, idempotencyKey);
 
         if (body is not null)
@@ -31,17 +47,31 @@ public static class BookingHttp
     }
 
     public static HttpRequestMessage Get(Guid bookingId, string? customerId)
+        => GetWithToken(bookingId, customerId is null ? null : TestTokens.Create(customerId));
+
+    public static HttpRequestMessage GetWithToken(Guid bookingId, string? accessToken)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, $"/api/bookings/{bookingId}");
-        AddHeader(request, CustomerHeader, customerId);
+        AddBearer(request, accessToken);
         return request;
     }
 
     public static HttpRequestMessage Cancel(Guid bookingId, string? customerId)
+        => CancelWithToken(bookingId, customerId is null ? null : TestTokens.Create(customerId));
+
+    public static HttpRequestMessage CancelWithToken(Guid bookingId, string? accessToken)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, $"/api/bookings/{bookingId}/cancel");
-        AddHeader(request, CustomerHeader, customerId);
+        AddBearer(request, accessToken);
         return request;
+    }
+
+    public static void AddBearer(HttpRequestMessage request, string? accessToken)
+    {
+        if (accessToken is not null)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        }
     }
 
     public static string CreateBody(Guid itemId, DateTimeOffset start, DateTimeOffset end)
