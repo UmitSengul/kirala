@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Booking.Api.Auth;
 
 namespace Booking.Api.Booking;
 
@@ -6,14 +7,14 @@ namespace Booking.Api.Booking;
 /// Booking HTTP yüzeyi (booking.yaml). İş kuralı yoktur: başlık/gövde doğrulaması burada,
 /// saga <see cref="BookingService"/> içindedir.
 /// <para>
-/// Doğrulama sırası **sabittir** (paket P3-A2 §2): pazar → müşteri → idempotency → gövde → iş kuralı.
+/// Doğrulama sırası **sabittir** (paket P3-A2 §2, P6-A): token yoksa middleware her şeyden önce 401
+/// döner; token varsa sıra pazar → principal (<c>sub</c>) → idempotency → gövde → iş kuralıdır.
 /// Testler bu sıraya dayanır; önceki adımın hatası sonraki adımın hatasını gizler.
 /// </para>
 /// </summary>
 public static class BookingEndpoints
 {
     private const string MarketHeader = "X-Market";
-    private const string CustomerHeader = "X-Customer-Id";
     private const string IdempotencyHeader = "Idempotency-Key";
 
     private static readonly string[] SupportedMarkets = ["US", "DE", "TR", "RU"];
@@ -22,9 +23,9 @@ public static class BookingEndpoints
 
     public static IEndpointRouteBuilder MapBookingEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/bookings", CreateBooking);
-        app.MapGet("/api/bookings/{id}", GetBooking);
-        app.MapPost("/api/bookings/{id}/cancel", CancelBooking);
+        app.MapPost("/api/bookings", CreateBooking).RequireAuthorization(AuthPolicies.Customer);
+        app.MapGet("/api/bookings/{id}", GetBooking).RequireAuthorization();
+        app.MapPost("/api/bookings/{id}/cancel", CancelBooking).RequireAuthorization();
         return app;
     }
 
@@ -41,10 +42,10 @@ public static class BookingEndpoints
             return marketError;
         }
 
-        var customerError = ReadCustomer(request, out var customerId);
-        if (customerError is not null)
+        var principalError = ReadPrincipal(context, out var customerId);
+        if (principalError is not null)
         {
-            return customerError;
+            return principalError;
         }
 
         var idempotencyError = ReadIdempotencyKey(request, out var idempotencyKey);
@@ -90,10 +91,10 @@ public static class BookingEndpoints
         BookingService service,
         CancellationToken cancellationToken)
     {
-        var customerError = ReadCustomer(context.Request, out var customerId);
-        if (customerError is not null)
+        var principalError = ReadPrincipal(context, out var customerId);
+        if (principalError is not null)
         {
-            return customerError;
+            return principalError;
         }
 
         // AC-9: biçimsel geçersiz kimlik de "yok" gibi davranır.
@@ -115,10 +116,10 @@ public static class BookingEndpoints
         BookingService service,
         CancellationToken cancellationToken)
     {
-        var customerError = ReadCustomer(context.Request, out var customerId);
-        if (customerError is not null)
+        var principalError = ReadPrincipal(context, out var customerId);
+        if (principalError is not null)
         {
-            return customerError;
+            return principalError;
         }
 
         if (!Guid.TryParse(id, out var bookingId))
@@ -150,20 +151,17 @@ public static class BookingEndpoints
             : Problems.MarketUnknown();
     }
 
-    /// <summary>D-P3-2: <c>X-Customer-Id</c> zorunlu UUID (P6'da JWT <c>sub</c> ile değişecek).</summary>
-    private static IResult? ReadCustomer(HttpRequest request, out Guid customerId)
+    /// <summary>
+    /// D-P6-2/4 (AC-3): kimlik yalnız token <c>sub</c>'ından gelir; istemci başlığı kabul edilmez.
+    /// <c>sub</c> yok/boş/UUID değilse 401 <c>auth.invalid_principal</c> döner.
+    /// </summary>
+    private static IResult? ReadPrincipal(HttpContext context, out Guid customerId)
     {
-        customerId = Guid.Empty;
+        var subject = context.User.FindFirst(AuthClaims.Subject)?.Value;
 
-        if (!request.Headers.TryGetValue(CustomerHeader, out var values)
-            || string.IsNullOrWhiteSpace(values.ToString()))
-        {
-            return Problems.RequestInvalid("customerId", "required");
-        }
-
-        return Guid.TryParse(values.ToString().Trim(), out customerId)
+        return Guid.TryParse(subject, out customerId) && customerId != Guid.Empty
             ? null
-            : Problems.RequestInvalid("customerId", "invalid");
+            : Problems.FromCode(AuthErrors.InvalidPrincipal, context);
     }
 
     private static IResult? ReadIdempotencyKey(HttpRequest request, out Guid idempotencyKey)

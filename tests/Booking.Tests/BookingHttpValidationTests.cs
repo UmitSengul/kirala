@@ -1,4 +1,5 @@
 using System.Net;
+using Booking.Api.Auth;
 using Booking.Api.Booking;
 using Booking.Tests.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -38,18 +39,23 @@ public class BookingHttpValidationTests(BookingFixture fixture)
         Assert.Equal(["market"], BookingHttp.ErrorFields(body));
     }
 
+    /// <summary>
+    /// P6-A (AC-3): kimlik başlığı kaldırıldı; geçerli token'ın <c>sub</c>'ı yoksa 401
+    /// <c>auth.invalid_principal</c>. Pazar doğrulaması principal'dan önce gelir; pazar hatası
+    /// principal hatasını gölgelemez (sıra: pazar → principal → idempotency → gövde).
+    /// </summary>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("not-a-uuid")]
-    public async Task AC_10_musteri_yok_veya_bozuk_400(string? customerId)
+    [InlineData("XX")]
+    public async Task AC_3_principal_yok_401(string? market)
     {
         using var factory = NewFactory();
 
         using var client = factory.CreateClient();
-        using var response = await client.SendAsync(BookingHttp.Create(
-            "DE",
-            customerId,
+        using var response = await client.SendAsync(BookingHttp.CreateWithToken(
+            market,
+            TestTokens.CreateWithoutSubject(),
             Guid.NewGuid().ToString(),
             ValidBody()));
 
@@ -57,8 +63,30 @@ public class BookingHttpValidationTests(BookingFixture fixture)
 
         using var body = await BookingHttp.ReadJsonAsync(response);
 
-        Assert.Equal(BookingErrors.RequestInvalid, BookingHttp.Code(body));
-        Assert.Equal(["customerId"], BookingHttp.ErrorFields(body));
+        Assert.Equal(
+            market is null or "" ? BookingErrors.MarketRequired : BookingErrors.MarketUnknown,
+            BookingHttp.Code(body));
+        Assert.Equal(["market"], BookingHttp.ErrorFields(body));
+    }
+
+    /// <summary>AC-3: geçerli pazar + <c>sub</c> yok → 401 auth.invalid_principal.</summary>
+    [Fact]
+    public async Task AC_3_principal_yok_401_gecerli_pazar()
+    {
+        using var factory = NewFactory();
+
+        using var client = factory.CreateClient();
+        using var response = await client.SendAsync(BookingHttp.CreateWithToken(
+            "DE",
+            TestTokens.CreateWithoutSubject(),
+            Guid.NewGuid().ToString(),
+            ValidBody()));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+
+        using var body = await BookingHttp.ReadJsonAsync(response);
+
+        Assert.Equal(AuthErrors.InvalidPrincipal, BookingHttp.Code(body));
     }
 
     [Theory]
@@ -93,7 +121,7 @@ public class BookingHttpValidationTests(BookingFixture fixture)
         using var client = factory.CreateClient();
         using var response = await client.SendAsync(BookingHttp.Create(
             null,
-            null,
+            Guid.NewGuid().ToString(),
             null,
             "{ not json"));
 
@@ -105,25 +133,75 @@ public class BookingHttpValidationTests(BookingFixture fixture)
         Assert.Equal(["market"], BookingHttp.ErrorFields(body));
     }
 
-    /// <summary>Müşteri hatası, idempotency/gövde hatalarından önce gelir.</summary>
+    /// <summary>
+    /// P6-A (AC-3): sıra sabit — pazar → principal → idempotency → gövde. Her adımın hatası
+    /// sonraki adımın hatasını gizler; principal hatası idempotency/gövde hatalarından önce gelir.
+    /// </summary>
     [Fact]
-    public async Task AC_10_sira_musteri_idempotencyden_once()
+    public async Task AC_3_sira_market_principal_idempotency_govde()
     {
         using var factory = NewFactory();
 
         using var client = factory.CreateClient();
-        using var response = await client.SendAsync(BookingHttp.Create(
+
+        // 1) Pazar yok: principal ve sonraki adımlar denenmez.
+        using (var marketResponse = await client.SendAsync(BookingHttp.CreateWithToken(
+            null,
+            TestTokens.CreateWithoutSubject(),
+            null,
+            "{ not json")))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, marketResponse.StatusCode);
+
+            using var marketBody = await BookingHttp.ReadJsonAsync(marketResponse);
+
+            Assert.Equal(BookingErrors.MarketRequired, BookingHttp.Code(marketBody));
+            Assert.Equal(["market"], BookingHttp.ErrorFields(marketBody));
+        }
+
+        // 2) Pazar geçerli, sub yok: principal hatası idempotency/gövdeden önce gelir.
+        using (var principalResponse = await client.SendAsync(BookingHttp.CreateWithToken(
             "DE",
+            TestTokens.CreateWithoutSubject(),
             null,
+            "{ not json")))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, principalResponse.StatusCode);
+
+            using var principalBody = await BookingHttp.ReadJsonAsync(principalResponse);
+
+            Assert.Equal(AuthErrors.InvalidPrincipal, BookingHttp.Code(principalBody));
+        }
+
+        // 3) Principal geçerli, idempotency yok: gövde hatasından önce gelir.
+        using (var idempotencyResponse = await client.SendAsync(BookingHttp.CreateWithToken(
+            "DE",
+            TestTokens.Create(Guid.NewGuid().ToString()),
             null,
-            "{ not json"));
+            "{ not json")))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, idempotencyResponse.StatusCode);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            using var idempotencyBody = await BookingHttp.ReadJsonAsync(idempotencyResponse);
 
-        using var body = await BookingHttp.ReadJsonAsync(response);
+            Assert.Equal(BookingErrors.RequestInvalid, BookingHttp.Code(idempotencyBody));
+            Assert.Equal(["idempotencyKey"], BookingHttp.ErrorFields(idempotencyBody));
+        }
 
-        Assert.Equal(BookingErrors.RequestInvalid, BookingHttp.Code(body));
-        Assert.Equal(["customerId"], BookingHttp.ErrorFields(body));
+        // 4) Principal + idempotency geçerli: gövde hatası iş kuralından önce gelir.
+        using (var bodyResponse = await client.SendAsync(BookingHttp.CreateWithToken(
+            "DE",
+            TestTokens.Create(Guid.NewGuid().ToString()),
+            Guid.NewGuid().ToString(),
+            "{ not json")))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, bodyResponse.StatusCode);
+
+            using var body = await BookingHttp.ReadJsonAsync(bodyResponse);
+
+            Assert.Equal(BookingErrors.RequestInvalid, BookingHttp.Code(body));
+            Assert.Equal(["body"], BookingHttp.ErrorFields(body));
+        }
     }
 
     /// <summary>Idempotency hatası, gövde hatasından önce gelir.</summary>

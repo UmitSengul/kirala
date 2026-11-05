@@ -1,3 +1,4 @@
+using Booking.Api.Auth;
 using Booking.Api.Booking;
 using Booking.Api.Booking.Clients;
 using Booking.Api.Booking.Payments;
@@ -29,6 +30,9 @@ builder.Services.AddDbContext<BookingDbContext>((services, options) =>
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<BookingService>();
+
+// P6-A (D-P6-1/3/4): Bearer JWT doğrulaması; kimlik yalnız token sub'ından gelir.
+builder.Services.AddBookingAuth();
 
 // P3b outbox yayıncısı (D-P3b-6): Outbox:Enabled=false iken arka plan döngüsü çalışmaz.
 // Test host'ları bunu kullanır; testler OutboxDispatcher.RunOnceAsync'i doğrudan çağırır.
@@ -104,6 +108,9 @@ builder.Services.AddHostedService<PendingBookingReaperService>();
 
 var app = builder.Build();
 
+// P6-A: Auth yapılandırması da startup'ta doğrulanır; test imza anahtarı üretimde host'u durdurur.
+AuthSetup.ValidateConfiguration(app.Configuration, app.Environment);
+
 // Validation must run before the server starts; invalid mode fails startup, not the first request.
 app.Services.GetRequiredService<IPaymentGateway>();
 
@@ -113,6 +120,9 @@ if (app.Configuration.GetValue<bool>("MigrateOnStartup"))
     using var scope = app.Services.CreateScope();
     scope.ServiceProvider.GetRequiredService<BookingDbContext>().Database.Migrate();
 }
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapBookingEndpoints();

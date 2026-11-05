@@ -1,20 +1,40 @@
 #!/usr/bin/env bash
-# P3-A2 Booking smoke (paket §2.4). Compose "booking" servisi ayaktayken koşulur.
+# P6-A Booking smoke (token'lı). Compose "booking" + "keycloak" ayaktayken koşulur.
 #
 #   docker compose -f deploy/compose/compose.yaml --profile single up -d --build
-#   docker compose -f deploy/compose/compose.yaml ps          # booking healthy olmalı
-#   scripts/booking-smoke.sh
+#   scripts/keycloak-smoke.sh                      # realm + kullanıcılar + client secret hazır
+#   KC_URL=http://10.200.0.2:8081 KC_ADMIN_PASSWORD=change_me \
+#     BASE_URL=http://localhost:5082 ./scripts/booking-smoke.sh
 #
-# Beklenen: create 201 → aynı anahtar 200 (aynı id) → çakışan aralık 409 →
-#           cancel 200 → GET 200 "Cancelled".
+# Beklenen: token'sız 401 auth.unauthenticated → create 201 Confirmed → replay 200 (aynı id) →
+#           çakışan aralık 409 availability.conflict → yabancı token GET/cancel 404 →
+#           sahip cancel 200 Cancelled → sahip GET 200 Cancelled.
+#
+# Token: `kirala-smoke` password grant (D-P6-10). Client secret repoda yoktur; Keycloak admin
+# API'sinden çalışma anında okunur (keycloak-smoke.sh deseni). KC_HOSTNAME sayesinde token'daki
+# iss=http://keycloak:8081/... olur; bu script iss'i iddia etmez (yalnız aud/roller Keycloak smoke'ta).
 #
 # NOT: docker sandbox'ta yok; bu betik lead tarafından desktop'ta koşulacak.
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:5082}"
+KC_URL="${KC_URL:-http://10.200.0.2:8081}"
+KC_REALM="${KC_REALM:-kirala}"
+KC_CLIENT_ID="${KC_CLIENT_ID:-kirala-smoke}"
+KC_ADMIN_USER="${KC_ADMIN_USER:-admin}"
+KC_ADMIN_PASSWORD="${KC_ADMIN_PASSWORD:-admin}"
+KC_USER="${KC_USER:-demo@kirala.test}"
+KC_USER_PASSWORD="${KC_USER_PASSWORD:-kirala_dev}"
+# Sahiplik 404 kanıtı için ikinci kullanıcı (customer rolü gerekmez; GET/iptal yalnız sahiplik ister).
+KC_STRANGER="${KC_STRANGER:-support@kirala.test}"
+KC_STRANGER_PASSWORD="${KC_STRANGER_PASSWORD:-$KC_USER_PASSWORD}"
+
+KC_BASE="${KC_URL%/}"
 
 # DE pazarındaki sabit seed ürün (CatalogSeed: "Kamera", 45.00 EUR).
 ITEM_ID="${ITEM_ID:-11111111-1111-1111-1111-111111111101}"
+
+command -v jq >/dev/null 2>&1 || { echo "FAIL: jq gerekli" >&2; exit 1; }
 
 new_uuid() {
   if command -v uuidgen >/dev/null 2>&1; then
@@ -24,14 +44,11 @@ new_uuid() {
   fi
 }
 
-# Her koşuda yeni anahtar/kimlik: tekrar koşu replay'e (200) düşüp yanlış kırmızı vermesin.
-CUSTOMER_A="${CUSTOMER_A:-$(new_uuid)}"
-CUSTOMER_B="${CUSTOMER_B:-$(new_uuid)}"
+# Her koşuda yeni anahtar: tekrar koşu replay'e (200) düşüp yanlış kırmızı vermesin.
 IDEMPOTENCY_KEY="${IDEMPOTENCY_KEY:-$(new_uuid)}"
 CONFLICT_KEY="${CONFLICT_KEY:-$(new_uuid)}"
 
 # Aralık gerçek "şimdi"nin geleceğinde olmalı (Booking period.in_past reddeder).
-# Rastgele ileri tarih: aynı gün ikinci koşu, önceki rezervasyonla çakışıp yanlış kırmızı vermesin.
 OFFSET_DAYS=$(( (RANDOM % 58) + 3 ))
 OFFSET_HOURS=$(( RANDOM % 24 ))
 START="$(date -u -d "+${OFFSET_DAYS} days ${OFFSET_HOURS} hours" +%Y-%m-%dT%H:%M:%SZ)"
@@ -48,8 +65,14 @@ fail() {
 }
 
 assert_status() {
-  local expected="$1" actual="$2" step="$3"
-  [[ "$actual" == "$expected" ]] || fail "$step: beklenen HTTP $expected, gelen $actual (gövde: $4)"
+  local expected="$1" actual="$2" step="$3" body_file="${4:-}"
+  [[ "$actual" == "$expected" ]] || fail "$step: beklenen HTTP $expected, gelen $actual (gövde: $(cat "$body_file" 2>/dev/null || true))"
+}
+
+assert_code() {
+  local name="$1" expected="$2" actual
+  actual="$(jq -r '.code // empty' "$TMP_DIR/$name.json")"
+  [[ "$actual" == "$expected" ]] || fail "$name: code '$expected' değil: $(cat "$TMP_DIR/$name.json")"
 }
 
 # call <ad> <curl argümanları...> → HTTP durum kodunu yazar, gövdeyi $TMP_DIR/<ad>.json'a bırakır.
@@ -60,64 +83,129 @@ call() {
 }
 
 json_id() {
-  grep -o '"id":"[^"]*"' "$1" | head -n 1 | cut -d '"' -f 4
+  jq -r '.id // empty' "$TMP_DIR/$1.json"
 }
 
 json_status() {
-  grep -o '"status":"[^"]*"' "$1" | head -n 1 | cut -d '"' -f 4
+  jq -r '.status // empty' "$TMP_DIR/$1.json"
 }
 
+# --- Keycloak: admin token + kirala-smoke client secret (repoda sır yok) ---
+admin_token="$(curl -sS -X POST "$KC_BASE/realms/master/protocol/openid-connect/token" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=password' \
+  --data-urlencode 'client_id=admin-cli' \
+  --data-urlencode "username=$KC_ADMIN_USER" \
+  --data-urlencode "password=$KC_ADMIN_PASSWORD" | jq -r '.access_token // empty')"
+[[ -n "$admin_token" ]] || fail "Keycloak admin token alınamadı ($KC_BASE, kullanıcı: $KC_ADMIN_USER)"
+
+client_uuid="$(curl -sS -H "Authorization: Bearer $admin_token" \
+  "$KC_BASE/admin/realms/$KC_REALM/clients?clientId=$KC_CLIENT_ID" | jq -r '.[0].id // empty')"
+[[ -n "$client_uuid" ]] || fail "Keycloak istemcisi bulunamadı: $KC_CLIENT_ID (önce keycloak-smoke.sh)"
+
+client_secret="$(curl -sS -H "Authorization: Bearer $admin_token" \
+  "$KC_BASE/admin/realms/$KC_REALM/clients/$client_uuid/client-secret" | jq -r '.value // empty')"
+
+if [[ -z "$client_secret" ]]; then
+  client_secret="$(curl -sS -X POST -H "Authorization: Bearer $admin_token" \
+    "$KC_BASE/admin/realms/$KC_REALM/clients/$client_uuid/client-secret" | jq -r '.value // empty')"
+fi
+[[ -n "$client_secret" ]] || fail "kirala-smoke client secret okunamadı"
+
+get_token() {
+  local username="$1" password="$2" response token
+  response="$(curl -sS -X POST "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
+    -H 'Content-Type: application/x-www-form-urlencoded' \
+    --data-urlencode 'grant_type=password' \
+    --data-urlencode "client_id=$KC_CLIENT_ID" \
+    --data-urlencode "client_secret=$client_secret" \
+    --data-urlencode "username=$username" \
+    --data-urlencode "password=$password" \
+    --data-urlencode 'scope=openid')"
+
+  token="$(jq -r '.access_token // empty' <<<"$response")"
+  [[ -n "$token" ]] || fail "token alınamadı ($username): $(jq -r '.error_description // .error // "yanıt yok"' <<<"$response" 2>/dev/null || true)"
+  printf '%s' "$token"
+}
+
+TOKEN_A="$(get_token "$KC_USER" "$KC_USER_PASSWORD")"
+TOKEN_B="$(get_token "$KC_STRANGER" "$KC_STRANGER_PASSWORD")"
+
 health_status="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/health")"
-assert_status 200 "$health_status" "health" "-"
-echo "ok  health                 200"
+assert_status 200 "$health_status" "health"
+echo "ok  health                         200"
+
+# AC-1: token yok → 401 auth.unauthenticated + WWW-Authenticate: Bearer.
+unauth_status="$(call unauthenticated -D "$TMP_DIR/unauthenticated.headers" -X POST "$BASE_URL/api/bookings" \
+  -H 'Content-Type: application/json' \
+  -H 'X-Market: DE' \
+  -H "Idempotency-Key: $IDEMPOTENCY_KEY" \
+  --data "$BODY")"
+assert_status 401 "$unauth_status" "unauthenticated" "$TMP_DIR/unauthenticated.json"
+assert_code unauthenticated auth.unauthenticated
+grep -qi '^www-authenticate: Bearer' "$TMP_DIR/unauthenticated.headers" \
+  || fail "unauthenticated: WWW-Authenticate: Bearer yok"
+echo "ok  token'sız                    401 auth.unauthenticated + WWW-Authenticate"
 
 create_status="$(call create -X POST "$BASE_URL/api/bookings" \
   -H 'Content-Type: application/json' \
   -H 'X-Market: DE' \
-  -H "X-Customer-Id: $CUSTOMER_A" \
+  -H "Authorization: Bearer $TOKEN_A" \
   -H "Idempotency-Key: $IDEMPOTENCY_KEY" \
   --data "$BODY")"
-assert_status 201 "$create_status" "create" "$(cat "$TMP_DIR/create.json")"
+assert_status 201 "$create_status" "create" "$TMP_DIR/create.json"
 
-BOOKING_ID="$(json_id "$TMP_DIR/create.json")"
+BOOKING_ID="$(json_id create)"
 [[ -n "$BOOKING_ID" ]] || fail "create: yanıtta id yok"
-[[ "$(json_status "$TMP_DIR/create.json")" == "Confirmed" ]] \
+[[ "$(json_status create)" == "Confirmed" ]] \
   || fail "create: status Confirmed değil: $(cat "$TMP_DIR/create.json")"
-echo "ok  create                 201 id=$BOOKING_ID status=Confirmed"
+echo "ok  create                         201 id=$BOOKING_ID status=Confirmed"
 
 replay_status="$(call replay -X POST "$BASE_URL/api/bookings" \
   -H 'Content-Type: application/json' \
   -H 'X-Market: DE' \
-  -H "X-Customer-Id: $CUSTOMER_A" \
+  -H "Authorization: Bearer $TOKEN_A" \
   -H "Idempotency-Key: $IDEMPOTENCY_KEY" \
   --data "$BODY")"
-assert_status 200 "$replay_status" "replay" "$(cat "$TMP_DIR/replay.json")"
-[[ "$(json_id "$TMP_DIR/replay.json")" == "$BOOKING_ID" ]] \
-  || fail "replay: id değişti ($(json_id "$TMP_DIR/replay.json") != $BOOKING_ID)"
-echo "ok  replay                 200 aynı id"
+assert_status 200 "$replay_status" "replay" "$TMP_DIR/replay.json"
+[[ "$(json_id replay)" == "$BOOKING_ID" ]] \
+  || fail "replay: id değişti ($(json_id replay) != $BOOKING_ID)"
+echo "ok  replay                         200 aynı id"
 
 conflict_status="$(call conflict -X POST "$BASE_URL/api/bookings" \
   -H 'Content-Type: application/json' \
   -H 'X-Market: DE' \
-  -H "X-Customer-Id: $CUSTOMER_B" \
+  -H "Authorization: Bearer $TOKEN_A" \
   -H "Idempotency-Key: $CONFLICT_KEY" \
   --data "$BODY")"
-assert_status 409 "$conflict_status" "conflict" "$(cat "$TMP_DIR/conflict.json")"
-grep -q '"code":"availability.conflict"' "$TMP_DIR/conflict.json" \
-  || fail "conflict: code availability.conflict değil: $(cat "$TMP_DIR/conflict.json")"
-echo "ok  conflict               409 availability.conflict"
+assert_status 409 "$conflict_status" "conflict" "$TMP_DIR/conflict.json"
+assert_code conflict availability.conflict
+echo "ok  conflict                       409 availability.conflict"
+
+# AC-6: başka müşterinin token'ı detayda/iptalde 404 (varlık sızdırmaz).
+stranger_get_status="$(call stranger-get "$BASE_URL/api/bookings/$BOOKING_ID" \
+  -H "Authorization: Bearer $TOKEN_B")"
+assert_status 404 "$stranger_get_status" "stranger-get" "$TMP_DIR/stranger-get.json"
+assert_code stranger-get booking.not_found
+echo "ok  yabancı GET                    404 booking.not_found"
+
+stranger_cancel_status="$(call stranger-cancel -X POST "$BASE_URL/api/bookings/$BOOKING_ID/cancel" \
+  -H "Authorization: Bearer $TOKEN_B")"
+assert_status 404 "$stranger_cancel_status" "stranger-cancel" "$TMP_DIR/stranger-cancel.json"
+assert_code stranger-cancel booking.not_found
+echo "ok  yabancı cancel                 404 booking.not_found"
 
 cancel_status="$(call cancel -X POST "$BASE_URL/api/bookings/$BOOKING_ID/cancel" \
-  -H "X-Customer-Id: $CUSTOMER_A")"
-assert_status 200 "$cancel_status" "cancel" "$(cat "$TMP_DIR/cancel.json")"
-[[ "$(json_status "$TMP_DIR/cancel.json")" == "Cancelled" ]] \
+  -H "Authorization: Bearer $TOKEN_A")"
+assert_status 200 "$cancel_status" "cancel" "$TMP_DIR/cancel.json"
+[[ "$(json_status cancel)" == "Cancelled" ]] \
   || fail "cancel: status Cancelled değil: $(cat "$TMP_DIR/cancel.json")"
-echo "ok  cancel                 200 status=Cancelled"
+echo "ok  sahip cancel                   200 status=Cancelled"
 
-get_status="$(call get "$BASE_URL/api/bookings/$BOOKING_ID" -H "X-Customer-Id: $CUSTOMER_A")"
-assert_status 200 "$get_status" "get" "$(cat "$TMP_DIR/get.json")"
-[[ "$(json_status "$TMP_DIR/get.json")" == "Cancelled" ]] \
+get_status="$(call get "$BASE_URL/api/bookings/$BOOKING_ID" -H "Authorization: Bearer $TOKEN_A")"
+assert_status 200 "$get_status" "get" "$TMP_DIR/get.json"
+[[ "$(json_status get)" == "Cancelled" ]] \
   || fail "get: status Cancelled değil: $(cat "$TMP_DIR/get.json")"
-echo "ok  get                    200 status=Cancelled"
+echo "ok  sahip GET                      200 status=Cancelled"
 
 echo "SMOKE PASS"

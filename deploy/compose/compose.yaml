@@ -64,6 +64,9 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+      # D-P6-6: tek issuer. Konteynerler host portlarına erişemediği için iç adres sabitlenir;
+      # tarayıcı/laptop/smoke aynı iss'i görür (KC_HOSTNAME token'daki iss'yi belirler).
+      KC_HOSTNAME: http://keycloak:8081
       # Health uçları management portunda (9000) açılır; imajda curl yok.
       KC_HEALTH_ENABLED: "true"
     ports: ["8081:8081"]
@@ -135,6 +138,9 @@ services:
       Payment__BaseUrl: http://payment:8080
       Catalog__BaseUrl: http://catalog:8080
       Availability__GrpcAddress: http://availability:8081
+      # P6-A: JWT doğrulaması; issuer konteyner içi adres (D-P6-6).
+      Auth__Issuer: http://keycloak:8081/realms/kirala
+      Auth__Audience: kirala-api
       # P3b outbox yayıncısı: olaylar durable topic exchange'e yayınlanır (D-P3b-1/2).
       RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
     # Smoke host'tan koşabilsin diye; nginx yönlendirmesi P3 kapsamı dışında (lead).

@@ -2,6 +2,7 @@ using System.Net;
 using Booking.Api.Booking.Clients;
 using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
+using Booking.Tests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
@@ -88,6 +89,9 @@ public sealed class PaymentsModeTests
                     ["ConnectionStrings:Booking"] = ConnectionString,
                     // D-P3b-6: test host'unda outbox arka plan işi kapalı.
                     ["Outbox:Enabled"] = "false",
+                    // P6-A: auth startup doğrulaması için issuer/audience; Production'da test anahtarı yok.
+                    ["Auth:Issuer"] = TestTokens.Issuer,
+                    ["Auth:Audience"] = TestTokens.Audience,
                 }));
         });
 
@@ -95,6 +99,35 @@ public sealed class PaymentsModeTests
         var gateway = scope.ServiceProvider.GetRequiredService<IPaymentGateway>();
 
         Assert.IsType<UnavailablePaymentGateway>(gateway);
+    }
+
+    [Fact]
+    public void P6_A_production_test_anahtari_startup_hatasi()
+    {
+        // D-P6-3: test imza anahtarı üretimde host'u durdurur (anahtar sızmasın).
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+            {
+                var settings = new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:Booking"] = ConnectionString,
+                    ["Outbox:Enabled"] = "false",
+                };
+
+                foreach (var (key, value) in TestAuth.Configuration())
+                {
+                    settings[key] = value;
+                }
+
+                configuration.AddInMemoryCollection(settings);
+            });
+        });
+
+        var exception = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+
+        Assert.Contains("TestSigningKeyPem", exception.ToString(), StringComparison.Ordinal);
     }
 
     private static WebApplicationFactory<Program> CreateFactory(
@@ -113,6 +146,12 @@ public sealed class PaymentsModeTests
                     // D-P3b-6: test host'unda outbox arka plan işi kapalı.
                     ["Outbox:Enabled"] = "false",
                 };
+
+                foreach (var (key, value) in TestAuth.Configuration(
+                    withTestSigningKey: environment == "Development"))
+                {
+                    settings[key] = value;
+                }
 
                 if (extra is not null)
                 {

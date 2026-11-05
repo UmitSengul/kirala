@@ -1,3 +1,5 @@
+using Booking.Api.Auth;
+
 namespace Booking.Api.Booking;
 
 /// <summary>
@@ -26,6 +28,10 @@ public static class Problems
             or BookingErrors.AvailabilityUnavailable
             or BookingErrors.PaymentUnavailable => StatusCodes.Status503ServiceUnavailable,
         BookingErrors.PaymentRefundFailed => StatusCodes.Status502BadGateway,
+        AuthErrors.Unauthenticated
+            or AuthErrors.InvalidToken
+            or AuthErrors.InvalidPrincipal => StatusCodes.Status401Unauthorized,
+        AuthErrors.Forbidden => StatusCodes.Status403Forbidden,
         _ => StatusCodes.Status500InternalServerError,
     };
 
