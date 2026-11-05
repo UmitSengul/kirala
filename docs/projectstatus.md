@@ -17,7 +17,7 @@
 | P2 | gRPC yüzeyi (AC-10) | ✅ 46 test |
 | P2 | `GetCalendar` (takvim ucu) | ⏸️ `Unimplemented` — Catalog `time_zone` yok (D-P2-3) |
 | P2 | Redis ile süre dolması | ⏸️ P2c (ADR-0006) |
-| P3 | Booking + saga + outbox | ⬜ |
+| P3 | Booking + saga + outbox | ⏳ P3a — spec 0005 + plan; A1 (saga) ∥ C (Catalog `vendor_id`) koşuyor |
 | P4–P7 | Payment, Search, Notification, Gateway, Web/BFF | ⬜ |
 
 **Kapılar:** `./scripts/test.sh` → **92/92** (Catalog 46 + Availability 46). Mutasyon: `ex_holds_period` kaldırılınca AC-4 kırmızı (1 yerine 50 kazanan).
@@ -232,15 +232,18 @@
 | 13 | Liste sayfası iskeleti yok (`items/` altına `loading.tsx` konamaz, INC-12) | İlk yükleme boş | Route group gerekirse |
 | 10 | TLS yok (HTTP-only) | P8'de mkcert/gerçek sertifika | P8 |
 | 11 | `GetCalendar` `Unimplemented` (INC-24) | Takvim ucu kullanılamaz; P2 kapsamı eksik | Catalog `time_zone` + bağlama (P2c) |
-| 12 | Contracts projesi sunucu paketi referans ediyor (INC-25) | Sızıntılı bağımlılık | Paket onayı + sadeleştirme |
+| 12 | ✅ Contracts projesi sunucu paketi referans ediyor (INC-25) | — | `97d236f`: `Grpc.Core.Api` + `Google.Protobuf`/`Grpc.Tools` |
+| 15 | Booking kimliği `X-Customer-Id` başlığından (D-P3-2) | Başlık sahtelenebilir; yetki kontrolü yok | P6 JWT (`sub`) + BFF |
+| 16 | Satıcı = pazar başına tek demo GUID (D-P3-8) | Satıcı yönetimi, çoklu satıcı, komisyon yok | P5/P6 |
+| 17 | `PendingPayment` artığı: çökme sonrası kilit toplanmıyor (D-P3-5) | Sahipsiz hold TTL ile düşer ama booking satırı kalır | P3b reaper |
 
 ---
 
 ## 5. Sıradaki işler
 
-1. **P1 kapandı.** Sıradaki: **P3 Booking** (hold → rezervasyon, saga, outbox, `Idempotency-Key`).
-2. **P3 — Booking:** hold → rezervasyon, saga, outbox, idempotency (`Idempotency-Key`), Payment iskeleti.
-3. **ADR-0006:** hold TTL'in Postgres'te tutulması (D-P2-1) — Redis ertelendi, yazılmalı.
+1. **P3a koşuyor:** `specs/0005-booking.md` + plan 0005. A1 (saga/idempotency/outbox) ∥ C (Catalog `vendor_id`), ardından A2 (yüzey + gerçek istemciler + compose).
+2. **P3b:** outbox yayıncısı (RabbitMQ), `PendingPayment` reaper, inbox.
+3. **P5:** gerçek Payment (Authorize/Capture/Refund) + vergi; **P6:** JWT + BFF (`X-Customer-Id` kalkar).
 
 ---
 
