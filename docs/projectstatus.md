@@ -25,7 +25,9 @@
 | P3b | `PendingPayment` reaper | ✅ 75 test (66 → 75) |
 | P5 | Payment servisi: authorize/capture/void/refund, simüle sağlayıcı, kendi outbox'ı (P5-A) | ✅ 33 test (193 → 226) |
 | P5 | Booking → Payment entegrasyonu: capture, iptalde iade, deterministik anahtarlar (P5-B) | ✅ 83 test (226 → 234) |
-| P4 | Search read model'i: Catalog `item.upserted` olayı + tüketici/inbox + DLQ (P4-A/B/C) | ⏳ plan onayı bekliyor |
+| P4 | Catalog `item.upserted` olayı + paylaşılan yayıncı (P4-A) | ✅ 64 Catalog testi (241/241) |
+| P4 | Search tüketicisi: Mongo read model, inbox, DLQ (P4-B) | ⏳ sırada |
+| P4 | Arama API'si + compose smoke (P4-C) | ⬜ |
 | P6–P8 | JWT/BFF, Notification, Gateway, TLS | ⬜ |
 
 **Kapılar:** `dotnet test Kirala.slnx` → **234/234** (Catalog 61 + Availability 57 + Payment 33 + Booking 83); Booking smoke (gerçek Payment ile) **PASS**; Payment smoke **PASS** (gerçek konteyner, `:5083`); canlı outbox: Payment'ta 3 olayın tamamı, Booking'te tüm satırlar `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11, Payment idempotency index → AC-12, Payment outbox transaction'ı → AC-4, Payment kısmi-iade guard'ı → AC-8, Payment capture-after-void → AC-6 — hepsi kırmızı verdi.
@@ -281,6 +283,19 @@
 - **Çözüm:** `git rm -r --cached .dotnet-home .nuget-packages` (çalışma dosyaları yerinde kaldı), izlenen dosya sayısı 1649 → **342**. Mutasyon yedekleri artık `git checkout -- <dosya>` ile alınıyor. Borç #28: `.git` geçmişinde hâlâ ~66 MB önbellek blob'u var (tarih yeniden yazılmadı).
 - **Ders:** Geri alma mekanizması **depo içinde** olmalı (git), geçici dizinde değil. `git add -A` sonrası `git status --short` ile ne eklendiğine bakılmalı.
 
+### INC-39 — Seed olaylarının `occurredAt`'i geçmişteydi (P4-A, lead bulgusu)
+- **Belirti:** Kod incelemesinde görüldü (ağ kesintisi sırasında, testler koşulmadan önce): `CatalogOutboxMessage.OccurredAt` ve zarfın `occurredAt`'i `item.UpdatedAt`'ten geliyordu; seed'de bu değer `SeededAt = 2026-01-01`. Yani her yeni olay "10 ay önce oluşmuş" görünüyordu.
+- **Etki:** `outbox.pending_age_seconds` gauge'ı ~10 ay raporlardı (alarm paneli anlamsız), zarfın zaman çizelgesi yanıltıcı olurdu. Veri bozulması yok: tüketici LWW'yi `payload.updatedAt` ile yapıyor.
+- **Kök neden:** "Olayın oluştuğu an" ile "kaynağın değiştiği an" tek alana sıkıştırılmıştı; seed'in deterministik `updatedAt`'i olay zamanı sanıldı.
+- **Çözüm:** `SeedAsync` `TimeProvider` alıyor; `outbox.occurred_at` ve zarf `occurredAt` = `now`. `payload.updatedAt` = `item.UpdatedAt` (kaynak gerçeği) — LWW bu alanı kullanır. Testler ikisini ayrı doğruluyor (`OccurredAt == TestNow`, `payload.updatedAt == SeededAt`). Commit `4bbac54`.
+- **Ders:** Zarf `occurredAt` **üretim anıdır**, iş nesnesinin zaman damgası değil. İkisini aynı alana koymak olay sağlığı metriklerini sessizce bozar.
+
+### INC-40 — VPN kesintisi testleri ~40 dk durdurdu; "flake" sanılan kırmızı kesintinin belirtisiydi (ortam, 2026-11-05)
+- **Belirti:** Ajan 20:56'da baseline aldı: 233/234, tek kırmızı `BookingCatalogTests.AC_14_katalog_dusuk_503`. Ardından `10.200.0.2` (Postgres/Rabbit/Mongo/ssh) tümü timeout; testler toplu düşmeye başladı. Lead kontrolü: internet var, `wg0` up, ama peer yok → desktop uyumuş/tünel düşmüş.
+- **Kök neden:** Ortam katmanı (VPN + uyku). Kod/DB/RabbitMQ etkilenmedi: 11 konteyner kesintisiz ayaktaydı (`postgres` 24 saattir up). `AC_14`, Catalog'a erişemeyince beklenen 503 yerine başka kod gördüğü için düştü — kesintinin ilk belirtisiydi.
+- **Çözüm:** Ajan kapıları koşmadan "bitti" demeyecek şekilde yönlendirildi (kod yazımına devam etti, commit'i hazır bekledi); hat 21:21'de dönünce sıralama: `AC_14` tek başına → Catalog → tam süite → mutasyonlar. Hepsi yeşil; `AC_14` hem tek başına hem süit içinde geçti.
+- **Ders:** Toplu test düşüşünde **önce ortam** kontrol edilir (ssh/port/VPN), sonra kod. "Muhtemelen flake" demek için ölçüm gerekir. Uzun kesintide ajanı durdurmak yerine **kod yazımına devam ettirmek** doğruydu: 40 dk boşa gitmedi, süite hazır bir commit vardı.
+
 ---
 
 ## 4. Açık borçlar ve riskler
@@ -308,13 +323,15 @@
 | 19 | Tam çözüm koşusunda `AC_4_50_paralel_istek_tek_kazanan` bir kez kırmızı düştü (P3-D notu) | Uzak Postgres + paralel proje yükünde nadir flake; CI'da yanlış alarm | Test izolasyonu (ayrı DB/bağlantı havuzu) veya retry politikası |
 | 18 | AC numaralandırma spec'ler arası çakışıyor (0002 rev4 AC-13/14 ↔ 0003 AC-13…18) | Test adları sınıf adıyla ayrışıyor ama ID tek anlamlı değil | AC-<spec>-<no> şeması veya 0003'ü yeniden numaralandırma |
 | 17 | `PendingPayment` artığı: çökme sonrası kilit toplanmıyor (D-P3-5) | Sahipsiz hold TTL ile düşer ama booking satırı kalır | P3b reaper |
-| 22 | Mesajlaşma yayıncısı (transport, dispatcher, metrikler) Booking ve Payment'ta **kopya** (D-P5-7) | İki yerde düzeltme/regresyon riski | P8 `Kirala.Messaging` ortak kütüphanesi |
+| 22 | ✅ Mesajlaşma yayıncısı kopyaları (D-P5-7) | — | `4bbac54`: `src/Shared/Kirala.Messaging` (P4-A) |
 | 23 | Authorize/capture/refund sağlayıcı çağrısı boyunca DB transaction açık (P5-A raporu #3) | Simüle sağlayıcıda sorun yok; gerçek PSP'de uzun kilit + bağlantı tutma | P6 gerçek PSP: outbox deseniyle iki aşamalı yazım |
 | 24 | ✅ Availability iç çağrı bütçesi 2 sn → flake (INC-36) | — | `c0216bf`: 5 sn (Payment bütçesiyle hizalı) |
 | 25 | Kısmi iade yok; iade yalnız tam (rev 2) | Ceza/kesinti politikası uygulanamaz | P6: `refunded_amount` + kalan bakiye, kısmi iade AC'leri |
 | 26 | İptalde **önce** booking `Cancelled` yazılıyor, iade sonra çağrılıyor | Tam arada süreç çökerse iade hiç denenmemiş olur ve `compensation_failed` de yazılmaz — para müşteride kalır, kimse görmez | P6: iptal transaction'ında "iade bekliyor" işareti/olayı + arka plan iade işi (reaper deseni) |
 | 27 | Test host'larının uygulama logları toplanmıyor | Arıza teşhisi zor (INC-36'da gRPC durum kodu görülemedi) | Test factory'ye `ILoggerProvider` → dosya/xunit output |
 | 28 | `.git` geçmişinde ~66 MB build önbelleği blob'u (INC-38) | Klon boyutu; geçmiş kirli | Tarih yeniden yazımı (gerekirse `git filter-repo`), ekip kararı |
+| 29 | Mongo `$text` arama kalitesi düşük (Türkçe ek, yazım hatası, önek yok) | "kamer" → "kamera" bulunmaz; kullanıcı deneyimi zayıf | P7 UI ile Meilisearch değerlendirmesi (D-P4-4) |
+| 30 | `outbox.pending_age_seconds` gauge'ı senkron `GetResult()` ile DB sorguluyor | Metrik toplama thread'inde kısa blok; çok yavaş DB'de scrape gecikir | P8 OTel: gauge'ı cache'lenmiş değerden besle |
 
 ---
 
@@ -323,7 +340,7 @@
 1. **P3a + P3b kapandı:** Booking (saga, idempotency, outbox, iptal), outbox yayıncısı (RabbitMQ), reaper. 193/193.
 2. **P5-A kapandı (2026-11-05):** Payment servisi 33 test, 226/226, rev 2 (yalnız tam iade, idempotent void) + lead düzeltmesi (void'da capture 409). Canlı smoke PASS; outbox olayları broker tarafından onaylandı.
 3. **P5-B sırada:** Booking → Payment (capture, iptalde iade, deterministik idempotency anahtarları), AC-13…16.
-4. **P4 planı hazır (2026-11-05):** `specs/0008-search-index.md` + plan 0008 + üç paket (A: paylaşılan yayıncı + Catalog olayı, B: tüketici/inbox/DLQ, C: arama API'si + compose). Onay bekliyor. Yeni NuGet: `MongoDB.Driver`.
+4. **P4-A kapandı (2026-11-05):** paylaşılan `Kirala.Messaging` (borç #22 kapandı) + Catalog `item.upserted`; 241/241. Canlı kanıt: 36 olay broker'a gitti, geçici kuyrukta 36 mesaj, zarf sözleşmeye uygun. Sırada **P4-B** (tüketici + inbox + DLQ).
 5. **P5 kapandı (2026-11-05):** Booking gerçek Payment'a bağlı (`Payments__Mode=real`), capture + iptalde tam iade; 234/234, iki canlı smoke PASS, tag `p5a`/`p5b`.
 6. **Sonra:** P6 JWT + BFF; vergi ve teslimde capture; kısmi iade (borç #25); iade çökme penceresi (borç #26); arama UI'ı (P7).
 

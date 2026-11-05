@@ -88,20 +88,26 @@ Meilisearch/Elastic, UI arama kutusu (P7), çoklu dilde ürün çevirisi (Catalo
 
 ## Definition of Done
 - [ ] AC-1…AC-16 testli ve yeşil
-- [ ] `dotnet test Kirala.slnx` yeşil; mevcut 234 test zayıflatılmadı (test silme/skip yok)
+- [x] `dotnet test Kirala.slnx` yeşil; mevcut 234 test zayıflatılmadı → P4-A sonrası **241/241**
 - [ ] Mutasyon: inbox unique index kaldırılınca AC-6 kırmızı
-- [ ] Mutasyon: `updatedAt` guard'ı kaldırılınca AC-7 kırmızı
-- [ ] Mutasyon: Catalog outbox yazımı transaction dışına alınınca AC-1 kırmızı
+- [ ] Mutasyon: `updatedAt` guard'ı kaldırılınca AC-7 kırmızı (P4-B)
+- [x] Mutasyon: `published_at` ack öncesine alınınca AC-2 kırmızı; head-of-line kaldırılınca `AC_4_yayin_sirasi` kırmızı
+- [x] Mutasyon: Catalog outbox yazımı transaction dışına alınınca AC-1 kırmızı
 - [ ] Mongo 8'de gerçek `items`/`inbox` koleksiyonları; `decimal` Decimal128
-- [ ] `Kirala.Messaging` paylaşımlı; Booking/Payment kopyaları kaldırıldı (borç #22)
+- [x] `Kirala.Messaging` paylaşımlı; Booking/Payment kopyaları kaldırıldı (borç #22 kapandı)
 - [ ] Compose: `search` servisi + mongo/rabbitmq healthy bağımlılığı; smoke script
 - [ ] Lead: runbook + projectstatus + kalibrasyon + tag
 
 ## Verification Evidence
-- Build/test:
-- Mutasyon:
-- Gerçek DB:
-- Compose smoke:
+### P4-A (Catalog olayı + paylaşılan yayıncı, 2026-11-05)
+- Build/test: `dotnet build Kirala.slnx` 0/0. Lead bağımsız koşusu: **241/241** (Catalog 64 + Availability 57 + Payment 33 + Booking 83 + Messaging 4). Mevcut 234 testin hiçbirine dokunulmadı.
+- Mutasyon (lead yeniden koştu, `git checkout --` ile geri alındı):
+  1. Seed'de ürünler ayrı, olaylar ayrı `SaveChanges` → `AC_1_seed_ile_ayni_transactionda` kırmızı.
+  2. Dispatcher `published_at`'i yayından önce yazdı → `AC_2_yayin_ack_sonrasi` kırmızı (`BeforeAck` kontrolü: satır null olmalıydı).
+  3. Head-of-line `break` kaldırıldı → `AC_4_yayin_sirasi_ve_ilk_hata_turu_durdurur` kırmızı.
+- Gerçek DB + broker (desktop, canlı): `kirala.events`'e geçici kuyruk bağlandı (`verify-item-upserted`, routing key `item.upserted`) → Catalog yeni imajla yeniden başlatıldı → `catalog.seed.completed events=36` → `outbox.published count=20` + `count=16` → DB'de `outbox` 36 satır, **36'sının `published_at` dolu** → geçici kuyrukta **36 mesaj**. Kuyruktan alınan bir zarf sözleşmeyle birebir: `type=item.upserted`, `producer=catalog`, `schemaVersion=1`, `occurredAt`=üretim anı, `payload.updatedAt=2026-01-01` (seed), `price{amount,currency}`, `marketId=TR`. Kuyruk silindi (temizlik).
+- Regresyon: Catalog refactor'ından sonra `booking-smoke.sh` **PASS** (create → Confirmed → cancel → Cancelled).
+- **Bulunan hata (lead):** seed olaylarının `occurredAt`'i `item.UpdatedAt` (2026-01-01) kullanıyordu → `outbox.pending_age_seconds` ~10 ay raporlardı. Düzeltildi: `occurredAt`=TimeProvider `now`, `payload.updatedAt`=kaynak değişiklik zamanı (INC-39).
 
 ## Scorecard
 | Metrik | Değer |

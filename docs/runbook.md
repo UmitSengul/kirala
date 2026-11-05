@@ -34,6 +34,23 @@ Servis uçları yalnız iç ağda (`catalog:8080`, `availability:8080` HTTP + `a
 > **gRPC/h2c (INC-30):** TLS'siz HTTP/2 ayrı uç nokta ister (ALPN yok). Availability 8080'de HTTP/1.1
 > (health), 8081'de h2c (gRPC) dinler; uç noktalar `Kestrel__Endpoints__*` ile compose'da tanımlı.
 
+## Catalog olayları (P4-A)
+Catalog açılışta seed'i çalıştırır (`CatalogSeed__Enabled=true`) ve eksik ürün/olayları **tek transaction'da**
+yazar; outbox yayıncısı `item.upserted` olaylarını `kirala.events`'e gönderir (`Outbox__Enabled=true`).
+
+Canlı doğrulama (geçici kuyrukla, üretim dışı):
+```bash
+curl -s -u kirala:$PASS -X PUT  "http://10.200.0.2:15672/api/queues/%2F/verify-item-upserted" \
+     -H 'Content-Type: application/json' -d '{"durable":true}'
+curl -s -u kirala:$PASS -X POST "http://10.200.0.2:15672/api/bindings/%2F/e/kirala.events/q/verify-item-upserted" \
+     -H 'Content-Type: application/json' -d '{"routing_key":"item.upserted"}'
+# catalog'u yeniden başlat → 36 olay yayınlanır
+curl -s -u kirala:$PASS "http://10.200.0.2:15672/api/queues/%2F/verify-item-upserted" | jq .messages
+curl -s -u kirala:$PASS -X DELETE "http://10.200.0.2:15672/api/queues/%2F/verify-item-upserted"
+```
+Beklenen: `outbox` satırlarının tamamında `published_at` dolu, kuyrukta 36 mesaj, zarf
+`type=item.upserted|producer=catalog|schemaVersion=1` ve `occurredAt` (üretim anı) ≠ `payload.updatedAt` (seed).
+
 ## Payment smoke (P5-A)
 ```bash
 PAYMENT_BASE_URL=http://localhost:5083 ./scripts/payment-smoke.sh   # veya 10.200.0.2:5083
