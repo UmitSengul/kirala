@@ -22,7 +22,8 @@ ENV ASPNETCORE_URLS=http://+:8080 \
     ASPNETCORE_ENVIRONMENT=Production \
     DOTNET_NOLOGO=1
 
-EXPOSE 8080
+# 8081: gRPC (h2c). Kestrel uç noktaları compose'da tanımlı (Kestrel__Endpoints__*).
+EXPOSE 8080 8081
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=6 \
     CMD bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080'

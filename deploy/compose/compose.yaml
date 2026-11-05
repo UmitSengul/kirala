@@ -104,6 +104,13 @@ services:
     environment:
       ConnectionStrings__Availability: Host=postgres;Port=5432;Database=availability;Username=availability;Password=${AVAILABILITY_DB_PASSWORD:-availability_dev}
       MigrateOnStartup: "true"
+      # gRPC cleartext (h2c) için ayrı HTTP/2 uç noktası gerekir: Kestrel, TLS'siz
+      # bağlantıda ALPN yapamadığı için HTTP/1.1 + HTTP/2 aynı portta çalışmaz.
+      # 8080 = HTTP/1.1 (health), 8081 = h2c (gRPC). ASPNETCORE_URLS bunu geçersiz kılar.
+      Kestrel__Endpoints__Http__Url: http://+:8080
+      Kestrel__Endpoints__Http__Protocols: Http1
+      Kestrel__Endpoints__Grpc__Url: http://+:8081
+      Kestrel__Endpoints__Grpc__Protocols: Http2
     depends_on:
       postgres:
         condition: service_healthy
@@ -120,7 +127,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       Payments__Mode: fake
       Catalog__BaseUrl: http://catalog:8080
-      Availability__GrpcAddress: http://availability:8080
+      Availability__GrpcAddress: http://availability:8081
     # Smoke host'tan koşabilsin diye; nginx yönlendirmesi P3 kapsamı dışında (lead).
     ports: ["5082:8080"]
     depends_on:
