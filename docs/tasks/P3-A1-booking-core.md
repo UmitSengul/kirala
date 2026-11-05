@@ -62,6 +62,7 @@ tests/Booking.Tests/
 ## 5. Test gereksinimleri
 - `AC_<no>_<davranış>`; xUnit `Assert` (FluentAssertions **yok**).
 - Fake Availability gerçek `holds` semantiğini taklit eder: item+period→tek hold, `Release` sonrası aralık yeniden müsait, `Confirm` sonrası kapalı. AC-6/7/8'de "aralık yeniden müsait" bu fake ile kanıtlanır.
+- AC-1: yanıt gövdesi `booking.yaml` `Booking` şemasıyla sınırlı (`holdId`/`paymentReference` **yanıtta yok**); iç alanlar DB'de doğrulanır.
 - AC-4: 20 görev, **aynı** anahtar, ayrı DI scope, `SemaphoreSlim` bariyeri; beklenen tek booking, tek hold, hepsi aynı `id`.
 - AC-11: `DbCommandInterceptor` ile `outbox` INSERT'ini patlat → `CancelAsync` sonrası durum **değişmemiş**, `outbox` ve `booking_events` satırı **yok**.
 - AC-13 sınır matrisi: 0 dk, 1 dk, 24 sa, 24 sa + 1 sn, 90 gün, 90 gün + 1 sn, geçmiş `start`.

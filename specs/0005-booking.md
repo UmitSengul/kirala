@@ -38,7 +38,7 @@ Bilinçli olarak yapılmayacak: gerçek ödeme tahsilatı (capture), iade, komis
 
 | ID | Kriter (tek başına test edilebilir) | Test |
 |---|---|---|
-| AC-1 | Geçerli istek → `201`; `status=Confirmed`; `total = daily × days`; `currency` = pazarın para birimi; `holdId` + `paymentReference` dolu | `BookingCreateTests.AC_1_gecerli_istek_confirmed_doner` |
+| AC-1 | Geçerli istek → `201`; `status=Confirmed`; `total = daily × days`; `currency` = pazarın para birimi; DB'de `hold_id` + `payment_reference` dolu (yanıtta **gösterilmez**) | `BookingCreateTests.AC_1_gecerli_istek_confirmed_doner` |
 | AC-2 | Aynı `Idempotency-Key` + aynı gövde → `200`, **aynı** `id`; Availability/ödeme ikinci kez çağrılmaz | `AC_2_ayni_anahtar_ayni_govde_tek_booking` |
 | AC-3 | Aynı `Idempotency-Key` + farklı gövde → `409` `idempotency.conflict`; yeni booking yok | `AC_3_ayni_anahtar_farkli_govde_409` |
 | AC-4 | 20 eşzamanlı istek, **aynı** anahtar → tek booking, hepsi aynı `id`; tek hold | `BookingConcurrencyTests.AC_4_20_paralel_ayni_anahtar_tek_booking` |
