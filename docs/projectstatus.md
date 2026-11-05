@@ -21,9 +21,11 @@
 | P3 | Availability `CancelReservation` (P3-D) | ✅ 57 test (46 → 57) |
 | P3 | Booking çekirdeği (saga, idempotency, outbox) | ✅ 33 test (A1) |
 | P3 | Booking yüzeyi + gerçek istemciler (A2) | ✅ 57 test (33 A1 + 24 A2) |
+| P3b | Outbox yayıncısı (RabbitMQ) + metrikler | ✅ 66 test (57 → 66) |
+| P3b | `PendingPayment` reaper | ⏳ koşuyor |
 | P4–P7 | Payment, Search, Notification, Gateway, Web/BFF | ⬜ |
 
-**Kapılar:** `./scripts/test.sh` → **175/175** (Catalog 61 + Availability 57 + Booking 57); Booking smoke desktop'ta **PASS** (create → replay → conflict → cancel → GET). Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11 — üçü de kırmızı verdi.
+**Kapılar:** `./scripts/test.sh` → **184/184** (Catalog 61 + Availability 57 + Booking 66); Booking smoke desktop'ta **PASS**; canlı outbox: 8 satırın 8'i `published_at` dolu, `kirala.events`'e bound geçici kuyruk mesajı aldı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11 — üçü de kırmızı verdi.
 
 **Çalışan ortam:** Kod laptop'ta (`~/Belgeler/.../kirala`), çalıştırma desktop'ta (`umit@10.200.0.2:~/kirala`).
 - Desktop: 5 Postgres DB (`catalog`, `availability`, `booking`, `payment`, `keycloak`), Redis 8, RabbitMQ 4, Keycloak 26 (healthy, `kirala` realm yüklü), nginx 1.29.

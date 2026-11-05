@@ -54,21 +54,23 @@ Bilinçli olarak yapılmayacak: tüketici servisleri ve inbox (P4), dead-letter 
 | yayın hatası | ilk turda hata, ikinci turda başarı |
 
 ## Definition of Done
-- [ ] AC-1…AC-10 testli ve yeşil
+- [x] AC-1, AC-2, AC-3, AC-8, AC-9, AC-10 testli ve yeşil (A, `417db88`, merge `3feaedb`)
+- [ ] AC-4…AC-7 (B, reaper)
 - [ ] `./scripts/test.sh` yeşil; mevcut 175 test zayıflatılmadı
-- [ ] Mutasyon: `published_at` işareti ack'ten **önce** atılırsa AC-2 kırmızı
+- [x] Mutasyon: `published_at` ack'ten önce atılırsa AC-2 kırmızı (lead doğruladı: `Failed: 1`)
 - [ ] Mutasyon: reaper `status='PendingPayment'` guard'ı kaldırılınca AC-5/6 kırmızı
-- [ ] `RabbitMQ.Client` 7.2.2 `Directory.Packages.props`'a eklendi (onaylı)
-- [ ] Compose: booking → `RabbitMq__Uri`, `depends_on rabbitmq healthy`
-- [ ] Gerçek broker testi desktop RabbitMQ ile koştu (`KIRALA_TEST_RABBIT`)
+- [x] `RabbitMQ.Client` 7.2.2 `Directory.Packages.props`'a eklendi (onaylı)
+- [x] Compose: booking → `RabbitMq__Uri`, `depends_on rabbitmq healthy` (canlıda `outbox.rabbitmq.connected`)
+- [x] Gerçek broker testi desktop RabbitMQ ile koştu (`KIRALA_TEST_RABBIT`, RabbitMQ 4.4.0)
 - [ ] Docs/ADR aynı PR'da (lead); `booking-cancelled` şemasına `pending_timeout`
 - [ ] Ajan `docs/`/`specs/` düzenlemedi
 
 ## Verification Evidence
-- Build/test:
-- Mutasyon:
-- Gerçek broker:
-- Compose:
+- A: Booking **66/66** (lead bağımsız koşusu, gerçek broker dahil); çözüm **184/184** (61 + 57 + 66).
+- Mutasyon (lead): `published_at` ack'ten önce yazılınca AC-2 `Failed: 1`.
+- Gerçek broker: `kirala.events` topic/durable, `publish_in` arttı; test kuyrukları temizlendi.
+- Compose (desktop): booking → RabbitMQ bağlandı (`outbox.rabbitmq.connected`), bekleyen 6 satır yayınlandı; smoke öncesi/sonrası geçici kuyruk `booking.confirmed` mesajlarını aldı; DB'de `outbox` 8/8 `published_at` dolu.
+- Reaper: B paketi.
 
 ## Scorecard
 | Metrik | Değer |
