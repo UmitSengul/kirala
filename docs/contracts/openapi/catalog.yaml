@@ -1,7 +1,10 @@
 openapi: 3.0.3
 info:
   title: Kirala Catalog API
-  version: 0.1.0
+  version: 0.2.0
+  description: |
+    Pazar `X-Market` başlığından çözülür. Ürün yalnız kendi pazarında görünür.
+    `vendorId` rev 4 (P3-C) ile eklendi: satıcı kavramı yoktu, `booking-confirmed.v1` olayı zorunlu kılıyor.
 paths:
   /api/items:
     get:
@@ -28,35 +31,64 @@ paths:
                 properties:
                   items:
                     type: array
-                    items:
-                      type: object
-                      required: [id, title, price]
-                      properties:
-                        id: { type: string, format: uuid }
-                        title: { type: string }
-                        price:
-                          type: object
-                          required: [amount, currency]
-                          properties:
-                            amount: { type: number }
-                            currency: { type: string, enum: [USD, EUR, TRY, RUB] }
+                    items: { $ref: '#/components/schemas/Item' }
                   page: { type: integer }
                   pageSize: { type: integer }
                   totalCount: { type: integer }
-        '400':
-          description: Doğrulama hatası
+        '400': { $ref: '#/components/responses/Problem' }
+  /api/items/{id}:
+    get:
+      summary: Ürün detayı (yalnız kendi pazarında; başka pazarda 404)
+      parameters:
+        - in: header
+          name: X-Market
+          required: true
+          schema: { type: string, enum: [US, DE, TR, RU] }
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Detay
           content:
-            application/problem+json:
-              schema:
-                type: object
-                required: [type, title, status, code]
-                properties:
-                  type: { type: string }
-                  title: { type: string }
-                  status: { type: integer }
-                  code: { type: string }
-                  errors:
-                    type: object
-                    additionalProperties:
-                      type: array
-                      items: { type: string }
+            application/json:
+              schema: { $ref: '#/components/schemas/Item' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+components:
+  responses:
+    Problem:
+      description: RFC 7807
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: number, multipleOf: 0.01 }
+        currency: { type: string, enum: [USD, EUR, TRY, RUB] }
+    Item:
+      type: object
+      required: [id, title, vendorId, price]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        vendorId: { type: string, format: uuid }
+        price: { $ref: '#/components/schemas/Money' }
+        imageUrl: { type: string, nullable: true }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string, example: item.not_found }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }

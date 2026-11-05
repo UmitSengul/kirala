@@ -32,6 +32,8 @@ Müşteri seçtiği pazardaki ekipmanları sayfalar halinde görebilsin. Bu dili
 
 > **rev 3 (P1):** Her pazarda 9 ürün. Gerekçe: `specs/0004-*` liste sayfası gerçek sayfalama göstermeli (6 + 3); 3 ürünle sayfalama testi boş olurdu.
 
+> **rev 4 (P3-C):** `vendorId` eklendi. Gerekçe: `booking-confirmed.v1` olayı `vendorId` **zorunlu** kılıyor, Catalog'da satıcı kavramı yoktu (plan D-P3-8). Pazar başına tek demo satıcı (sabit GUID); gerçek satıcı yönetimi kapsam dışı. Liste ve detay yanıtlarına `vendorId` eklenir; web istemcisi alanı yok sayar.
+
 ## Acceptance Criteria
 | ID | Kriter |
 |---|---|
@@ -47,6 +49,8 @@ Müşteri seçtiği pazardaki ekipmanları sayfalar halinde görebilsin. Bu dili
 | AC-10 | `page=999` ve `page=2147483647` → 200 + boş `items`, totalCount doğru |
 | AC-11 | Controller yok; `double`/`float` para yok; testler davranışa dayanır |
 | AC-12 | Sınır değer testleri: 0, 1, 100, 101, `int.MaxValue` |
+| AC-13 | Her ürün yanıtında `vendorId` (UUID) var; liste ve detayda aynı değer; boş/`0000…` değil |
+| AC-14 | `vendorId` pazarın satıcısıyla eşleşir (DE/US/TR/RU ayrı satıcı); iki pazar aynı satıcıyı paylaşmaz |
 
 ## Definition of Done
 - [ ] AC-1…AC-12 testli ve yeşil

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kirala.local/events/booking-cancelled.v1.json",
+  "title": "booking.cancelled",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "type", "schemaVersion", "occurredAt", "producer", "traceId", "payload"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "type": { "const": "booking.cancelled" },
+    "schemaVersion": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "producer": { "const": "booking" },
+    "traceId": { "type": "string" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bookingId",
+        "itemId",
+        "customerId",
+        "vendorId",
+        "marketId",
+        "period",
+        "total",
+        "reason"
+      ],
+      "properties": {
+        "bookingId": { "type": "string", "format": "uuid" },
+        "itemId": { "type": "string", "format": "uuid" },
+        "customerId": { "type": "string", "format": "uuid" },
+        "vendorId": { "type": "string", "format": "uuid" },
+        "marketId": { "type": "string", "enum": ["US", "DE", "TR", "RU"] },
+        "period": {
+          "type": "object",
+          "required": ["start", "end"],
+          "properties": {
+            "start": { "type": "string", "format": "date-time" },
+            "end": { "type": "string", "format": "date-time" }
+          }
+        },
+        "total": {
+          "type": "object",
+          "required": ["amount", "currency"],
+          "properties": {
+            "amount": { "type": "number" },
+            "currency": { "type": "string", "enum": ["USD", "EUR", "TRY", "RUB"] }
+          }
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "customer_cancelled",
+            "payment_declined",
+            "payment_unavailable",
+            "confirm_failed",
+            "hold_expired"
+          ]
+        }
+      }
+    }
+  }
+}
