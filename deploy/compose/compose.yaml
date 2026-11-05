@@ -187,7 +187,8 @@ services:
       Catalog__BaseUrl: http://catalog:8080
       # DLQ replay ucu yalnız Development'ta açıktır (D-P4-6); yerel compose Development.
       ASPNETCORE_ENVIRONMENT: Development
-    # Host portu P4-C'de eklenecek (smoke); blok şimdilik port açmaz.
+    # Smoke host'tan koşabilsin diye (scripts/search-smoke.sh); host 5086 → konteyner 8080.
+    ports: ["5086:8080"]
     depends_on:
       mongo:
         condition: service_healthy
