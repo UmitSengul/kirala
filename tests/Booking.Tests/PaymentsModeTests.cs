@@ -1,4 +1,5 @@
 using System.Net;
+using Booking.Api.Booking.Clients;
 using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Microsoft.AspNetCore.Hosting;
@@ -25,13 +26,29 @@ public sealed class PaymentsModeTests
     }
 
     [Fact]
-    public void D_P3_3_real_modu_startup_hatasi()
+    public void D_P5_8_real_modu_baseurl_olmadan_startup_hatasi()
     {
-        using var factory = CreateFactory("real", "Production");
+        // P5-B: real mod artık uygulandı; hata yalnız eksik Payment:BaseUrl'den gelir.
+        using var factory = CreateFactory("real", "Development");
 
         var exception = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
 
-        Assert.Contains("real", exception.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Payment:BaseUrl", exception.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void D_P5_8_real_modu_development_host_kurulur()
+    {
+        using var factory = CreateFactory(
+            "real",
+            "Development",
+            new Dictionary<string, string?> { ["Payment:BaseUrl"] = "http://payment" });
+        using var client = factory.CreateClient();
+
+        using var scope = factory.Services.CreateScope();
+        var gateway = scope.ServiceProvider.GetRequiredService<IPaymentGateway>();
+
+        Assert.IsType<PaymentHttpClient>(gateway);
     }
 
     [Fact]
@@ -80,17 +97,32 @@ public sealed class PaymentsModeTests
         Assert.IsType<UnavailablePaymentGateway>(gateway);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(string mode, string environment)
+    private static WebApplicationFactory<Program> CreateFactory(
+        string mode,
+        string environment,
+        IReadOnlyDictionary<string, string?>? extra = null)
         => new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(environment);
             builder.ConfigureAppConfiguration((_, configuration) =>
-                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                var settings = new Dictionary<string, string?>
                 {
                     ["Payments:Mode"] = mode,
                     ["ConnectionStrings:Booking"] = ConnectionString,
                     // D-P3b-6: test host'unda outbox arka plan işi kapalı.
                     ["Outbox:Enabled"] = "false",
-                }));
+                };
+
+                if (extra is not null)
+                {
+                    foreach (var (key, value) in extra)
+                    {
+                        settings[key] = value;
+                    }
+                }
+
+                configuration.AddInMemoryCollection(settings);
+            });
         });
 }

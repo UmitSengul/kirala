@@ -17,7 +17,10 @@ namespace Booking.Api.Booking.Clients;
 /// </summary>
 public sealed class AvailabilityGrpcGateway : IAvailabilityGateway
 {
-    public const int DeadlineSeconds = 2;
+    // INC-36: 2 sn, uzak Postgres'e yazan bir iç çağrı için dardı; AC-14 toplu koşuda
+    // "availability.unavailable" ile nadiren düşüyordu (5 sn ve 30 sn ile 10/10 yeşil).
+    // Payment iç çağrısının 5 sn bütçesiyle hizalı (D-P5-4).
+    public const int DeadlineSeconds = 5;
 
     private readonly AvailabilityService.AvailabilityServiceClient _client;
     private readonly TimeProvider _timeProvider;

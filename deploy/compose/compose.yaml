@@ -123,9 +123,10 @@ services:
     environment:
       ConnectionStrings__Booking: Host=postgres;Port=5432;Database=booking;Username=booking;Password=${BOOKING_DB_PASSWORD:-booking_dev}
       MigrateOnStartup: "true"
-      # D-P3-3: sahte ödeme yalnız Development'ta; Production'da startup hatası verir.
+      # D-P5-8: Booking gerçek Payment istemcisini kullanır; fake yalnız testlerde.
       ASPNETCORE_ENVIRONMENT: Development
-      Payments__Mode: fake
+      Payments__Mode: real
+      Payment__BaseUrl: http://payment:8080
       Catalog__BaseUrl: http://catalog:8080
       Availability__GrpcAddress: http://availability:8081
       # P3b outbox yayıncısı: olaylar durable topic exchange'e yayınlanır (D-P3b-1/2).
@@ -138,6 +139,8 @@ services:
       catalog:
         condition: service_healthy
       availability:
+        condition: service_healthy
+      payment:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy

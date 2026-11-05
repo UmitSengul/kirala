@@ -25,6 +25,7 @@ public static class Problems
         BookingErrors.CatalogUnavailable
             or BookingErrors.AvailabilityUnavailable
             or BookingErrors.PaymentUnavailable => StatusCodes.Status503ServiceUnavailable,
+        BookingErrors.PaymentRefundFailed => StatusCodes.Status502BadGateway,
         _ => StatusCodes.Status500InternalServerError,
     };
 

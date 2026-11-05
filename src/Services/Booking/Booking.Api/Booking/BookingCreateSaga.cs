@@ -1,3 +1,4 @@
+using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
 using Microsoft.Extensions.Logging;
@@ -167,18 +168,47 @@ internal sealed class BookingCreateSaga(
 
         if (confirmation is ConfirmOutcome.Confirmed)
         {
-            var committed = await _store.CommitTransitionAsync(
-                booking, BookingStatus.Confirmed, null, holdId, authorized.Reference,
-                [], now, traceId, cancellationToken);
+            // D-P5-2: CreateHold → Authorize → ConfirmHold → Capture. Capture durumla idempotenttir;
+            // anahtar rastgele olabilir (P5-B/5b).
+            var capture = await CaptureAsync(
+                booking, authorized.Reference, Guid.NewGuid().ToString(), cancellationToken);
 
-            if (!committed)
+            if (capture is CaptureOutcome.Captured)
             {
-                await _compensator.CompensateAsync(
-                    booking.Id, holdId, authorized.Reference, releaseHold: true, voidPayment: true, cancellationToken);
-                return Result<BookingCreation>.Failure(BookingErrors.InvalidTransition);
+                var committed = await _store.CommitTransitionAsync(
+                    booking, BookingStatus.Confirmed, null, holdId, authorized.Reference,
+                    [], now, traceId, cancellationToken);
+
+                if (!committed)
+                {
+                    // Yarışı başka yol kazandı; capture edilmiş para açıkta kalmasın.
+                    var compensationFailures = await _compensator.CompensateCapturedAsync(
+                        booking.Id, holdId, authorized.Reference, cancellationToken);
+
+                    await _compensator.RecordCompensationFailuresAsync(
+                        booking, compensationFailures, cancellationToken);
+
+                    return Result<BookingCreation>.Failure(BookingErrors.InvalidTransition);
+                }
+
+                return Result<BookingCreation>.Success(new BookingCreation(booking, Replayed: false));
             }
 
-            return Result<BookingCreation>.Success(new BookingCreation(booking, Replayed: false));
+            // AC-14: capture başarısız → yetkiyi iptal et, hold'u bırak, booking'i iptal et.
+            // Müşteriye "ödeme tamamlanmadı" döner (paket kararı: reason=payment_unavailable).
+            logger.LogWarning(
+                "payment.capture_failed booking={BookingId} outcome={Outcome}",
+                booking.Id,
+                capture.GetType().Name);
+
+            var failures = await _compensator.CompensateCaptureFailureAsync(
+                booking.Id, holdId, authorized.Reference, cancellationToken);
+
+            await _store.CommitTransitionAsync(
+                booking, BookingStatus.Cancelled, CancellationReasons.PaymentUnavailable,
+                holdId, authorized.Reference, failures, now, traceId, cancellationToken);
+
+            return Result<BookingCreation>.Failure(BookingErrors.PaymentUnavailable);
         }
 
         if (confirmation is ConfirmOutcome.HoldNotFound)
@@ -212,14 +242,32 @@ internal sealed class BookingCreateSaga(
         {
             return await payments.AuthorizeAsync(
                 booking.Id,
+                booking.CustomerId,
                 new Money(booking.TotalAmount, booking.Currency),
-                $"booking:{booking.Id}",
+                PaymentIdempotency.Authorize(booking.Id).ToString(),
                 cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError(exception, "Authorize hata verdi: booking={BookingId}", booking.Id);
             return new PaymentOutcome.Unavailable();
+        }
+    }
+
+    private async Task<CaptureOutcome> CaptureAsync(
+        Booking booking,
+        string paymentReference,
+        string idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await payments.CaptureAsync(paymentReference, idempotencyKey, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogError(exception, "Capture hata verdi: booking={BookingId}", booking.Id);
+            return new CaptureOutcome.Unavailable();
         }
     }
 

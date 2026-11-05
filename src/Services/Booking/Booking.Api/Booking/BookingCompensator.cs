@@ -1,3 +1,4 @@
+using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
 using Microsoft.Extensions.Logging;
@@ -48,10 +49,19 @@ internal sealed class BookingCompensator(
             try
             {
                 var outcome = await payments.VoidAsync(reference, cancellationToken);
-                if (outcome is VoidOutcome.Unavailable)
+
+                // D-P5-5 rev 2: zaten Voided → Voided; 409 gerçek hatadır (captured/refunded).
+                if (outcome is VoidOutcome.InvalidTransition or VoidOutcome.Unavailable)
                 {
-                    failures.Add(new CompensationFailure("void_payment", "unavailable"));
-                    logger.LogError("void_payment unavailable: booking={BookingId}", bookingId);
+                    var detail = outcome is VoidOutcome.InvalidTransition
+                        ? "invalid_transition"
+                        : "unavailable";
+
+                    failures.Add(new CompensationFailure("void_payment", detail));
+                    logger.LogError(
+                        "void_payment {Detail}: booking={BookingId}",
+                        detail,
+                        bookingId);
                 }
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -60,6 +70,66 @@ internal sealed class BookingCompensator(
                 logger.LogError(exception, "void_payment hata verdi: booking={BookingId}", bookingId);
             }
         }
+
+        return failures;
+    }
+
+    /// <summary>
+    /// D-P5-2 capture hatası telafisi: yetki <c>Void</c>, onaylanmış hold <c>CancelReservation</c>
+    /// ile bırakılır. Sıra sabittir: para yetkisi iptal edilmeden envanter açılmaz.
+    /// </summary>
+    public async Task<List<CompensationFailure>> CompensateCaptureFailureAsync(
+        Guid bookingId,
+        Guid holdId,
+        string? paymentReference,
+        CancellationToken cancellationToken)
+    {
+        var failures = await CompensateAsync(
+            bookingId, holdId, paymentReference, releaseHold: false, voidPayment: true, cancellationToken);
+
+        failures.AddRange(await CancelReservationAsync(
+            bookingId, holdId, CancellationReasons.PaymentUnavailable, cancellationToken));
+
+        return failures;
+    }
+
+    /// <summary>
+    /// Capture başarılı olduktan sonra booking commit'i yarış kaybederse para açıkta kalmasın:
+    /// tam iade + <c>CancelReservation</c>. İade anahtarı iptal yoluyla aynı deterministiktir.
+    /// </summary>
+    public async Task<List<CompensationFailure>> CompensateCapturedAsync(
+        Guid bookingId,
+        Guid holdId,
+        string paymentReference,
+        CancellationToken cancellationToken)
+    {
+        var failures = new List<CompensationFailure>();
+
+        try
+        {
+            var refund = await payments.RefundAsync(
+                paymentReference,
+                PaymentIdempotency.Refund(bookingId).ToString(),
+                cancellationToken);
+
+            if (refund is not RefundOutcome.Refunded)
+            {
+                var detail = refund is RefundOutcome.InvalidTransition ? "invalid_transition" : "unavailable";
+                failures.Add(new CompensationFailure("refund_payment", detail));
+                logger.LogError(
+                    "refund_payment {Detail}: booking={BookingId}",
+                    detail,
+                    bookingId);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            failures.Add(new CompensationFailure("refund_payment", exception.GetType().Name));
+            logger.LogError(exception, "refund_payment hata verdi: booking={BookingId}", bookingId);
+        }
+
+        failures.AddRange(await CancelReservationAsync(
+            bookingId, holdId, CancellationReasons.CustomerCancelled, cancellationToken));
 
         return failures;
     }

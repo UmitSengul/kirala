@@ -14,6 +14,9 @@ public static class BookingErrors
     public const string AvailabilityUnavailable = "availability.unavailable";
     public const string PaymentDeclined = "payment.declined";
     public const string PaymentUnavailable = "payment.unavailable";
+
+    /// <summary>P5-B: iptal iadesi başarısız; para iadesi manuel kuyruğa düşer.</summary>
+    public const string PaymentRefundFailed = "payment.refund_failed";
     public const string HoldExpired = "hold.expired";
     public const string IdempotencyConflict = "idempotency.conflict";
     public const string BookingNotFound = "booking.not_found";

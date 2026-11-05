@@ -1,3 +1,4 @@
+using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
 using Microsoft.Extensions.Logging;
@@ -70,6 +71,10 @@ public sealed class BookingService(
             return Result<Booking>.Failure(BookingErrors.CancelWindowClosed);
         }
 
+        // Commit booking'i Cancelled yapar; iade kararı için önceki durumu sakla.
+        var wasConfirmed = booking.Status == BookingStatus.Confirmed;
+        var paymentReference = booking.PaymentReference;
+
         var traceId = TraceId.New();
         var committed = await _store.CommitCancellationAsync(
             booking,
@@ -90,18 +95,63 @@ public sealed class BookingService(
                     : Result<Booking>.Failure(BookingErrors.InvalidTransition);
         }
 
-        // Rezervasyon iptali durum commit'inden sonra; hata yutulmaz (D-P3-4, D-P3-13).
-        if (booking.HoldId is { } holdId)
-        {
-            var failures = await _compensator.CancelReservationAsync(
-                booking.Id, holdId, CancellationReasons.CustomerCancelled, cancellationToken);
+        var failures = new List<CompensationFailure>();
+        var refundFailed = false;
 
-            if (failures.Count > 0)
+        // P5-B: onaylı rezervasyonda para iadesi envanter bırakılmadan önce yapılır.
+        // İade hatası olsa bile iptal tamamlanır; para iadesi manuel kuyruğa düşer.
+        if (wasConfirmed && !string.IsNullOrWhiteSpace(paymentReference))
+        {
+            var refund = await RefundAsync(bookingId, paymentReference, cancellationToken);
+
+            if (refund is not RefundOutcome.Refunded)
             {
-                await _compensator.RecordCompensationFailuresAsync(booking, failures, cancellationToken);
+                refundFailed = true;
+                var detail = refund is RefundOutcome.InvalidTransition
+                    ? "invalid_transition"
+                    : "unavailable";
+
+                failures.Add(new CompensationFailure("refund_payment", detail));
+                logger.LogError(
+                    "refund_payment {Detail}: booking={BookingId}",
+                    detail,
+                    bookingId);
             }
         }
 
-        return Result<Booking>.Success(booking);
+        // Rezervasyon iptali durum commit'inden sonra; hata yutulmaz (D-P3-4, D-P3-13).
+        if (booking.HoldId is { } holdId)
+        {
+            failures.AddRange(await _compensator.CancelReservationAsync(
+                booking.Id, holdId, CancellationReasons.CustomerCancelled, cancellationToken));
+        }
+
+        if (failures.Count > 0)
+        {
+            await _compensator.RecordCompensationFailuresAsync(booking, failures, cancellationToken);
+        }
+
+        return refundFailed
+            ? Result<Booking>.Failure(BookingErrors.PaymentRefundFailed)
+            : Result<Booking>.Success(booking);
+    }
+
+    private async Task<RefundOutcome> RefundAsync(
+        Guid bookingId,
+        string paymentReference,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await payments.RefundAsync(
+                paymentReference,
+                PaymentIdempotency.Refund(bookingId).ToString(),
+                cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogError(exception, "Refund hata verdi: booking={BookingId}", bookingId);
+            return new RefundOutcome.Unavailable();
+        }
     }
 }
