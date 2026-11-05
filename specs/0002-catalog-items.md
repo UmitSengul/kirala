@@ -53,20 +53,24 @@ Müşteri seçtiği pazardaki ekipmanları sayfalar halinde görebilsin. Bu dili
 | AC-14 | `vendorId` pazarın satıcısıyla eşleşir (DE/US/TR/RU ayrı satıcı); iki pazar aynı satıcıyı paylaşmaz |
 
 ## Definition of Done
-- [ ] AC-1…AC-12 testli ve yeşil
+- [x] AC-1…AC-12 testli ve yeşil (P1)
+- [x] AC-13/AC-14 testli ve yeşil (P3-C, `0f296c8`)
 - [ ] Build + test yeşil
 - [ ] Yalnız `src/Services/Catalog/**` + `tests/Catalog.Tests/**` değişti
 - [ ] AC↔test tablosu raporlandı
 - [ ] Kanıt: build/test çıktısı + diff
 
 ## Verification Evidence
-- ...
+- P1: `./scripts/test.sh` → 46/46; `/items` sayfası gerçek veriyle (06-03-2026 kaydı §3).
+- P3-C (`0f296c8`, merge `7f0db7a`): Catalog **61/61** (46 → 61, +15). Bağımsız lead koşusu: 61/61, 20 s.
+- Migration gerçek Postgres'te: `\d items` → `vendor_id uuid NOT NULL`; backfill 9/9/9/9 (36); Down → kolon yok; `has-pending-model-changes` temiz.
+- Pazar satıcıları: DE `…0001`, US `…0002`, TR `…0003`, RU `…0004` (sabit).
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon | |
-| Düzeltme turu | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon | 4 (rev 3: 9 ürün; rev 4: `vendorId`) |
+| Düzeltme turu | 0 (P3-C) |
+| Bulgu gerçek/gürültü | 0 / 0 (P3-C) |
+| Regresyon | 0 (46 mevcut test değişmeden) |
+| Kaçan hata | 0 |

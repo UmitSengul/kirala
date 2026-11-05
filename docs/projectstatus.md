@@ -17,10 +17,11 @@
 | P2 | gRPC yüzeyi (AC-10) | ✅ 46 test |
 | P2 | `GetCalendar` (takvim ucu) | ⏸️ `Unimplemented` — Catalog `time_zone` yok (D-P2-3) |
 | P2 | Redis ile süre dolması | ⏸️ P2c (ADR-0006) |
+| P3 | Catalog `vendor_id` (P3-C) | ✅ 61 test (46 → 61) |
 | P3 | Booking + saga + outbox | ⏳ P3a — spec 0005 + plan; A1 (saga) ∥ C (Catalog `vendor_id`) koşuyor |
 | P4–P7 | Payment, Search, Notification, Gateway, Web/BFF | ⬜ |
 
-**Kapılar:** `./scripts/test.sh` → **92/92** (Catalog 46 + Availability 46). Mutasyon: `ex_holds_period` kaldırılınca AC-4 kırmızı (1 yerine 50 kazanan).
+**Kapılar:** `./scripts/test.sh` → **107/107** (Catalog 61 + Availability 46); P3-A1 Booking testleri eklenince güncellenecek. Mutasyon: `ex_holds_period` kaldırılınca AC-4 kırmızı (1 yerine 50 kazanan).
 
 **Çalışan ortam:** Kod laptop'ta (`~/Belgeler/.../kirala`), çalıştırma desktop'ta (`umit@10.200.0.2:~/kirala`).
 - Desktop: 5 Postgres DB (`catalog`, `availability`, `booking`, `payment`, `keycloak`), Redis 8, RabbitMQ 4, Keycloak 26 (healthy, `kirala` realm yüklü), nginx 1.29.
@@ -235,6 +236,7 @@
 | 12 | ✅ Contracts projesi sunucu paketi referans ediyor (INC-25) | — | `97d236f`: `Grpc.Core.Api` + `Google.Protobuf`/`Grpc.Tools` |
 | 15 | Booking kimliği `X-Customer-Id` başlığından (D-P3-2) | Başlık sahtelenebilir; yetki kontrolü yok | P6 JWT (`sub`) + BFF |
 | 16 | Satıcı = pazar başına tek demo GUID (D-P3-8) | Satıcı yönetimi, çoklu satıcı, komisyon yok | P5/P6 |
+| 18 | AC numaralandırma spec'ler arası çakışıyor (0002 rev4 AC-13/14 ↔ 0003 AC-13…18) | Test adları sınıf adıyla ayrışıyor ama ID tek anlamlı değil | AC-<spec>-<no> şeması veya 0003'ü yeniden numaralandırma |
 | 17 | `PendingPayment` artığı: çökme sonrası kilit toplanmıyor (D-P3-5) | Sahipsiz hold TTL ile düşer ama booking satırı kalır | P3b reaper |
 
 ---
