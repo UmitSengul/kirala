@@ -302,7 +302,7 @@ check_return_to() {
     --get --data-urlencode "returnTo=$value" "$WEB_BASE/api/auth/login"
   state="$(cookie_value "$jar" kirala.state)"
   encoded="${state#*.}"
-  decoded="$(printf '%s' "$encoded" | b64url_decode)"
+  decoded="$(b64url_decode "$encoded")"
   [[ "$decoded" == "$expected" ]] \
     || fail "returnTo '$value' → '$decoded' (beklenen '$expected')"
 }
