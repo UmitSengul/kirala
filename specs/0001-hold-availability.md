@@ -1,6 +1,6 @@
 # 0001 — Müsaitlik ve hold
 
-> Durum: rev 3 — uygulandı (A1/B/A2); açık uç: `GetCalendar` (tz kaynağı), Redis (P2c) (plan: `specs/plans/0001-plan.md`, D-P2-1…D-P2-8).
+> Durum: rev 4 — `CancelReservation` eklendi (P3-D). Uygulandı (A1/B/A2); açık uç: `GetCalendar` (tz kaynağı), Redis (P2c) (plan: `specs/plans/0001-plan.md`, D-P2-1…D-P2-8; P3 kararları `specs/plans/0005-plan.md` D-P3-13).
 
 ## Intent
 Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmadığını anında görsün; ödeme adımına geçerken ekipman kısa süreliğine onun için kilitlensin. Aynı aralık iki kişiye satılmasın. Başarı: yoğun saatte 50 eşzamanlı istekte tek kazanan; süresi dolan kilit envanteri kendi serbest bırakır.
@@ -37,9 +37,11 @@ Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmad
 | AC-8 | `end <= start` → `INVALID_ARGUMENT`; geçersiz `item_id` → `NOT_FOUND` | `ValidationTests.AC_8_*` (period, ttl, idempotency, item_id) |
 | AC-9 | DST geçiş gününde (Europe/Berlin) gün sınırı doğru hesaplanır | `ItemCalendarTests.AC_9_dst_baslangici_23_saat`, `AC_9_dst_sonu_25_saat` |
 | AC-10 | gRPC çağrısı deadline olmadan reddedilir; iş hatası `google.rpc.Status` koduyla döner (`already_exists`, `invalid_argument`, `not_found`) | `GrpcSurfaceTests.AC_10_*` (6 vaka, gerçek `GrpcChannel`) |
+| AC-11 | `CancelReservation` onaylı rezervasyonu iptal eder, aralık yeniden müsait olur; `booking_id` uyuşmazsa `NOT_FOUND` (aralık kapalı kalır); ikinci çağrı idempotent; `held` kayıt da iptal edilebilir | `CancellationTests.AC_11_*` |
 
 ## Definition of Done
 - [x] AC-1…AC-10 testli ve yeşil
+- [ ] AC-11 testli ve yeşil (P3-D)
 - [x] Çakışma testi DB kısıtını da kanıtlıyor (kısıt kaldırılınca kırmızı — 50/50 kazandı)
 - [x] Sınır değerler: 0 dk, 1 dk, 90 gün, TTL+1 sn (D-P2-4)
 - [x] ADR-0006 (hold TTL Postgres'te, Redis ertelendi) yazıldı
@@ -59,6 +61,7 @@ Müşteri seçtiği tarih aralığında ekipmanın gerçekten müsait olup olmad
 - İdempotency yalnız **aktif** hold'u replay eder; `expired`/`released` kayıt yeni hold üretir (kısmi unique index).
 - `end_at < start_at` generated `tstzrange` yüzünden SQLSTATE **22000** ile, `end_at == start_at` ise **23514** ile reddedilir; ikisi de DB'de.
 - `GetCalendar` sözleşmede var ama P2'de `Unimplemented`; UTC varsayımı yapılmadı (yanlış gün sınırı sessiz hata olurdu).
+- **rev 4 (P3-D):** `ConfirmHold` sonrası kilit "terminal" olduğu için `ReleaseHold` onu bırakmıyor (D-P2-8 korunur). Rezervasyon iptali ayrı çağrıdır: `CancelReservation(hold_id, booking_id)` → `confirmed|held` kaydı `cancelled` yapar; `EXCLUDE` kısıtı yalnız `held|confirmed` satırları gördüğü için aralık açılır. `reason` yalnız log/audit içindir.
 
 ## Scorecard
 | Metrik | Değer |

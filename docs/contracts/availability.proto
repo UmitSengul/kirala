@@ -12,6 +12,7 @@ service AvailabilityService {
   rpc CreateHold (CreateHoldRequest) returns (CreateHoldResponse);
   rpc ReleaseHold (ReleaseHoldRequest) returns (ReleaseHoldResponse);
   rpc ConfirmHold (ConfirmHoldRequest) returns (ConfirmHoldResponse);
+  rpc CancelReservation (CancelReservationRequest) returns (CancelReservationResponse);
   rpc GetCalendar (GetCalendarRequest) returns (GetCalendarResponse);
 }
 
@@ -58,6 +59,18 @@ message ConfirmHoldRequest {
 
 message ConfirmHoldResponse {
   string reservation_id = 1;
+}
+
+// Rezervasyon iptali. Hold ile karıştırılmaz: onaylanmış (confirmed) bir kayıt
+// "hold bırakma" ile serbest kalmaz; envanteri açan tek yol bu çağrıdır.
+message CancelReservationRequest {
+  string hold_id = 1;
+  string booking_id = 2;  // zorunlu; yalnız bu rezervasyona ait kayıt iptal edilir
+  string reason = 3;      // "customer_cancelled" | "payment_declined" | ...
+}
+
+message CancelReservationResponse {
+  bool cancelled = 1; // idempotent: ilk çağrı true; zaten iptal edilmişse true; başka terminal durumda false
 }
 
 message GetCalendarRequest {
