@@ -67,10 +67,11 @@ Bilinçli olarak yapılmayacak: gerçek ödeme tahsilatı (capture), iade, komis
 | para | 0,01 (kuruş), 9.999.999,99 (tavan) |
 
 ## Definition of Done
-- [ ] AC-1…AC-15 testli ve yeşil
+- [x] AC-1…AC-9, AC-11…AC-13, AC-16 testli ve yeşil (A1, `2c36a87` + `74bf71e`, merge `23f53a6`)
+- [ ] AC-10, AC-14, AC-15 (A2)
 - [ ] `./scripts/test.sh` yeşil (mevcut 92 + yeni); mevcut testler zayıflatılmadı
-- [ ] Mutasyon kanıtı: `(customer_id, idempotency_key)` unique index kaldırılınca AC-4 kırmızı
-- [ ] Mutasyon kanıtı: outbox+status ayrı transaction'a alınınca AC-11 kırmızı
+- [x] Mutasyon kanıtı: unique index kaldırılınca AC-4 kırmızı (lead koşusu: `Failed: 1`)
+- [x] Mutasyon kanıtı: transaction kaldırılınca AC-11 kırmızı (lead koşusu: `Failed: 1`)
 - [ ] `bookings`, `booking_events`, `outbox` şeması gerçek Postgres'te doğrulandı
 - [ ] `docs/contracts/events/booking-cancelled.v1.json` eklendi; `booking-confirmed` payload'u şemaya uyuyor
 - [ ] Compose: `booking` servisi + `booking` DB + `payments:mode=fake` yalnız Development'ta
@@ -78,8 +79,9 @@ Bilinçli olarak yapılmayacak: gerçek ödeme tahsilatı (capture), iade, komis
 - [ ] Ajan `docs/` ve `specs/` düzenlemedi
 
 ## Verification Evidence
-- Build/test:
-- Mutasyon:
+- A1: Booking **33/33** (lead bağımsız koşusu); ana dal toplam **151/151** (Catalog 61 + Availability 57 + Booking 33).
+- Mutasyon (lead, scratch worktree): `ux_bookings_customer_idempotency_key` çıkarılınca AC-4 kırmızı; `CommitCancellationAsync` transaction'ı kaldırılınca AC-11 kırmızı. İkisi de geri alındı.
+- Gerçek DB şeması: `booking_events`, `outbox` (jsonb), `numeric(18,2)`, `char(3)`, check'ler — `BookingSchemaTests` canlı `information_schema`/`pg_indexes` ile doğruluyor.
 - Gerçek DB şeması:
 - Compose smoke:
 - Trace (Booking → Availability):
