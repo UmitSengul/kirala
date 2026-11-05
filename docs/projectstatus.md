@@ -216,6 +216,12 @@
 - **Çözüm (geçici):** `Grpc.AspNetCore` üzerinden `Grpc.Core.Api` getirildi; çift kod üretimi yok.
 - **Durum:** Açık — sözleşme projesine `Grpc.Core.Api` + `Google.Protobuf` yeterli olur; paket onayı ile sadeleştirilmeli.
 
+### INC-29 — Python heredoc spec dosyasını sıfırladı (P3, 2026-11-05)
+- **Belirti:** Toplu doc düzenlemesi sırasında `python3 - <<'EOF'` betiği `TypeError: write() argument must be str, not tuple` verdi; dönüşte `specs/0005-booking.md` **0 bayt** kalmıştı. Ayrıca değişiklik olmadığı halde boş bir commit (`229f206`) oluştu.
+- **Kök neden:** `s = s.replace(...),` satırındaki sondaki virgül `str` yerine **tuple** üretti; `open(p,'w')` dosyayı **önce truncate** etti, `write()` sonra hata verdi. Boş commit ise `git add -A && git commit` çıktısı kontrol edilmeden atıldı.
+- **Çözüm:** `git checkout HEAD -- specs/0005-booking.md` ile dosya geri yüklendi; boş commit `git reset --soft HEAD~1` ile alındı; betik "önce tüm replace'leri assert et, sonra tek seferde yaz" desenine çevrildi ve aynı düzenlemeler yeniden uygulandı (`9b6030b`).
+- **Ders:** Dosya yazımı iki aşamalı olsun: **hazırla + doğrula → yaz**. `'w'` modu, hata durumunda içeriği kurtarmaz. Commit sonrası `git show --stat` ile boş commit kontrol edilmeli.
+
 ---
 
 ## 4. Açık borçlar ve riskler
