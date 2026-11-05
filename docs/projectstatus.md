@@ -22,10 +22,10 @@
 | P3 | Booking çekirdeği (saga, idempotency, outbox) | ✅ 33 test (A1) |
 | P3 | Booking yüzeyi + gerçek istemciler (A2) | ✅ 57 test (33 A1 + 24 A2) |
 | P3b | Outbox yayıncısı (RabbitMQ) + metrikler | ✅ 66 test (57 → 66) |
-| P3b | `PendingPayment` reaper | ⏳ koşuyor |
+| P3b | `PendingPayment` reaper | ✅ 75 test (66 → 75) |
 | P4–P7 | Payment, Search, Notification, Gateway, Web/BFF | ⬜ |
 
-**Kapılar:** `./scripts/test.sh` → **184/184** (Catalog 61 + Availability 57 + Booking 66); Booking smoke desktop'ta **PASS**; canlı outbox: 8 satırın 8'i `published_at` dolu, `kirala.events`'e bound geçici kuyruk mesajı aldı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11 — üçü de kırmızı verdi.
+**Kapılar:** `./scripts/test.sh` → **193/193** (Catalog 61 + Availability 57 + Booking 75); Booking smoke **PASS**; canlı outbox: satırların tamamı `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11 — üçü de kırmızı verdi.
 
 **Çalışan ortam:** Kod laptop'ta (`~/Belgeler/.../kirala`), çalıştırma desktop'ta (`umit@10.200.0.2:~/kirala`).
 - Desktop: 5 Postgres DB (`catalog`, `availability`, `booking`, `payment`, `keycloak`), Redis 8, RabbitMQ 4, Keycloak 26 (healthy, `kirala` realm yüklü), nginx 1.29.
@@ -230,6 +230,12 @@
 - **Çözüm:** `Kestrel__Endpoints__*` ile iki uç: 8080/Http1 (health) + 8081/Http2 (h2c); booking `Availability__GrpcAddress=http://availability:8081`; Dockerfile `EXPOSE 8080 8081`. Smoke **PASS**; DB: `bookings=1 cancelled`, `outbox=booking.confirmed+booking.cancelled`, `holds=1 cancelled`.
 - **Ders:** In-process kanal gerçek ağ taşımasını kanıtlamaz. `docs/testing.md`'deki "altyapı değişikliği stub'la doğrulanmaz" kapısı tam bu sınıf hatayı yakalar; P2'de bu kapı uygulanmadığı için hata P3'e taşındı.
 
+### INC-31 — Canlı reaper testinde durum değeri yanlıştı; DB kabul etti (P3-B, 2026-11-05)
+- **Belirti:** Reaper'ı canlı doğrulamak için `bookings` tablosuna elle `status='PendingPayment'` satırı yazdım; reaper 2 tur boyunca kaydı görmedi (log yok, hata yok).
+- **Kök neden:** Kod durumu **snake_case** saklıyor (`pending_payment`); EF dönüşümü bilinmeyen değeri eşleştirmedi. `status` kolonunda **CHECK constraint olmadığı** için yanlış değer sessizce kabul edildi — ne DB ne uygulama uyardı. Ayrıca `docker logs` boş olduğu için "reaper çalışmıyor" sanıldı; aslında aday sorgusu 0 satır dönüyordu.
+- **Çözüm:** Satır `pending_payment` yapıldı; sonraki turda `reaper.cancelled` + `cancelled|pending_timeout` + yayınlanmış `booking.cancelled` (reason `pending_timeout`) görüldü. Borç #21: `status` için CHECK constraint eklenmeli.
+- **Ders:** Enum'u metin olarak saklıyorsan **DB'de de** kısıtla; aksi halde kod dışı yazımlar sessizce geçersiz veri üretir. Canlı doğrulama verisi, kodun biçimini bilmeli (snake_case).
+
 ---
 
 ## 4. Açık borçlar ve riskler
@@ -252,6 +258,7 @@
 | 12 | ✅ Contracts projesi sunucu paketi referans ediyor (INC-25) | — | `97d236f`: `Grpc.Core.Api` + `Google.Protobuf`/`Grpc.Tools` |
 | 15 | Booking kimliği `X-Customer-Id` başlığından (D-P3-2) | Başlık sahtelenebilir; yetki kontrolü yok | P6 JWT (`sub`) + BFF |
 | 16 | Satıcı = pazar başına tek demo GUID (D-P3-8) | Satıcı yönetimi, çoklu satıcı, komisyon yok | P5/P6 |
+| 21 | `bookings.status` için DB CHECK constraint yok | Bilinmeyen durum değeri sessizce yazılabilir (INC-31) | Migration ile izinli değerler |
 | 20 | Nginx `/api/bookings` yönlendirmiyor; smoke host portu 5082 | Edge'den booking yok | P4 Gateway |
 | 19 | Tam çözüm koşusunda `AC_4_50_paralel_istek_tek_kazanan` bir kez kırmızı düştü (P3-D notu) | Uzak Postgres + paralel proje yükünde nadir flake; CI'da yanlış alarm | Test izolasyonu (ayrı DB/bağlantı havuzu) veya retry politikası |
 | 18 | AC numaralandırma spec'ler arası çakışıyor (0002 rev4 AC-13/14 ↔ 0003 AC-13…18) | Test adları sınıf adıyla ayrışıyor ama ID tek anlamlı değil | AC-<spec>-<no> şeması veya 0003'ü yeniden numaralandırma |

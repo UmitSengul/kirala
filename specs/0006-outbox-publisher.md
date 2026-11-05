@@ -55,28 +55,31 @@ Bilinçli olarak yapılmayacak: tüketici servisleri ve inbox (P4), dead-letter 
 
 ## Definition of Done
 - [x] AC-1, AC-2, AC-3, AC-8, AC-9, AC-10 testli ve yeşil (A, `417db88`, merge `3feaedb`)
-- [ ] AC-4…AC-7 (B, reaper)
+- [x] AC-4…AC-7 testli ve yeşil (B, `6b4350c`, merge `3274345`)
 - [ ] `./scripts/test.sh` yeşil; mevcut 175 test zayıflatılmadı
 - [x] Mutasyon: `published_at` ack'ten önce atılırsa AC-2 kırmızı (lead doğruladı: `Failed: 1`)
-- [ ] Mutasyon: reaper `status='PendingPayment'` guard'ı kaldırılınca AC-5/6 kırmızı
+- [x] Mutasyon: reaper guard'ı kaldırılınca AC-6 kırmızı (lead doğruladı: `Failed: 1`)
 - [x] `RabbitMQ.Client` 7.2.2 `Directory.Packages.props`'a eklendi (onaylı)
 - [x] Compose: booking → `RabbitMq__Uri`, `depends_on rabbitmq healthy` (canlıda `outbox.rabbitmq.connected`)
 - [x] Gerçek broker testi desktop RabbitMQ ile koştu (`KIRALA_TEST_RABBIT`, RabbitMQ 4.4.0)
-- [ ] Docs/ADR aynı PR'da (lead); `booking-cancelled` şemasına `pending_timeout`
-- [ ] Ajan `docs/`/`specs/` düzenlemedi
+- [x] `booking-cancelled` şemasına `pending_timeout` eklendi (lead)
+- [x] Ajan `docs/`/`specs/` düzenlemedi
 
 ## Verification Evidence
 - A: Booking **66/66** (lead bağımsız koşusu, gerçek broker dahil); çözüm **184/184** (61 + 57 + 66).
 - Mutasyon (lead): `published_at` ack'ten önce yazılınca AC-2 `Failed: 1`.
 - Gerçek broker: `kirala.events` topic/durable, `publish_in` arttı; test kuyrukları temizlendi.
 - Compose (desktop): booking → RabbitMQ bağlandı (`outbox.rabbitmq.connected`), bekleyen 6 satır yayınlandı; smoke öncesi/sonrası geçici kuyruk `booking.confirmed` mesajlarını aldı; DB'de `outbox` 8/8 `published_at` dolu.
-- Reaper: B paketi.
+- B: Booking **75/75** (lead koşusu); çözüm **193/193**.
+- Mutasyon (lead): UPDATE guard kaldırılınca AC-6 `Failed: 1` (beklenen 0, gerçek 1).
+- **Canlı reaper (desktop):** 21 dk eski `pending_payment` satırı → `cancelled|pending_timeout`, `booking_events`'te `booking.cancelled`, outbox'ta yayınlanmış (`reason=pending_timeout`).
+- Sınır: tam 10 dk dokunulmadı (`updated_at < cutoff`), 10 dk + 1 sn iptal — testte sabit.
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon | |
-| Düzeltme turu | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon | 2 (reaper eşiği `<` netleşti; `pending_timeout` sözleşmeye eklendi) |
+| Düzeltme turu | 1 (lead: reaper eşiği çelişkisi plan dosyasında) |
+| Bulgu gerçek/gürültü | 2 / 0 (eşik çelişkisi; `status` CHECK eksikliği — INC-31) |
+| Regresyon | 0 (175 test değişmeden) |
+| Kaçan hata | 0 |

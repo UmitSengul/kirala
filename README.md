@@ -16,10 +16,10 @@
 | P2 | Availability (hold, yarış, TTL, DST), gRPC yüzeyi, Keycloak realm | ✅ (takvim ucu P2c) |
 | P3 | Catalog `vendor_id` (satıcı) | ✅ 61 test |
 | P3 | Booking: saga, idempotency, outbox, iptal (P3a) | ✅ 57 test |
-| P3b | Outbox yayıncısı (RabbitMQ) + `PendingPayment` reaper | ⬜ |
+| P3b | Outbox yayıncısı (RabbitMQ) + `PendingPayment` reaper | ✅ 75 test |
 
-**Kanıt:** `./scripts/test.sh` → **175/175** (Catalog 61 + Availability 57 + Booking 57);
-Booking smoke desktop'ta PASS (create → replay → conflict → cancel → get). Ayrıntılı kayıt ve
+**Kanıt:** `./scripts/test.sh` → **193/193** (Catalog 61 + Availability 57 + Booking 75);
+Booking smoke desktop'ta PASS; outbox canlıda RabbitMQ'ya yayınlanıyor, reaper eski `pending_payment` kayıtlarını topluyor. Ayrıntılı kayıt ve
 olay günlüğü: `docs/projectstatus.md`.
 
 Açık uçlar (bilinçli):
