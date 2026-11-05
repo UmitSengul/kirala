@@ -211,8 +211,21 @@ services:
     environment:
       # Sunucu tarafı fetch: tarayıcıya sızmaz.
       CATALOG_API_URL: http://catalog:8080
+      # P6-B BFF: tarayıcı origin'i ve dış taşıma adresleri (D-P6-6).
+      AUTH_URL: http://10.200.0.2:8080
+      AUTH_KEYCLOAK_ISSUER: http://keycloak:8081/realms/kirala
+      AUTH_CLIENT_ID: kirala-web
+      AUTH_AUTHORIZE_URL: http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/auth
+      AUTH_TOKEN_URL: http://keycloak:8081/realms/kirala/protocol/openid-connect/token
+      AUTH_JWKS_URL: http://keycloak:8081/realms/kirala/protocol/openid-connect/certs
+      AUTH_END_SESSION_URL: http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/logout
+      BOOKING_API_URL: http://booking:8080
     depends_on:
       catalog:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      booking:
         condition: service_healthy
 
   nginx:

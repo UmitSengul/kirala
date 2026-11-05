@@ -42,7 +42,9 @@
       "serviceAccountsEnabled": false,
       "redirectUris": [
         "http://localhost:3000/*",
-        "http://*.kirala.test/*"
+        "http://*.kirala.test/*",
+        "http://localhost:8080/*",
+        "http://10.200.0.2:8080/*"
       ],
       "webOrigins": [
         "http://localhost:3000",
