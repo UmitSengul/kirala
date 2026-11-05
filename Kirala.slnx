@@ -13,9 +13,13 @@
   <Folder Name="/src/Services/Catalog/">
     <Project Path="src/Services/Catalog/Catalog.Api/Catalog.Api.csproj" />
   </Folder>
+  <Folder Name="/src/Services/Payment/">
+    <Project Path="src/Services/Payment/Payment.Api/Payment.Api.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Availability.Tests/Availability.Tests.csproj" />
     <Project Path="tests/Booking.Tests/Booking.Tests.csproj" />
     <Project Path="tests/Catalog.Tests/Catalog.Tests.csproj" />
+    <Project Path="tests/Payment.Tests/Payment.Tests.csproj" />
   </Folder>
 </Solution>

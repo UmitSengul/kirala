@@ -142,6 +142,27 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  payment:
+    build:
+      context: ../..
+      dockerfile: src/Services/Payment/Payment.Api/Dockerfile
+      network: host
+    environment:
+      ConnectionStrings__Payment: Host=postgres;Port=5432;Database=payment;Username=payment;Password=${PAYMENT_DB_PASSWORD:-payment_dev}
+      MigrateOnStartup: "true"
+      # D-P5-1: simüle sağlayıcı yalnız Development'ta; Production'da startup hatası verir.
+      ASPNETCORE_ENVIRONMENT: Development
+      Payment__Provider__Mode: simulated
+      # P5: kendi outbox yayıncısı; olaylar durable topic exchange'e yayınlanır (D-P5-7).
+      RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
+    # Smoke host'tan koşabilsin diye (scripts/payment-smoke.sh).
+    ports: ["5083:8080"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   web:
     build:
       context: ../../frontend
