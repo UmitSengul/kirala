@@ -87,18 +87,26 @@ Meilisearch/Elastic, UI arama kutusu (P7), çoklu dilde ürün çevirisi (Catalo
 | 1 | 2026-11-05 | İlk taslak | — |
 
 ## Definition of Done
-- [ ] AC-1…AC-16 testli ve yeşil (P4-A ✅ AC-1…4; P4-B ✅ AC-5…10; AC-11…16 P4-C)
-- [x] `dotnet test Kirala.slnx` yeşil; mevcut 234 test zayıflatılmadı → P4-A sonrası **241/241**
-- [ ] Mutasyon: inbox unique index kaldırılınca AC-6 kırmızı
+- [x] AC-1…AC-16 testli ve yeşil
+- [x] `dotnet test Kirala.slnx` yeşil; mevcut 234 test zayıflatılmadı → P4 sonunda **257/257**
+- [x] Mutasyon: inbox dedupe kaldırılınca AC-6 kırmızı (`_id = eventId` olduğu için index literal drop edilemez — eşdeğer mutasyon kabul)
 - [x] Mutasyon: `updatedAt` guard'ı kaldırılınca AC-7 kırmızı; inbox dedupe kaldırılınca AC-6 kırmızı; DLQ eşiği 1 olunca AC-8 kırmızı
 - [x] Mutasyon: `published_at` ack öncesine alınınca AC-2 kırmızı; head-of-line kaldırılınca `AC_4_yayin_sirasi` kırmızı
 - [x] Mutasyon: Catalog outbox yazımı transaction dışına alınınca AC-1 kırmızı
 - [x] Mongo 8'de gerçek `items`/`inbox` koleksiyonları; `decimal` Decimal128, tarihler **BSON date** (INC-41)
 - [x] `Kirala.Messaging` paylaşımlı; Booking/Payment kopyaları kaldırıldı (borç #22 kapandı)
-- [ ] Compose: `search` servisi ✅ (P4-B) + mongo/rabbitmq healthy ✅; host portu ve smoke script P4-C
-- [ ] Lead: runbook + projectstatus + kalibrasyon + tag
+- [x] Compose: `search` servisi + mongo/rabbitmq/catalog healthy bağımlılığı; host portu **5086**; `scripts/search-smoke.sh` PASS
+- [x] Lead: runbook + projectstatus + kalibrasyon + tag `p4a`/`p4b`/`p4c`
 
 ## Verification Evidence
+### P4-C (arama API'si + smoke, 2026-11-05)
+- Build/test: lead bağımsız **257/257** (Catalog 64 + Availability 57 + Payment 33 + Booking 83 + Messaging 4 + Search 16).
+- Mutasyon (lead yeniden koştu): pazar filtresi `Filter.Empty` → AC-12'nin iki testi kırmızı; `MaxPageSize = int.MaxValue` → AC-13 kırmızı.
+- Gerçek uçtan uca (desktop, canlı): `scripts/search-smoke.sh` **PASS** — health → DE indeksi 9 → `q=kamera` 1 sonuç → `q=kamera` (US) 0 (DE sızmıyor) → `q=` pazarın tümü 9 → `page=0` 400 `request.invalid` → `X-Market: GB` 400 `market.invalid` → DE detay 200 → US detay 404. İkinci koşu (temiz indeks) yine PASS.
+- Canlı olay→arama zinciri: `kirala.events`'e yayınlanan `item.upserted` → tüketici indekse yazdı → `GET /api/search/items?q=Uctan` **1 sonuç**, tutar `33.3` (Decimal128→decimal), detay 200 ISO-8601 tarihli; hata gövdesi `errors.pageSize=[out_of_range]`.
+- **Lead bulgusu:** hata ayrıntıları `details` alanındaydı; `docs/conventions.md` ve Catalog deseni `errors` kullanıyor → `errors`'a çekildi, testler güncellendi (`7371035`).
+- AC-13 spec metni `market.invalid` olarak netleştirildi (pazar hataları ayrı kod; sayısal sınırlar `request.invalid`).
+
 ### P4-B (tüketici + inbox + DLQ, 2026-11-05)
 - Build/test: lead bağımsız koşusu **252/252** (Catalog 64 + Availability 57 + Payment 33 + Booking 83 + Messaging 4 + Search 11).
 - Mutasyon (lead yeniden koştu, `git checkout --` ile geri alındı):
@@ -122,8 +130,8 @@ Meilisearch/Elastic, UI arama kutusu (P7), çoklu dilde ürün çevirisi (Catalo
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon | |
-| Düzeltme turu | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon | 2 (rev 2: AC-13'te `market.invalid` ayrımı) |
+| Düzeltme turu | 4 (P4-A occurredAt; P4-B tarih tipi + test izolasyonu; P4-C `errors` alanı) |
+| Bulgu gerçek/gürültü | 5 / 0 (INC-39 occurredAt, INC-41 BSON tarih, INC-42 test kirliliği, `errors` alanı, AC-13 çelişkisi) |
+| Regresyon | 0 (234 → 257, mevcut testler korundu) |
+| Kaçan hata | Tarihlerin alt belge olarak saklanması (testler tip kontrol etmiyordu); test trafiğinin canlı kuyruğu kirletmesi |

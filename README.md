@@ -21,8 +21,9 @@
 | P5 | Booking → gerçek Payment: capture, iptalde tam iade (P5-B) | ✅ 83 test |
 | P4 | Catalog `item.upserted` olayı + paylaşılan `Kirala.Messaging` yayıncısı (P4-A) | ✅ 64 test |
 | P4 | Search tüketicisi: Mongo read model, inbox, DLQ + replay (P4-B) | ✅ 11 test |
+| P4 | Arama API'si (`/api/search/items`) + compose smoke (P4-C) | ✅ 16 test |
 
-**Kanıt:** `dotnet test Kirala.slnx` → **252/252** (Catalog 64 + Availability 57 + Payment 33 + Booking 83 + Messaging 4 + Search 11);
+**Kanıt:** `dotnet test Kirala.slnx` → **257/257** (Catalog 64 + Availability 57 + Payment 33 + Booking 83 + Messaging 4 + Search 16);
 Booking ve Payment smoke'ları desktop'ta PASS; outbox'lar canlıda RabbitMQ'ya yayınlanıyor, reaper eski `pending_payment` kayıtlarını topluyor. Ayrıntılı kayıt ve
 olay günlüğü: `docs/projectstatus.md`.
 
@@ -30,7 +31,7 @@ Açık uçlar (bilinçli):
 - `GetCalendar` yüzeyi `Unimplemented` — ekipman saat dilimi kaynağı (Catalog `time_zone`) yok (D-P2-3).
 - Hold süresi Postgres'te; Redis yalnız hızlandırıcı olarak P2c'de (ADR-0006).
 - Booking kimliği `X-Customer-Id` başlığından (dev-only); JWT P6'da (borç #15). Ödeme gerçek Payment servisi üzerinden (simüle sağlayıcı); fake port yalnız testlerde.
-- Outbox olayları yayınlanıyor ama **tüketen yok** (Search inbox P4'te).
+- Olaylar yayınlanıyor ve **Search** tüketiyor (inbox + DLQ); arama read model'i Mongo'da. Arama **UI'ı** henüz yok (P7).
 
 ## Yapı
 ```

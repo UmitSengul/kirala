@@ -27,10 +27,10 @@
 | P5 | Booking → Payment entegrasyonu: capture, iptalde iade, deterministik anahtarlar (P5-B) | ✅ 83 test (226 → 234) |
 | P4 | Catalog `item.upserted` olayı + paylaşılan yayıncı (P4-A) | ✅ 64 Catalog testi (241/241) |
 | P4 | Search tüketicisi: Mongo read model, inbox, DLQ + replay (P4-B) | ✅ 11 test (252/252) |
-| P4 | Arama API'si + compose smoke (P4-C) | ⬜ |
+| P4 | Arama API'si + compose smoke (P4-C) | ✅ 16 test (257/257) |
 | P6–P8 | JWT/BFF, Notification, Gateway, TLS | ⬜ |
 
-**Kapılar:** `dotnet test Kirala.slnx` → **234/234** (Catalog 61 + Availability 57 + Payment 33 + Booking 83); Booking smoke (gerçek Payment ile) **PASS**; Payment smoke **PASS** (gerçek konteyner, `:5083`); canlı outbox: Payment'ta 3 olayın tamamı, Booking'te tüm satırlar `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11, Payment idempotency index → AC-12, Payment outbox transaction'ı → AC-4, Payment kısmi-iade guard'ı → AC-8, Payment capture-after-void → AC-6 — hepsi kırmızı verdi.
+**Kapılar:** `dotnet test Kirala.slnx` → **257/257** (Catalog 64 + Availability 57 + Payment 33 + Booking 83 + Messaging 4 + Search 16); Booking smoke (gerçek Payment ile) **PASS**; Payment smoke **PASS** (`:5083`); Search smoke **PASS** (`:5086`); canlı olay→indeks→arama zinciri doğrulandı; canlı outbox: Payment'ta 3 olayın tamamı, Booking'te tüm satırlar `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11, Payment idempotency index → AC-12, Payment outbox transaction'ı → AC-4, Payment kısmi-iade guard'ı → AC-8, Payment capture-after-void → AC-6 — hepsi kırmızı verdi.
 
 **Çalışan ortam:** Kod laptop'ta (`~/Belgeler/.../kirala`), çalıştırma desktop'ta (`umit@10.200.0.2:~/kirala`).
 - Desktop: 5 Postgres DB (`catalog`, `availability`, `booking`, `payment`, `keycloak`), Redis 8, RabbitMQ 4, Keycloak 26 (healthy, `kirala` realm yüklü), nginx 1.29.
@@ -355,9 +355,9 @@
 1. **P3a + P3b kapandı:** Booking (saga, idempotency, outbox, iptal), outbox yayıncısı (RabbitMQ), reaper. 193/193.
 2. **P5-A kapandı (2026-11-05):** Payment servisi 33 test, 226/226, rev 2 (yalnız tam iade, idempotent void) + lead düzeltmesi (void'da capture 409). Canlı smoke PASS; outbox olayları broker tarafından onaylandı.
 3. **P5-B sırada:** Booking → Payment (capture, iptalde iade, deterministik idempotency anahtarları), AC-13…16.
-4. **P4-B kapandı (2026-11-05):** Search tüketicisi + inbox + DLQ/replay + backfill; 252/252. Canlı kanıt: backfill 36 ürün, aynı olay 2 kez → tek kayıt/tek inbox, zehirli mesaj 3 denemede DLQ, replay `{"replayed":1}`. Sırada **P4-C** (arama API'si + compose smoke).
+4. **P4 kapandı (2026-11-05):** Catalog olayı → paylaşılan yayıncı → Search tüketicisi/inbox/DLQ → arama API'si; **257/257**. Canlı: 36 olay broker'da, backfill 36 ürün, aynı olay 2 kez → tek kayıt, DLQ+replay, `search-smoke` PASS ve canlı olay→arama zinciri.
 5. **P5 kapandı (2026-11-05):** Booking gerçek Payment'a bağlı (`Payments__Mode=real`), capture + iptalde tam iade; 234/234, iki canlı smoke PASS, tag `p5a`/`p5b`.
-6. **Sonra:** P6 JWT + BFF; vergi ve teslimde capture; kısmi iade (borç #25); iade çökme penceresi (borç #26); arama UI'ı (P7).
+6. **Sonra (seçim bekliyor):** P6 JWT/BFF (borç #15 kapanır, güvenlik) **veya** P7 arama UI'ı (Search API hazır). Ardından vergi, teslimde capture, kısmi iade (borç #25), iade çökme penceresi (borç #26).
 
 ---
 

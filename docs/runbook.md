@@ -60,6 +60,14 @@ curl -s localhost:5086/health        # {"status":"ok"}
   (`Search__BackfillOnStartup=true`). Tarihler **BSON date**, para **Decimal128**.
 - Tüketici `search.item-upserted` kuyruğuna bağlı; 3 başarısız denemeden sonra mesaj `search.item-upserted.dlq`'ya gider.
 - DLQ'yu geri oynatma (yalnız Development): `curl -X POST localhost:5086/api/search/admin/replay-dlq`.
+
+Arama smoke (P4-C):
+```bash
+BASE_URL=http://localhost:5086 ./scripts/search-smoke.sh   # veya 10.200.0.2:5086
+```
+Beklenen: `health 200 → DE indeksi ≥1 → q=kamera 1 sonuç → q=kamera (US) 0 → q= pazarın tümü →
+page=0 400 request.invalid → X-Market: GB 400 market.invalid → DE detay 200 → US detay 404`.
+Arama: `curl -H 'X-Market: DE' 'localhost:5086/api/search/items?q=kamera'`.
 - Bozuk mesajı geri oynatmak onu yine DLQ'ya düşürür (bu doğru davranış); kalıcı çöpü kuyruktan silin.
 
 ## Payment smoke (P5-A)
