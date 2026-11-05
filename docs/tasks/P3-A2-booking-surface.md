@@ -6,7 +6,7 @@
 ## 1. Rol ve kapsam
 - **Rol:** Developer.
 - **Görev:** `specs/0005-booking.md` AC-10, AC-14, AC-15 (AC-9'un HTTP yüzeyi de burada tekrar doğrulanır) + compose/Dockerfile/smoke.
-- **Yazma izni:** `src/Services/Booking/`, `tests/Booking.Tests/`, `Kirala.slnx`, `deploy/compose/compose.yaml`.
+- **Yazma izni:** `src/Services/Booking/`, `tests/Booking.Tests/`, `Kirala.slnx`, `deploy/compose/compose.yaml`, `scripts/booking-smoke.sh`.
 - **Okuma:** A1 kodu (özellikle `BookingService`, portlar), spec 0005, plan 0005, `docs/conventions.md`, `docs/contracts/openapi/booking.yaml`, `src/Services/Catalog/Catalog.Api/Items/ItemsEndpoints.cs`, `tests/Availability.Tests/GrpcSurfaceTests.cs` (gerçek kanal deseni), `src/Services/Availability/Availability.Api/Grpc/DeadlineInterceptor.cs`.
 
 ## 2. Yapılacak
