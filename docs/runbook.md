@@ -51,6 +51,17 @@ curl -s -u kirala:$PASS -X DELETE "http://10.200.0.2:15672/api/queues/%2F/verify
 Beklenen: `outbox` satırlarının tamamında `published_at` dolu, kuyrukta 36 mesaj, zarf
 `type=item.upserted|producer=catalog|schemaVersion=1` ve `occurredAt` (üretim anı) ≠ `payload.updatedAt` (seed).
 
+## Search servisi (P4-B)
+```bash
+docker compose -f deploy/compose/compose.yaml --profile single up -d --no-build search
+curl -s localhost:5086/health        # {"status":"ok"}
+```
+- Read model Mongo'da (`kirala_search.items` / `inbox`); açılışta `items` boşsa Catalog REST'ten backfill
+  (`Search__BackfillOnStartup=true`). Tarihler **BSON date**, para **Decimal128**.
+- Tüketici `search.item-upserted` kuyruğuna bağlı; 3 başarısız denemeden sonra mesaj `search.item-upserted.dlq`'ya gider.
+- DLQ'yu geri oynatma (yalnız Development): `curl -X POST localhost:5086/api/search/admin/replay-dlq`.
+- Bozuk mesajı geri oynatmak onu yine DLQ'ya düşürür (bu doğru davranış); kalıcı çöpü kuyruktan silin.
+
 ## Payment smoke (P5-A)
 ```bash
 PAYMENT_BASE_URL=http://localhost:5083 ./scripts/payment-smoke.sh   # veya 10.200.0.2:5083

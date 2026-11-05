@@ -87,18 +87,28 @@ Meilisearch/Elastic, UI arama kutusu (P7), çoklu dilde ürün çevirisi (Catalo
 | 1 | 2026-11-05 | İlk taslak | — |
 
 ## Definition of Done
-- [ ] AC-1…AC-16 testli ve yeşil
+- [ ] AC-1…AC-16 testli ve yeşil (P4-A ✅ AC-1…4; P4-B ✅ AC-5…10; AC-11…16 P4-C)
 - [x] `dotnet test Kirala.slnx` yeşil; mevcut 234 test zayıflatılmadı → P4-A sonrası **241/241**
 - [ ] Mutasyon: inbox unique index kaldırılınca AC-6 kırmızı
-- [ ] Mutasyon: `updatedAt` guard'ı kaldırılınca AC-7 kırmızı (P4-B)
+- [x] Mutasyon: `updatedAt` guard'ı kaldırılınca AC-7 kırmızı; inbox dedupe kaldırılınca AC-6 kırmızı; DLQ eşiği 1 olunca AC-8 kırmızı
 - [x] Mutasyon: `published_at` ack öncesine alınınca AC-2 kırmızı; head-of-line kaldırılınca `AC_4_yayin_sirasi` kırmızı
 - [x] Mutasyon: Catalog outbox yazımı transaction dışına alınınca AC-1 kırmızı
-- [ ] Mongo 8'de gerçek `items`/`inbox` koleksiyonları; `decimal` Decimal128
+- [x] Mongo 8'de gerçek `items`/`inbox` koleksiyonları; `decimal` Decimal128, tarihler **BSON date** (INC-41)
 - [x] `Kirala.Messaging` paylaşımlı; Booking/Payment kopyaları kaldırıldı (borç #22 kapandı)
-- [ ] Compose: `search` servisi + mongo/rabbitmq healthy bağımlılığı; smoke script
+- [ ] Compose: `search` servisi ✅ (P4-B) + mongo/rabbitmq healthy ✅; host portu ve smoke script P4-C
 - [ ] Lead: runbook + projectstatus + kalibrasyon + tag
 
 ## Verification Evidence
+### P4-B (tüketici + inbox + DLQ, 2026-11-05)
+- Build/test: lead bağımsız koşusu **252/252** (Catalog 64 + Availability 57 + Payment 33 + Booking 83 + Messaging 4 + Search 11).
+- Mutasyon (lead yeniden koştu, `git checkout --` ile geri alındı):
+  1. Inbox dedupe kapatıldı (`InboxContainsAsync → false`) → `AC_6_ayni_olay_tek_kez` kırmızı.
+  2. `updatedAt` guard'ı (`Filter.Lte`) kaldırıldı → `AC_7_eski_olay_yok_sayilir` kırmızı.
+  3. `Search:MaxAttempts` 3→1 (appsettings; options varsayılanı yetmiyor, config eziyor) → `AC_8_zehirli_mesaj_dlq` kırmızı.
+  4. **Lead bulgusu:** tarih serializer'ı kaldırıldı → yeni `BsonType.DateTime` iddiası kırmızı (aşağıdaki INC-41).
+- Gerçek Mongo + broker (desktop, canlı): `kirala_search` boşaltılıp servis yeniden başlatıldı → backfill **36 ürün** (dört pazar), `price.amount` `$numberDecimal`, tarihler `ISODate`. Aynı `eventId` iki kez yayınlandı → **1 item, 1 inbox** (dedupe). Bozuk mesaj 3 denemede DLQ'ya (`attempts=3`, `x-original-queue`, `x-reason`); `POST /admin/replay-dlq` → `{"replayed":1}`, mesaj yine bozuk olduğu için DLQ'ya döndü. DLQ temizlendi.
+- Compose: `search` bloğu mongo/rabbitmq/catalog healthy bağımlılığıyla ayağa kalktı (`healthy`, `/health` 200) — host portu P4-C'de kalıcı olacak.
+
 ### P4-A (Catalog olayı + paylaşılan yayıncı, 2026-11-05)
 - Build/test: `dotnet build Kirala.slnx` 0/0. Lead bağımsız koşusu: **241/241** (Catalog 64 + Availability 57 + Payment 33 + Booking 83 + Messaging 4). Mevcut 234 testin hiçbirine dokunulmadı.
 - Mutasyon (lead yeniden koştu, `git checkout --` ile geri alındı):

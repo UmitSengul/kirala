@@ -26,7 +26,7 @@
 | P5 | Payment servisi: authorize/capture/void/refund, simüle sağlayıcı, kendi outbox'ı (P5-A) | ✅ 33 test (193 → 226) |
 | P5 | Booking → Payment entegrasyonu: capture, iptalde iade, deterministik anahtarlar (P5-B) | ✅ 83 test (226 → 234) |
 | P4 | Catalog `item.upserted` olayı + paylaşılan yayıncı (P4-A) | ✅ 64 Catalog testi (241/241) |
-| P4 | Search tüketicisi: Mongo read model, inbox, DLQ (P4-B) | ⏳ sırada |
+| P4 | Search tüketicisi: Mongo read model, inbox, DLQ + replay (P4-B) | ✅ 11 test (252/252) |
 | P4 | Arama API'si + compose smoke (P4-C) | ⬜ |
 | P6–P8 | JWT/BFF, Notification, Gateway, TLS | ⬜ |
 
@@ -296,6 +296,19 @@
 - **Çözüm:** Ajan kapıları koşmadan "bitti" demeyecek şekilde yönlendirildi (kod yazımına devam etti, commit'i hazır bekledi); hat 21:21'de dönünce sıralama: `AC_14` tek başına → Catalog → tam süite → mutasyonlar. Hepsi yeşil; `AC_14` hem tek başına hem süit içinde geçti.
 - **Ders:** Toplu test düşüşünde **önce ortam** kontrol edilir (ssh/port/VPN), sonra kod. "Muhtemelen flake" demek için ölçüm gerekir. Uzun kesintide ajanı durdurmak yerine **kod yazımına devam ettirmek** doğruydu: 40 dk boşa gitmedi, süite hazır bir commit vardı.
 
+### INC-41 — Mongo'da tarihler alt belge olarak saklanıyordu (P4-B, lead bulgusu)
+- **Belirti:** Canlı doğrulamada `items` dokümanına baktım: `updatedAt`/`indexedAt` `{DateTime, Ticks, Offset}` **alt belgesi** olarak yazılmıştı (ISO string + ticks + offset). Sıralama "çalışıyordu" çünkü ISO-8601 UTC string'leri sözlüksel olarak da sıralı.
+- **Etki:** Tarih aralığı sorguları, farklı ofsetli değerler, dış araçlar (mongosh/BI) ve indeks verimliliği sessizce bozuk. P4-C'de `updatedAt` sıralaması bir gün "yanlış ama fark edilmeyen" sonuç üretecekti.
+- **Kök neden:** `MongoDB.Driver`'ın `DateTimeOffset` varsayılan serializer'ı alt belge üretiyor; kod bunu hiç kontrol etmemişti (testte yalnız `Assert.NotEqual(default, IndexedAt)` vardı).
+- **Çözüm:** `MongoDbContext` statik kurucusunda `DateTimeOffsetSerializer(BsonType.DateTime)` kaydı; `AC_5` testi artık **BSON tipini** de doğruluyor (`BsonType.DateTime` + UTC değer). Mutasyonla kanıtlandı (serializer kaldırılınca test kırmızı). Read model boşaltılıp backfill yeniden koştu; canlıda tarihler `ISODate`. Commit `e349f3d`.
+- **Ders:** "Sıralama doğru görünüyor" depolama biçiminin doğru olduğunu göstermez. Read model'de tarih/para gibi alanların **BSON tipini** test et; alt belge, string ve Decimal128 birbirine benzemez.
+
+### INC-42 — Test trafiği canlı tüketicinin kuyruğunu kirletti (P4-B, lead bulgusu)
+- **Belirti:** Canlı DLQ'da 3 mesaj buldum; biri benim zehirli mesajım, ikisi **test** kaynaklıydı (`{"warmup":true}` ve `producer` uyuşmazlığı olan bir zarf). Sebep: `RabbitMqOutboxTransportTests` gerçek `kirala.events` exchange'ine **`item.upserted`** routing key'iyle yayın yapıyordu; canlı tüketici de tam o anahtara bağlı.
+- **Kök neden:** Testler kuyruk izolasyonu için son ek kullanıyordu ama **routing key** paylaşılıyordu; yayıncı testi (P4-A'da yazıldı) tüketici canlıya çıkınca (P4-B) çakıştı. Kimse fark etmezdi: testler yeşil, canlı DLQ sessizce kirleniyor.
+- **Çözüm:** Transport testi test kapsamlı anahtarlar kullanıyor (`test.warmup`, `test.item.upserted`; bağlama `test.item.*`). Exchange adı yine `kirala.events` (sözleşme kanıtı korunur). Commit `e349f3d`.
+- **Ders:** Paylaşılan broker'da **hem kuyruk hem routing key** test kapsamlı olmalı. Ayrıca canlı ortamda test koşarken üretim kuyruğunu izlemek, bu sınıf sızıntıyı görünür kılar (bu turda tam olarak öyle yakalandı).
+
 ---
 
 ## 4. Açık borçlar ve riskler
@@ -332,6 +345,8 @@
 | 28 | `.git` geçmişinde ~66 MB build önbelleği blob'u (INC-38) | Klon boyutu; geçmiş kirli | Tarih yeniden yazımı (gerekirse `git filter-repo`), ekip kararı |
 | 29 | Mongo `$text` arama kalitesi düşük (Türkçe ek, yazım hatası, önek yok) | "kamer" → "kamera" bulunmaz; kullanıcı deneyimi zayıf | P7 UI ile Meilisearch değerlendirmesi (D-P4-4) |
 | 30 | `outbox.pending_age_seconds` gauge'ı senkron `GetResult()` ile DB sorguluyor | Metrik toplama thread'inde kısa blok; çok yavaş DB'de scrape gecikir | P8 OTel: gauge'ı cache'lenmiş değerden besle |
+| 31 | Backfill `updatedAt = DateTimeOffset.MinValue` (Catalog REST zaman damgası döndürmüyor) | Backfill edilen ürünler "en eski" görünür; sıralama/`updatedAt` filtresi anlamsız | Catalog `ItemDto`'ya `createdAt/updatedAt` eklenmesi (sözleşme revizyonu) |
+| 32 | Search tüketicisi tek instance; DLQ replay elle | Ölçekte tek tüketici darboğaz; replay otomatik değil | P8: çoklu instance + operasyonel replay ucu (yetkili) |
 
 ---
 
@@ -340,7 +355,7 @@
 1. **P3a + P3b kapandı:** Booking (saga, idempotency, outbox, iptal), outbox yayıncısı (RabbitMQ), reaper. 193/193.
 2. **P5-A kapandı (2026-11-05):** Payment servisi 33 test, 226/226, rev 2 (yalnız tam iade, idempotent void) + lead düzeltmesi (void'da capture 409). Canlı smoke PASS; outbox olayları broker tarafından onaylandı.
 3. **P5-B sırada:** Booking → Payment (capture, iptalde iade, deterministik idempotency anahtarları), AC-13…16.
-4. **P4-A kapandı (2026-11-05):** paylaşılan `Kirala.Messaging` (borç #22 kapandı) + Catalog `item.upserted`; 241/241. Canlı kanıt: 36 olay broker'a gitti, geçici kuyrukta 36 mesaj, zarf sözleşmeye uygun. Sırada **P4-B** (tüketici + inbox + DLQ).
+4. **P4-B kapandı (2026-11-05):** Search tüketicisi + inbox + DLQ/replay + backfill; 252/252. Canlı kanıt: backfill 36 ürün, aynı olay 2 kez → tek kayıt/tek inbox, zehirli mesaj 3 denemede DLQ, replay `{"replayed":1}`. Sırada **P4-C** (arama API'si + compose smoke).
 5. **P5 kapandı (2026-11-05):** Booking gerçek Payment'a bağlı (`Payments__Mode=real`), capture + iptalde tam iade; 234/234, iki canlı smoke PASS, tag `p5a`/`p5b`.
 6. **Sonra:** P6 JWT + BFF; vergi ve teslimde capture; kısmi iade (borç #25); iade çökme penceresi (borç #26); arama UI'ı (P7).
 

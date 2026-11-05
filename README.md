@@ -20,8 +20,9 @@
 | P5 | Payment servisi: authorize/capture/void/refund + kendi outbox'ı (P5-A) | ✅ 33 test |
 | P5 | Booking → gerçek Payment: capture, iptalde tam iade (P5-B) | ✅ 83 test |
 | P4 | Catalog `item.upserted` olayı + paylaşılan `Kirala.Messaging` yayıncısı (P4-A) | ✅ 64 test |
+| P4 | Search tüketicisi: Mongo read model, inbox, DLQ + replay (P4-B) | ✅ 11 test |
 
-**Kanıt:** `dotnet test Kirala.slnx` → **241/241** (Catalog 64 + Availability 57 + Payment 33 + Booking 83 + Messaging 4);
+**Kanıt:** `dotnet test Kirala.slnx` → **252/252** (Catalog 64 + Availability 57 + Payment 33 + Booking 83 + Messaging 4 + Search 11);
 Booking ve Payment smoke'ları desktop'ta PASS; outbox'lar canlıda RabbitMQ'ya yayınlanıyor, reaper eski `pending_payment` kayıtlarını topluyor. Ayrıntılı kayıt ve
 olay günlüğü: `docs/projectstatus.md`.
 
