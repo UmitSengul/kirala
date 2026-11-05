@@ -23,7 +23,8 @@
 | P3 | Booking yüzeyi + gerçek istemciler (A2) | ✅ 57 test (33 A1 + 24 A2) |
 | P3b | Outbox yayıncısı (RabbitMQ) + metrikler | ✅ 66 test (57 → 66) |
 | P3b | `PendingPayment` reaper | ✅ 75 test (66 → 75) |
-| P4–P7 | Payment, Search, Notification, Gateway, Web/BFF | ⬜ |
+| P5 | Payment: yetki, tahsilat, void, iade (P5-A/B) | ⏳ P5-A koşuyor |
+| P4, P6–P8 | Search, Notification, Gateway, Web/BFF, TLS | ⬜ |
 
 **Kapılar:** `./scripts/test.sh` → **193/193** (Catalog 61 + Availability 57 + Booking 75); Booking smoke **PASS**; canlı outbox: satırların tamamı `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11 — üçü de kırmızı verdi.
 
@@ -268,9 +269,9 @@
 
 ## 5. Sıradaki işler
 
-1. **P3a kapandı:** Booking (saga, idempotency, outbox, iptal) + Catalog `vendor_id` + Availability `CancelReservation`. Smoke desktop'ta PASS.
-2. **Sıradaki — P3b:** outbox yayıncısı (RabbitMQ), `PendingPayment` reaper, inbox/idempotent tüketim.
-3. **P5:** gerçek Payment (Authorize/Capture/Refund) + vergi; **P6:** JWT + BFF (`X-Customer-Id` kalkar).
+1. **P3a + P3b kapandı:** Booking (saga, idempotency, outbox, iptal), outbox yayıncısı (RabbitMQ), reaper. 193/193.
+2. **P5 sürüyor:** Payment servisi (simüle sağlayıcı, authorize/capture/void/refund) → Booking entegrasyonu.
+3. **Sonra:** P4 Search tüketicisi + inbox; P6 JWT + BFF; vergi ve teslimde capture.
 
 ---
 

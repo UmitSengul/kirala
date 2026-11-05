@@ -84,3 +84,21 @@ Mutasyon:
 Compose:
 Açık sorular/riskler:
 ```
+
+## 10. Rev 2 düzeltme turu (lead kararı, 2026-11-05)
+
+Spec `specs/0007-payment.md` **rev 2** ve plan D-P5-3/D-P5-5 güncellendi. Aşağıdakiler zorunlu:
+
+1. **İade yalnız tam (D-P5-3).** `amount` boş veya ödeme tutarına **eşit** olmalı.
+   - `amount < payment.Amount` (ve > 0) → `400 refund.partial_not_allowed`; ödeme `Captured` kalır, `refund` kaydı ve olay **yazılmaz**.
+   - `amount > payment.Amount` → `400 refund.exceeds_amount` (mevcut davranış korunur).
+   - `amount == payment.Amount` veya boş → mevcut tam iade yolu.
+   - Gerekçe: kısmi iadede ödemeyi `Refunded` işaretlemek para durumu hakkında yalan söylüyordu.
+2. **Void idempotent (D-P5-5).** Zaten `Voided` ödemeye void → `200` aynı `Payment`, sağlayıcı çağrısı **tekrar edilmez**. `Captured`/`Refunded`/`Declined` → `409 payment.invalid_transition` (değişmez).
+3. **Testler:**
+   - `PaymentRefundTests.AC_8_kismi_iade_reddedilir`: tam − 0,01 → `400 refund.partial_not_allowed`; DB'de `refunds` 0, ödeme `Captured`, `payment.refunded` olayı yok.
+   - `AC_8_iade_alt_sinir_ve_sifir` → yalnız `amount = 0` → `400 amount.invalid` kalır (0,01 kabul testi kaldırılır).
+   - `PaymentVoidTests.AC_6_void_kurallari`: ikinci void `200` (aynı `paymentId`, tek kayıt, sağlayıcı void çağrısı 1) olacak şekilde düzeltilir.
+4. **Mutasyon kanıtı (yeni):** kısmi-iade kontrolü kaldırılınca `AC_8_kismi_iade_reddedilir` kırmızı. Mevcut iki mutasyon (unique index → AC-12, outbox ayrı transaction → AC-4) yeniden koşulur.
+5. `docs/`, `specs/` dosyalarına **dokunma**; AC-8/AC-6 için kanıtı rapora yaz, spec'i lead günceller.
+6. Rapor aynı formatta; commit mesajı: `fix(payment): tam iade ve idempotent void [plan 0007 rev 2]`.
