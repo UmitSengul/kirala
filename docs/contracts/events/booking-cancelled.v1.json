@@ -54,7 +54,8 @@
             "payment_declined",
             "payment_unavailable",
             "confirm_failed",
-            "hold_expired"
+            "hold_expired",
+            "pending_timeout"
           ]
         }
       }

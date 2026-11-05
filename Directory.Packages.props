@@ -20,5 +20,8 @@
     <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
     <PackageVersion Include="Grpc.Tools" Version="2.85.0" />
     <PackageVersion Include="Google.Protobuf" Version="3.36.2" />
+
+    <!-- P3b: outbox yayıncısı (sade istemci; MassTransit bilinçli olarak seçilmedi — D-P3b-1) -->
+    <PackageVersion Include="RabbitMQ.Client" Version="7.2.2" />
   </ItemGroup>
 </Project>
