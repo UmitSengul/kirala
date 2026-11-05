@@ -66,7 +66,7 @@ Meilisearch/Elastic, UI arama kutusu (P7), çoklu dilde ürün çevirisi (Catalo
 |---|---|---|
 | AC-11 | `GET /api/search/items?q=` başlıkta eşleşen ürünleri döner; `totalCount` doğru | `SearchQueryTests.AC_11_metin_aramasi` |
 | AC-12 | Pazar filtresi: `X-Market: DE` iken US ürünü **hiçbir** sorguda dönmez; `q` boşsa pazarın tümü | `AC_12_pazar_filtresi` |
-| AC-13 | Sınır değerler: `page=0/-1`, `pageSize=0/51`, `q` 101 karakter, bilinmeyen pazar → `400 request.invalid` | `AC_13_sinir_degerler` |
+| AC-13 | Sınır değerler: `page=0/-1`, `pageSize=0/51`, `q` 101 karakter → `400 request.invalid` (`errors` alanında); `X-Market` yok/boş/bilinmeyen → `400 market.invalid`; `us` kabul (Catalog deseni) | `AC_13_sinir_degerler` |
 | AC-14 | `GET /api/search/items/{id}`: yok → `404 item.not_found`; başka pazarın ürünü → `404` (varlık sızmaz) | `AC_14_detay_404` |
 | AC-15 | Compose: `search` servisi healthy; uçtan uca Catalog seed → olay → indeks → arama sonucu | Lead canlı smoke |
 | AC-16 | Mevcut 234 test korunur (Catalog 61 + Availability 57 + Payment 33 + Booking 83) | Tam süite |
