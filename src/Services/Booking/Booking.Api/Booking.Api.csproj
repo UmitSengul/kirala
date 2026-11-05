@@ -16,6 +16,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\Contracts\Kirala.Contracts.Availability\Kirala.Contracts.Availability.csproj" />
+    <!-- D-P4-1: paylaşılan yayıncı (borç #22 kapandı). -->
+    <ProjectReference Include="..\..\..\Shared\Kirala.Messaging\Kirala.Messaging.csproj" />
   </ItemGroup>
 
 </Project>

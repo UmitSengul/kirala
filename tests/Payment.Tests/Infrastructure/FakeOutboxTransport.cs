@@ -1,4 +1,4 @@
-using Payment.Api.Outbox;
+using Kirala.Messaging.Outbox;
 
 namespace Payment.Tests.Infrastructure;
 

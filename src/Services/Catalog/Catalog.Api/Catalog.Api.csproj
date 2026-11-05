@@ -11,4 +11,9 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- D-P4-1: paylaşılan yayıncı (borç #22 kapandı). -->
+    <ProjectReference Include="..\..\..\Shared\Kirala.Messaging\Kirala.Messaging.csproj" />
+  </ItemGroup>
+
 </Project>

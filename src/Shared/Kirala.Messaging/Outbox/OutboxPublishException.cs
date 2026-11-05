@@ -1,8 +1,8 @@
-namespace Booking.Api.Outbox;
+namespace Kirala.Messaging.Outbox;
 
 /// <summary>
 /// Yayın onaylanmadı (nack, confirm timeout, bağlantı hatası). Dispatcher turu durdurur;
-/// satır <c>published_at</c> null kalır ve sonraki turda yeniden denenir (D-P3b-3).
+/// satır <c>published_at</c> null kalır ve sonraki turda yeniden denenir.
 /// </summary>
 public sealed class OutboxPublishException : Exception
 {

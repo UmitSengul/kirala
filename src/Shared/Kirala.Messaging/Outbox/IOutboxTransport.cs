@@ -1,7 +1,7 @@
-namespace Booking.Api.Outbox;
+namespace Kirala.Messaging.Outbox;
 
 /// <summary>
-/// D-P3b-2/3: outbox satırını broker'a taşıyan taşıyıcı. Yayın onaylanmadan dönmez;
+/// Outbox satırını broker'a taşıyan taşıyıcı. Yayın onaylanmadan dönmez;
 /// onay yoksa <see cref="OutboxPublishException"/> fırlatır ve satır yayınlanmamış kalır.
 /// </summary>
 public interface IOutboxTransport

@@ -92,8 +92,14 @@ services:
       ConnectionStrings__Catalog: Host=postgres;Port=5432;Database=catalog;Username=catalog;Password=${CATALOG_DB_PASSWORD:-catalog_dev}
       # Yerel geliştirme: boş şemayı migration ile kur (üretimde kapalı).
       MigrateOnStartup: "true"
+      # D-P4-3: seed ürün + item.upserted olaylarını aynı transaction'da yazar; yayıncı açar.
+      CatalogSeed__Enabled: "true"
+      Outbox__Enabled: "true"
+      RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   availability:

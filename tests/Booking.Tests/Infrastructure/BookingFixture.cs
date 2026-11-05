@@ -3,6 +3,9 @@ using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
 using Booking.Api.Outbox;
 using Booking.Api.Reaper;
+using Kirala.Messaging.Outbox;
+using BookingOutboxMetrics = Booking.Api.Outbox.OutboxMetrics;
+using SharedOutboxMetrics = Kirala.Messaging.Outbox.OutboxMetrics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -63,7 +66,9 @@ public sealed class BookingFixture : IAsyncLifetime
         services.AddMetrics();
         services.AddDbContext<BookingDbContext>(options => options.UseNpgsql(Database.ConnectionString));
         services.AddSingleton(timeProvider);
-        services.AddSingleton<OutboxMetrics>();
+        services.AddSingleton<BookingOutboxMetrics>();
+        services.AddSingleton<SharedOutboxMetrics>(provider => provider.GetRequiredService<BookingOutboxMetrics>());
+        services.AddScoped<IOutboxSource, BookingOutboxSource>();
 
         return services.BuildServiceProvider();
     }

@@ -6,6 +6,9 @@ using Microsoft.Extensions.Options;
 using Payment.Api.Data;
 using Payment.Api.Outbox;
 using Payment.Api.Payments;
+using Kirala.Messaging.Outbox;
+using PaymentOutboxMetrics = Payment.Api.Outbox.OutboxMetrics;
+using SharedOutboxMetrics = Kirala.Messaging.Outbox.OutboxMetrics;
 using Payment.Api.Providers;
 
 namespace Payment.Tests.Infrastructure;
@@ -64,7 +67,9 @@ public sealed class PaymentFixture : IAsyncLifetime
             PollIntervalSeconds = 1,
             BatchSize = 1000,
         }));
-        services.AddSingleton<OutboxMetrics>();
+        services.AddSingleton<PaymentOutboxMetrics>();
+        services.AddSingleton<SharedOutboxMetrics>(provider => provider.GetRequiredService<PaymentOutboxMetrics>());
+        services.AddScoped<IOutboxSource, PaymentOutboxSource>();
         services.AddSingleton<ILogger<OutboxDispatcher>>(NullLogger<OutboxDispatcher>.Instance);
         services.AddSingleton<OutboxDispatcher>();
 

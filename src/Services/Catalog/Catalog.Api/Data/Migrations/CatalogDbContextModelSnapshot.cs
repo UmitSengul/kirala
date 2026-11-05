@@ -60,6 +60,10 @@ namespace Catalog.Api.Data.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("title");
 
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
                     b.Property<Guid>("VendorId")
                         .HasColumnType("uuid")
                         .HasColumnName("vendor_id");
@@ -88,6 +92,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/de-camera.jpg",
                             Market = "DE",
                             Title = "Kamera",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
@@ -99,6 +104,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/de-tent.jpg",
                             Market = "DE",
                             Title = "Çadır",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
@@ -110,6 +116,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/de-drone.jpg",
                             Market = "DE",
                             Title = "Drone",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
@@ -121,6 +128,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/de-drone.jpg",
                             Market = "DE",
                             Title = "Beamer",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
@@ -132,6 +140,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/de-tent.jpg",
                             Market = "DE",
                             Title = "Kajak",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
@@ -143,6 +152,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/de-camera.jpg",
                             Market = "DE",
                             Title = "Fahrrad",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
@@ -154,6 +164,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/de-tent.jpg",
                             Market = "DE",
                             Title = "Grill",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
@@ -165,6 +176,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/de-drone.jpg",
                             Market = "DE",
                             Title = "Lautsprecher",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
@@ -176,6 +188,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/de-camera.jpg",
                             Market = "DE",
                             Title = "Schlafsack",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000001")
                         },
                         new
@@ -187,6 +200,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/us-camera.jpg",
                             Market = "US",
                             Title = "Camera",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
@@ -198,6 +212,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/us-tent.jpg",
                             Market = "US",
                             Title = "Tent",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
@@ -209,6 +224,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/us-camera.jpg",
                             Market = "US",
                             Title = "Drone",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
@@ -220,6 +236,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/us-tent.jpg",
                             Market = "US",
                             Title = "Tripod",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
@@ -231,6 +248,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/us-camera.jpg",
                             Market = "US",
                             Title = "Projector",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
@@ -242,6 +260,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/us-tent.jpg",
                             Market = "US",
                             Title = "Kayak",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
@@ -253,6 +272,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/us-camera.jpg",
                             Market = "US",
                             Title = "Bike",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
@@ -264,6 +284,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/us-tent.jpg",
                             Market = "US",
                             Title = "Grill",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
@@ -275,6 +296,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/us-camera.jpg",
                             Market = "US",
                             Title = "Speaker",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000002")
                         },
                         new
@@ -286,6 +308,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/tr-camera.jpg",
                             Market = "TR",
                             Title = "Kamera",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
@@ -297,6 +320,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/tr-tent.jpg",
                             Market = "TR",
                             Title = "Çadır",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
@@ -308,6 +332,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/tr-camera.jpg",
                             Market = "TR",
                             Title = "Drone",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
@@ -319,6 +344,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/tr-tent.jpg",
                             Market = "TR",
                             Title = "Tripod",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
@@ -330,6 +356,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/tr-camera.jpg",
                             Market = "TR",
                             Title = "Projeksiyon",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
@@ -341,6 +368,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/tr-tent.jpg",
                             Market = "TR",
                             Title = "Kano",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
@@ -352,6 +380,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/tr-camera.jpg",
                             Market = "TR",
                             Title = "Bisiklet",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
@@ -363,6 +392,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/tr-tent.jpg",
                             Market = "TR",
                             Title = "Mangal",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
@@ -374,6 +404,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/tr-camera.jpg",
                             Market = "TR",
                             Title = "Hoparlör",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000003")
                         },
                         new
@@ -385,6 +416,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/ru-camera.jpg",
                             Market = "RU",
                             Title = "Камера",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
@@ -396,6 +428,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/ru-tent.jpg",
                             Market = "RU",
                             Title = "Палатка",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
@@ -407,6 +440,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/ru-camera.jpg",
                             Market = "RU",
                             Title = "Дрон",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
@@ -418,6 +452,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/ru-tent.jpg",
                             Market = "RU",
                             Title = "Штатив",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
@@ -429,6 +464,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/ru-camera.jpg",
                             Market = "RU",
                             Title = "Проектор",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
@@ -440,6 +476,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/ru-tent.jpg",
                             Market = "RU",
                             Title = "Каяк",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
@@ -451,6 +488,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/ru-camera.jpg",
                             Market = "RU",
                             Title = "Велосипед",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
@@ -462,6 +500,7 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/ru-tent.jpg",
                             Market = "RU",
                             Title = "Гриль",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         },
                         new
@@ -473,8 +512,44 @@ namespace Catalog.Api.Data.Migrations
                             ImageUrl = "/items/ru-camera.jpg",
                             Market = "RU",
                             Title = "Колонка",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
                             VendorId = new Guid("aaaaaaaa-0000-0000-0000-000000000004")
                         });
+                });
+
+            modelBuilder.Entity("Catalog.Api.Outbox.CatalogOutboxMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Attempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<string>("Payload")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("outbox", (string)null);
                 });
 #pragma warning restore 612, 618
         }

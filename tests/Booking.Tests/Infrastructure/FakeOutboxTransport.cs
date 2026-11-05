@@ -1,4 +1,4 @@
-using Booking.Api.Outbox;
+using Kirala.Messaging.Outbox;
 
 namespace Booking.Tests.Infrastructure;
 

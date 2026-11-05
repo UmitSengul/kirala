@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json;
-using Booking.Api.Outbox;
+using Kirala.Messaging.Outbox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using RabbitMQ.Client;

@@ -1,5 +1,8 @@
+using System.Diagnostics.Metrics;
 using Catalog.Api.Data;
 using Catalog.Api.Items;
+using Catalog.Api.Outbox;
+using Kirala.Messaging.Outbox;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -13,6 +16,25 @@ builder.Services.AddDbContext<CatalogDbContext>((services, options) =>
 
     options.UseNpgsql(connectionString);
 });
+
+builder.Services.AddSingleton(TimeProvider.System);
+
+// D-P4-1: paylaşılan yayıncı. Catalog kendi outbox'ını kendi EF sorgusuyla okur.
+// Outbox:Enabled=false iken arka plan döngüsü çalışmaz; test host'ları bunu kullanır.
+builder.Services.AddMetrics();
+builder.Services.Configure<OutboxOptions>(builder.Configuration.GetSection(OutboxOptions.SectionName));
+builder.Services.PostConfigure<OutboxOptions>(options => options.ConnectionName = "catalog-outbox");
+builder.Services.AddSingleton(services => new Kirala.Messaging.Outbox.OutboxMetrics(
+    services.GetRequiredService<IMeterFactory>(),
+    services.GetRequiredService<IServiceScopeFactory>(),
+    services.GetRequiredService<TimeProvider>(),
+    "Kirala.Catalog"));
+builder.Services.AddSingleton<IOutboxTransport, RabbitMqOutboxTransport>();
+builder.Services.AddScoped<IOutboxSource, CatalogOutboxSource>();
+
+// D-P4-3: seed ürün + item.upserted olaylarını aynı transaction'da yazar (CatalogSeed:Enabled).
+builder.Services.AddHostedService<CatalogSeederService>();
+builder.Services.AddHostedService<OutboxDispatcher>();
 
 var app = builder.Build();
 

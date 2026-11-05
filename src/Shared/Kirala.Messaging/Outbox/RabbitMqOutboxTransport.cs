@@ -1,25 +1,31 @@
 using System.Text;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
 
-namespace Payment.Api.Outbox;
+namespace Kirala.Messaging.Outbox;
 
 /// <summary>
-/// D-P5-7: tek uzun ömürlü bağlantı, <c>kirala.events</c> topic/durable exchange, publisher confirms.
-/// Kuyruk açmaz (kuyruk sahibi tüketicidir); gövde DB'deki JSON'un UTF-8 baytları olarak aynen gider.
-/// Bağlantı koparsa üstel geri çekilmeyle (1→30 sn) yeniden bağlanır; onay yoksa satır yayınlanmamış kalır.
+/// D-P3b-2/3/7/D-P4-1: tek uzun ömürlü bağlantı, <c>kirala.events</c> topic/durable exchange,
+/// publisher confirms. Kuyruk açmaz (kuyruk sahibi tüketicidir); gövde DB'deki JSON'un UTF-8
+/// baytları olarak aynen gider. Bağlantı koparsa üstel geri çekilmeyle (1→30 sn) yeniden bağlanır;
+/// onay yoksa satır yayınlanmamış kalır.
 /// </summary>
 public sealed class RabbitMqOutboxTransport : IOutboxTransport, IAsyncDisposable
 {
     public const string ExchangeName = "kirala.events";
 
     private const string DefaultUri = "amqp://guest:guest@localhost:5672/";
+    private const string DefaultConnectionName = "kirala-outbox";
     private static readonly TimeSpan ConfirmTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan InitialReconnectDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(30);
 
     private readonly IConfiguration _configuration;
-    private readonly TimeProvider _timeProvider;
     private readonly ILogger<RabbitMqOutboxTransport> _logger;
+    private readonly string _connectionName;
+    private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private IConnection? _connection;
@@ -28,14 +34,39 @@ public sealed class RabbitMqOutboxTransport : IOutboxTransport, IAsyncDisposable
     private TimeSpan _reconnectDelay = InitialReconnectDelay;
     private bool _disposed;
 
+    /// <summary>Doğrudan kullanan testler için: bağlantı adı varsayılan kalır.</summary>
     public RabbitMqOutboxTransport(
         IConfiguration configuration,
         TimeProvider timeProvider,
         ILogger<RabbitMqOutboxTransport> logger)
+        : this(configuration, timeProvider, logger, DefaultConnectionName)
+    {
+    }
+
+    /// <summary>DI yolu: servis başına <see cref="OutboxOptions.ConnectionName"/> kullanılır.</summary>
+    public RabbitMqOutboxTransport(
+        IConfiguration configuration,
+        TimeProvider timeProvider,
+        ILogger<RabbitMqOutboxTransport> logger,
+        IOptions<OutboxOptions> options)
+        : this(
+            configuration,
+            timeProvider,
+            logger,
+            options.Value.ConnectionName is { Length: > 0 } name ? name : DefaultConnectionName)
+    {
+    }
+
+    private RabbitMqOutboxTransport(
+        IConfiguration configuration,
+        TimeProvider timeProvider,
+        ILogger<RabbitMqOutboxTransport> logger,
+        string connectionName)
     {
         _configuration = configuration;
         _timeProvider = timeProvider;
         _logger = logger;
+        _connectionName = connectionName;
     }
 
     public async Task PublishAsync(string type, string payloadJson, CancellationToken cancellationToken)
@@ -44,7 +75,7 @@ public sealed class RabbitMqOutboxTransport : IOutboxTransport, IAsyncDisposable
 
         var channel = _channel ?? throw new OutboxPublishException("RabbitMQ kanalı hazır değil.");
 
-        // Onay 5 sn içinde gelmezse tur biter; satır published_at null kalır.
+        // Onay 5 sn içinde gelmezse tur biter; satır published_at null kalır (D-P3b-3).
         using var confirmTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         confirmTimeout.CancelAfter(ConfirmTimeout);
 
@@ -125,7 +156,7 @@ public sealed class RabbitMqOutboxTransport : IOutboxTransport, IAsyncDisposable
                     AutomaticRecoveryEnabled = false,
                 };
 
-                _connection = await factory.CreateConnectionAsync("payment-outbox", cancellationToken);
+                _connection = await factory.CreateConnectionAsync(_connectionName, cancellationToken);
                 _channel = await _connection.CreateChannelAsync(
                     new CreateChannelOptions(
                         publisherConfirmationsEnabled: true,
