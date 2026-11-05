@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- BackgroundService, IConfiguration, ILogger, IMeterFactory: ASP.NET Core paylaşımlı çatı. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- D-P4-1: Booking/Payment/Catalog aynı istemciyi kullanır; sürüm merkezi Directory.Packages.props'ta. -->
+    <PackageReference Include="RabbitMQ.Client" />
+  </ItemGroup>
+
+</Project>

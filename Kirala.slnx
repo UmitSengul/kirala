@@ -3,6 +3,9 @@
   <Folder Name="/src/Contracts/">
     <Project Path="src/Contracts/Kirala.Contracts.Availability/Kirala.Contracts.Availability.csproj" />
   </Folder>
+  <Folder Name="/src/Shared/">
+    <Project Path="src/Shared/Kirala.Messaging/Kirala.Messaging.csproj" />
+  </Folder>
   <Folder Name="/src/Services/" />
   <Folder Name="/src/Services/Availability/">
     <Project Path="src/Services/Availability/Availability.Api/Availability.Api.csproj" />
@@ -20,6 +23,7 @@
     <Project Path="tests/Availability.Tests/Availability.Tests.csproj" />
     <Project Path="tests/Booking.Tests/Booking.Tests.csproj" />
     <Project Path="tests/Catalog.Tests/Catalog.Tests.csproj" />
+    <Project Path="tests/Kirala.Messaging.Tests/Kirala.Messaging.Tests.csproj" />
     <Project Path="tests/Payment.Tests/Payment.Tests.csproj" />
   </Folder>
 </Solution>

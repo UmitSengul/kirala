@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Payment.Api.Outbox;
+using Kirala.Messaging.Outbox;
 using Payment.Api.Payments;
 using Payment.Api.Providers;
 using Payment.Tests.Infrastructure;

@@ -2,6 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Payment.Api.Data;
 using Payment.Api.Outbox;
 using Payment.Api.Payments;
+using Kirala.Messaging.Outbox;
+using PaymentOutboxMetrics = Payment.Api.Outbox.OutboxMetrics;
+using SharedOutboxMetrics = Kirala.Messaging.Outbox.OutboxMetrics;
 using Payment.Api.Providers;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -23,8 +26,16 @@ builder.Services.AddScoped<PaymentService>();
 // Outbox:Enabled=false iken arka plan döngüsü çalışmaz; test host'ları bunu kullanır.
 builder.Services.AddMetrics();
 builder.Services.Configure<OutboxOptions>(builder.Configuration.GetSection(OutboxOptions.SectionName));
+builder.Services.PostConfigure<OutboxOptions>(options =>
+{
+    options.ConnectionName = "payment-outbox";
+    // D-P5-7 davranışı: başarısız turdan sonra 1 sn bekle (Booking poll aralığını kullanır).
+    options.FailureBackoffSeconds = 1;
+});
+builder.Services.AddSingleton<PaymentOutboxMetrics>();
+builder.Services.AddSingleton<SharedOutboxMetrics>(services => services.GetRequiredService<PaymentOutboxMetrics>());
 builder.Services.AddSingleton<IOutboxTransport, RabbitMqOutboxTransport>();
-builder.Services.AddSingleton<OutboxMetrics>();
+builder.Services.AddScoped<IOutboxSource, PaymentOutboxSource>();
 builder.Services.AddHostedService<OutboxDispatcher>();
 
 // D-P5-1: mod host kurulurken (Build sonrası, ilk istekten önce) doğrulanır.

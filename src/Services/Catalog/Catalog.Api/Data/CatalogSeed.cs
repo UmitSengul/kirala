@@ -1,4 +1,8 @@
+using System.Security.Cryptography;
+using System.Text;
 using Catalog.Api.Items;
+using Catalog.Api.Outbox;
+using Microsoft.EntityFrameworkCore;
 
 namespace Catalog.Api.Data;
 
@@ -6,9 +10,9 @@ namespace Catalog.Api.Data;
 /// P1 tohum verisi. Kimlikler sabittir: testler ve yerel ortam aynı veriyi görür.
 /// Her pazarda 9 ürün: sayfalama (6 + 3) gerçek veriyle gösterilebilsin.
 /// </summary>
-internal static class CatalogSeed
+public static class CatalogSeed
 {
-    private static readonly DateTimeOffset SeededAt = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    public static readonly DateTimeOffset SeededAt = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     // P3-C: pazar başına tek demo satıcı. Gerçek satıcı yönetimi kapsam dışı; GUID'ler sabittir
     // ki testler, yerel ortam ve booking-confirmed.v1 olayı aynı satıcıyı görsün.
@@ -26,7 +30,7 @@ internal static class CatalogSeed
         _ => throw new ArgumentOutOfRangeException(nameof(market), market, "Bilinmeyen pazar."),
     };
 
-    internal static readonly Item[] Items =
+    public static readonly Item[] Items =
     [
         Item("11111111-1111-1111-1111-111111111101", "DE", "Kamera", 45.00m, "EUR", "/items/de-camera.jpg"),
         Item("11111111-1111-1111-1111-111111111102", "DE", "Çadır", 18.00m, "EUR", "/items/de-tent.jpg"),
@@ -85,6 +89,84 @@ internal static class CatalogSeed
             Amount = amount,
             Currency = currency,
             CreatedAt = SeededAt,
+            UpdatedAt = SeededAt,
             ImageUrl = imageUrl,
         };
+
+    /// <summary>
+    /// D-P4-3: seed ürünleri eksikse ekler ve her ürün için <c>item.upserted</c> olayını
+    /// <b>aynı</b> <see cref="DbContext.SaveChangesAsync(CancellationToken)"/> içinde outbox'a yazar.
+    /// Idempotenttir: deterministik <c>eventId</c> sayesinde ikinci çalıştırma yeni olay üretmez.
+    /// </summary>
+    /// <returns>Yazılan olay sayısı.</returns>
+    public static async Task<int> SeedAsync(
+        CatalogDbContext db,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        // Olayın üretim anı ile ürünün değişiklik anı ayrıdır (D-P4-2): occurredAt = now,
+        // payload.updatedAt = ürünün kaynak sistemdeki son değişikliği (seed'de SeededAt).
+        var occurredAt = timeProvider.GetUtcNow();
+        var seedIds = Items.Select(item => item.Id).ToArray();
+        var existingItems = await db.Items
+            .Where(item => seedIds.Contains(item.Id))
+            .ToDictionaryAsync(item => item.Id, cancellationToken);
+
+        var seedEventIds = Items.ToDictionary(item => item.Id, item => SeedEventId(item.Id));
+        var eventIds = seedEventIds.Values.ToArray();
+        var existingEventIds = await db.OutboxMessages
+            .Where(message => eventIds.Contains(message.Id))
+            .Select(message => message.Id)
+            .ToListAsync(cancellationToken);
+        var existingEvents = existingEventIds.ToHashSet();
+
+        var events = new List<CatalogOutboxMessage>();
+
+        foreach (var seed in Items)
+        {
+            Item item;
+            if (existingItems.TryGetValue(seed.Id, out var stored))
+            {
+                item = stored;
+            }
+            else
+            {
+                item = seed;
+                db.Items.Add(seed);
+            }
+
+            var eventId = seedEventIds[seed.Id];
+            if (existingEvents.Contains(eventId))
+            {
+                continue;
+            }
+
+            var envelope = ItemUpsertedEvent.Create(eventId, item, traceId: "seed", occurredAt);
+            events.Add(new CatalogOutboxMessage
+            {
+                Id = eventId,
+                Type = ItemUpsertedEvent.Type,
+                Payload = ItemUpsertedEvent.Serialize(envelope),
+                OccurredAt = occurredAt,
+                Attempts = 0,
+            });
+        }
+
+        if (events.Count > 0)
+        {
+            db.OutboxMessages.AddRange(events);
+        }
+
+        // Ürünler ve olaylar tek SaveChanges/transaction: biri yazılıp diğeri yazılmadan kalamaz (AC-1).
+        await db.SaveChangesAsync(cancellationToken);
+        return events.Count;
+    }
+
+    /// <summary>Seed olaylarının deterministik kimliği; seed'in idempotent kalmasını sağlar.</summary>
+    public static Guid SeedEventId(Guid itemId)
+    {
+        var hash = SHA256.HashData(
+            Encoding.UTF8.GetBytes($"kirala.catalog.item.upserted.v1:{itemId:N}"));
+        return new Guid(hash.AsSpan(0, 16));
+    }
 }

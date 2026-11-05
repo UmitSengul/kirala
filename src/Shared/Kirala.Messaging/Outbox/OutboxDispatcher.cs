@@ -1,14 +1,15 @@
-using Booking.Api.Booking;
-using Booking.Api.Data;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace Booking.Api.Outbox;
+namespace Kirala.Messaging.Outbox;
 
 /// <summary>
-/// D-P3b-3/6/7: outbox satırlarını <c>occurred_at</c> sırasıyla yayınlar.
+/// D-P3b-3/6/7/D-P4-1: outbox satırlarını <c>occurred_at</c> sırasıyla yayınlar.
 /// İş mantığı test edilebilir <see cref="RunOnceAsync"/>'te; <see cref="BackgroundService"/> yalnız döngüdür.
 /// <c>published_at</c> yalnız publisher confirm sonrası, başarılan satırlar için tek update ile yazılır.
+/// Dispatcher servise özgü EF bilmez: satırları <see cref="IOutboxSource"/> üzerinden okur/işaretler.
 /// </summary>
 public sealed class OutboxDispatcher(
     IServiceScopeFactory scopeFactory,
@@ -25,16 +26,9 @@ public sealed class OutboxDispatcher(
         var settings = options.Value;
 
         await using var scope = scopeFactory.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<BookingDbContext>();
+        var source = scope.ServiceProvider.GetRequiredService<IOutboxSource>();
 
-        var batch = await db.OutboxMessages
-            .AsNoTracking()
-            .Where(message => message.PublishedAt == null)
-            .OrderBy(message => message.OccurredAt)
-            .ThenBy(message => message.Id)
-            .Take(settings.BatchSize)
-            .ToListAsync(cancellationToken);
-
+        var batch = await source.ReadBatchAsync(settings.BatchSize, cancellationToken);
         if (batch.Count == 0)
         {
             return 0;
@@ -50,6 +44,8 @@ public sealed class OutboxDispatcher(
             }
             catch (OutboxPublishException exception)
             {
+                await RecordFailureAsync(source, message.Id, cancellationToken);
+
                 // Head-of-line: sonraki satırlar bu turda denenmez, sıra korunur.
                 logger.LogWarning(
                     exception,
@@ -70,13 +66,10 @@ public sealed class OutboxDispatcher(
 
         // Onay sonrası işaretleme: yayınlananlar tek update'te yazılır (D-P3b-3).
         var publishedAt = timeProvider.GetUtcNow();
-        var ids = published.Select(message => message.Id).ToArray();
-
-        await db.OutboxMessages
-            .Where(message => ids.Contains(message.Id) && message.PublishedAt == null)
-            .ExecuteUpdateAsync(
-                setters => setters.SetProperty(message => message.PublishedAt, publishedAt),
-                cancellationToken);
+        await source.MarkPublishedAsync(
+            published.Select(message => message.Id).ToArray(),
+            publishedAt,
+            cancellationToken);
 
         return published.Count;
     }
@@ -93,6 +86,8 @@ public sealed class OutboxDispatcher(
 
         while (!stoppingToken.IsCancellationRequested)
         {
+            var failed = false;
+
             try
             {
                 var published = await RunOnceAsync(stoppingToken);
@@ -108,20 +103,38 @@ public sealed class OutboxDispatcher(
             catch (Exception exception)
             {
                 // D-P3b-7: arka plan hatası host'u düşürmez; sonraki tur yeniden dener.
+                failed = true;
                 logger.LogError(exception, "outbox.dispatcher.round_failed");
             }
 
             try
             {
-                await Task.Delay(
-                    TimeSpan.FromSeconds(settings.PollIntervalSeconds),
-                    timeProvider,
-                    stoppingToken);
+                var delay = failed && settings.FailureBackoffSeconds > 0
+                    ? TimeSpan.FromSeconds(settings.FailureBackoffSeconds)
+                    : TimeSpan.FromSeconds(settings.PollIntervalSeconds);
+
+                await Task.Delay(delay, timeProvider, stoppingToken);
             }
             catch (OperationCanceledException)
             {
                 break;
             }
+        }
+    }
+
+    private async Task RecordFailureAsync(
+        IOutboxSource source,
+        Guid eventId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await source.RecordFailureAsync(eventId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // Deneme sayacı yalnız teşhis içindir; kaydı yazamamak yayın turunu gizlemez.
+            logger.LogWarning(exception, "outbox.failure.record_failed id={EventId}", eventId);
         }
     }
 }

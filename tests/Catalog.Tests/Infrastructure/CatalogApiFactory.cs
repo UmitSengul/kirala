@@ -4,7 +4,10 @@ using Microsoft.Extensions.Configuration;
 
 namespace Catalog.Tests.Infrastructure;
 
-/// <summary>API host'unu test veritabanına yönlendirir; başka hiçbir konfigürasyonu değiştirmez.</summary>
+/// <summary>
+/// API host'unu test veritabanına yönlendirir. Arka plan yayıncısı ve seed kapalıdır:
+/// outbox testleri kendi dispatcher'larını/seed'lerini doğrudan çalıştırır (D-P4-1).
+/// </summary>
 public sealed class CatalogApiFactory(string connectionString) : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -13,6 +16,8 @@ public sealed class CatalogApiFactory(string connectionString) : WebApplicationF
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Catalog"] = connectionString,
+                ["Outbox:Enabled"] = "false",
+                ["CatalogSeed:Enabled"] = "false",
             }));
     }
 }

@@ -25,6 +25,12 @@ public sealed class Item
     public required DateTimeOffset CreatedAt { get; init; }
 
     /// <summary>
+    /// Ürünün son değişiklik zamanı (D-P4-2). <c>item.upserted</c> olayı bunu taşır; tüketici
+    /// daha eski olayı yok sayar. Seed'de <c>created_at</c> ile aynı değerdir.
+    /// </summary>
+    public DateTimeOffset UpdatedAt { get; init; }
+
+    /// <summary>
     /// Kart görseli. Şimdilik web uygulamasındaki statik yol (<c>/items/...</c>);
     /// ürün fotoğrafları MinIO'ya taşındığında mutlak adres olacak.
     /// </summary>

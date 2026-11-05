@@ -6,6 +6,9 @@ using Booking.Api.Data;
 using System.Net.Http;
 using Booking.Api.Outbox;
 using Booking.Api.Reaper;
+using Kirala.Messaging.Outbox;
+using BookingOutboxMetrics = Booking.Api.Outbox.OutboxMetrics;
+using SharedOutboxMetrics = Kirala.Messaging.Outbox.OutboxMetrics;
 using Grpc.Net.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,8 +34,11 @@ builder.Services.AddScoped<BookingService>();
 // Test host'ları bunu kullanır; testler OutboxDispatcher.RunOnceAsync'i doğrudan çağırır.
 builder.Services.AddMetrics();
 builder.Services.Configure<OutboxOptions>(builder.Configuration.GetSection(OutboxOptions.SectionName));
+builder.Services.PostConfigure<OutboxOptions>(options => options.ConnectionName = "booking-outbox");
+builder.Services.AddSingleton<BookingOutboxMetrics>();
+builder.Services.AddSingleton<SharedOutboxMetrics>(services => services.GetRequiredService<BookingOutboxMetrics>());
 builder.Services.AddSingleton<IOutboxTransport, RabbitMqOutboxTransport>();
-builder.Services.AddSingleton<OutboxMetrics>();
+builder.Services.AddScoped<IOutboxSource, BookingOutboxSource>();
 builder.Services.AddHostedService<OutboxDispatcher>();
 
 // D-P5-4/D-P5-8: Payment HTTP istemcisi. Mod, test yapılandırması da görülsün diye
