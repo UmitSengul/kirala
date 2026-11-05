@@ -66,7 +66,7 @@
   `http://10.200.0.2:8080/*` ekle (nginx üzerinden compose web; tarayıcı laptop'tan 10.200.0.2:8080'e
   gider). Mevcut `localhost:3000` ve `*.kirala.test` korunur. Realm dosyası değişikliği ancak
   `keycloak-smoke.sh` PUT'u ile canlıya uygulanır (lead yapar).
-- `deploy/compose/compose.yaml` `web`: `AUTH_URL=http://localhost:8080`,
+- `deploy/compose/compose.yaml` `web`: `AUTH_URL=http://10.200.0.2:8080` (tarayıcı laptop'tan nginx'e bu adresten gider),
   `AUTH_KEYCLOAK_ISSUER=http://keycloak:8081/realms/kirala`, `AUTH_CLIENT_ID=kirala-web`,
   `AUTH_AUTHORIZE_URL=http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/auth`,
   `AUTH_TOKEN_URL=http://keycloak:8081/realms/kirala/protocol/openid-connect/token`,
