@@ -1,6 +1,9 @@
+using Booking.Api.Booking;
+using Booking.Api.Booking.Clients;
 using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
+using Grpc.Net.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -18,14 +21,33 @@ builder.Services.AddDbContext<BookingDbContext>((services, options) =>
 });
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<BookingService>();
 
 // D-P3-3: mod host kurulurken (Build sonrası, ilk istekten önce) doğrulanır.
 builder.Services.AddSingleton<IPaymentGateway>(services => PaymentGatewayFactory.Create(
     services.GetRequiredService<IConfiguration>(),
     services.GetRequiredService<IHostEnvironment>()));
 
-// NOT: ICatalogClient ve IAvailabilityGateway gerçek istemcileri A2'de eklenir.
-// Bu paket HTTP yüzeyi ve gerçek dış istemci yazmaz (port + test fake'i).
+// P3-A2 gerçek istemciler. D-P3-10 zaman bütçeleri: Catalog 3 sn, Availability 2 sn (çağrı başına).
+// Taban adresler yapılandırılmamışsa yerel varsayılana düşer; compose/Development açar.
+builder.Services.AddHttpClient<ICatalogClient, CatalogHttpClient>((services, client) =>
+{
+    var configuration = services.GetRequiredService<IConfiguration>();
+    var baseUrl = configuration["Catalog:BaseUrl"] ?? "http://localhost:8080";
+
+    client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
+    client.Timeout = TimeSpan.FromSeconds(3);
+});
+
+builder.Services.AddSingleton<GrpcChannel>(services =>
+{
+    var configuration = services.GetRequiredService<IConfiguration>();
+    var address = configuration["Availability:GrpcAddress"] ?? "http://localhost:5081";
+
+    return GrpcChannel.ForAddress(address);
+});
+builder.Services.AddSingleton<IAvailabilityGateway, AvailabilityGrpcGateway>();
+
 var app = builder.Build();
 
 // Validation must run before the server starts; invalid mode fails startup, not the first request.
@@ -39,6 +61,7 @@ if (app.Configuration.GetValue<bool>("MigrateOnStartup"))
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapBookingEndpoints();
 
 app.Run();
 
