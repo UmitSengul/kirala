@@ -29,7 +29,9 @@
    `BookingSagaStore.FindAsync(id, customerId)` yolu korunur).
 4. **`appsettings.json`:** `Auth` bölümü (Issuer boş → Development'ta açıklayıcı startup hatası;
    compose/laptop env ile dolar). Compose `booking` servisine `Auth__Issuer` + `Auth__Audience`.
-5. **Compose `keycloak`:** `KC_HOSTNAME: http://keycloak:8081` (D-P6-6: tek `iss`, iç adres). Compose `booking` `Auth__Issuer: http://keycloak:8081/realms/kirala`.
+5. **Compose `keycloak`:** `KC_HOSTNAME` **yok** (D-P6-6 rev 3). Compose `booking`:
+   `Auth__Issuers__0: http://keycloak:8081/realms/kirala` (JWKS/discovery),
+   `Auth__Issuers__1: http://10.200.0.2:8081/realms/kirala` (tarayıcı/smoke token'ları).
 6. **Testler** (`tests/Booking.Tests`):
    - `Infrastructure/TestTokens.cs`: tek seferlik RSA 2048 anahtar çifti; `PublicKeyPem`, `Create(sub, roller, süre)`.
    - `BookingApiFactory`: `Auth:Issuer=http://test-issuer`, `Auth:Audience=kirala-api`,

@@ -317,6 +317,18 @@
 - **Çözüm:** D-P6-6 revize: Keycloak `KC_HOSTNAME=http://keycloak:8081` (token'lar hangi adresten istenirse istensin `iss` sabit; Host başlığı deneyiyle doğrulandı). Booking/BFF discovery/JWKS'i **iç** adresten, tarayıcı authorize'u **dış** adresten (`10.200.0.2:8081`) kullanır. Plan + P6-A/B paketleri güncellendi (commit `2487cbf`).
 - **Ders:** Yerel ağ varsayımlarını ölçmeden mimari karara yazma; issuer tekliği, taşıma adresinden bağımsız kurulmalı.
 
+### INC-44 — `KC_HOSTNAME` login formunu iç adrese sabitledi; tarayıcı akışı kırıldı (P6-B öncesi, lead bulgusu)
+- **Belirti:** `KC_HOSTNAME=http://keycloak:8081` ile alınan token'ın `iss`'i doğruydu (P6-A smoke PASS), ancak authorize sayfasındaki form `action` URL'si `http://keycloak:8081/login-actions/...` oldu. Laptop tarayıcısı `keycloak` adını çözemediği için BFF login akışı tamamlanamaz.
+- **Kök neden:** Keycloak `KC_HOSTNAME` yalnız `iss`'i değil, ürettiği **tüm URL'leri** (form action, redirect) sabitler. P6-A'da yalnız `iss` doğrulandığı için hata görünmedi; BFF login formu canlı denenince ortaya çıktı.
+- **Çözüm:** `KC_HOSTNAME` kaldırıldı; Keycloak isteğin host'undan `iss` üretir. Booking **iki issuer** kabul eder (`Auth:Issuers`: iç `keycloak:8081` JWKS için, dış `10.200.0.2:8081` tarayıcı/smoke için; aynı realm, ortak anahtarlar). BFF'te authorize/end_session dış, token/JWKS ortama göre. Compose `AUTH_END_SESSION_URL` de dış adres. Plan D-P6-6 rev 3, spec rev 3.
+- **Ders:** Kimlik yapılandırmasını yalnız `iss` ile değil, **tarayıcının gördüğü tüm URL'lerle** (form action, redirect, logout) doğrula; "smoke PASS" tek başına yeterli değil.
+
+### INC-45 — VPN yine koptu: 16 Booking testi 500 + psql asıldı; sebep ağdı (2026-11-06 00:20)
+- **Belirti:** P6-A2 tam süit koşusunda 16 Booking testi `InternalServerError` + `Test Collection Cleanup Failure (NpgsqlException)`; hemen ardından ssh `Connection timed out`, ping %100 kayıp, `wg0` up ama trafik yok. Ajan da 8081/5082/5080 timeout bildirdi.
+- **Kök neden:** Desktop'a giden VPN tüneli koptu (INC-40 tekrarı). Testlerin kırmızısı kod değil, altyapıydı; kısa süre önce aynı süit yeşildi.
+- **Çözüm:** Ağ dönene kadar bekle; testleri tekrar koş. Kod değişikliği yok. (Bu satır yazıldığında ağ hâlâ yok.)
+- **Ders:** Çok sayıda test aynı anda 500/DB hatası veriyorsa önce altyapıyı (ping/ssh/DB) kontrol et; tek tek teste bakmak yanıltır.
+
 ---
 
 ## 4. Açık borçlar ve riskler
@@ -356,7 +368,7 @@
 | 31 | Backfill `updatedAt = DateTimeOffset.MinValue` (Catalog REST zaman damgası döndürmüyor) | Backfill edilen ürünler "en eski" görünür; sıralama/`updatedAt` filtresi anlamsız | Catalog `ItemDto`'ya `createdAt/updatedAt` eklenmesi (sözleşme revizyonu) |
 | 32 | Search tüketicisi tek instance; DLQ replay elle | Ölçekte tek tüketici darboğaz; replay otomatik değil | P8: çoklu instance + operasyonel replay ucu (yetkili) |
 | 33 | `ClockSkew = TimeSpan.Zero` (P6-A, 1 sn geçmiş token sınırı için) | Keycloak/Booking saat kayması >0 ise geçerli token 401 olabilir | NTP/ortam kontrolü; gerekirse 30 sn skew + AC revizyonu |
-| 34 | `KC_HOSTNAME=http://keycloak:8081` (iç DNS adı) | `iss` iç ad taşır; laptop'tan doğrudan doğrulama için taşıma override'ı gerekir | P8: gerçek alan adı + TLS; sonra tek URL |
+| 34 | İki issuer (iç `keycloak:8081` + dış `10.200.0.2:8081`) | Yapılandırma iki yerde; üretimde tek alan adı olmalı | P8: gerçek alan adı + TLS; `Auth:Issuers` tek elemana iner |
 | 35 | Servisler arası kimlik yok (Booking→Payment/Availability/Catalog) | İç ağda çağrı sahtelenebilir; yalnız ağ sınırı korur | P6-C: client-credentials + audience (ayrı spec) |
 
 ---

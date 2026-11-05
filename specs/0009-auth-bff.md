@@ -96,6 +96,7 @@ başlığından), "rezervasyonlarım" listesi (Booking'de list ucu yok), sosyal 
 |---|---|---|---|
 | 1 | 2026-11-05 | İlk taslak | — |
 | 2 | 2026-11-06 | AC-8 `Confirmed` olarak düzeltildi; P6-A uygulandı (267/267 + canlı smoke) | Fake payment senkron; spec yanlış varsayım |
+| 3 | 2026-11-06 | D-P6-6 rev 3: `KC_HOSTNAME` yok, Booking iki issuer kabul eder | Login formu iç adrese sabitlenince tarayıcı kırılıyor (INC-44) |
 
 ## Definition of Done
 - [x] P6-A: AC-1…AC-9 + AC-18 testli/canlı smoke'lı ve yeşil (267/267)
