@@ -65,7 +65,7 @@ başlığından), "rezervasyonlarım" listesi (Booking'de list ucu yok), sosyal 
 | AC-5 | Kimlik token `sub`'dan gelir: `X-Customer-Id` başlığı başka bir UUID taşısa bile rezervasyonun `customer_id`'si `sub` olur | `AuthTests.AC_5_baslik_yok_sayilir` |
 | AC-6 | A token'ı ile oluşturulan rezervasyon B token'ı ile detayda/iptalde `404` (sahiplik) | `AuthTests.AC_6_baska_musteri_404` |
 | AC-7 | Aynı `Idempotency-Key` farklı `sub` ile → iki ayrı rezervasyon (201+201); aynı `sub` ile → 200 + aynı id | `AuthTests.AC_7_idempotency_musteri_bazli` |
-| AC-8 | Geçerli token + geçerli gövde akışı bozulmaz: 201, `pending_payment`, hold alınır | `AuthTests.AC_8_mutlu_yol` |
+| AC-8 | Geçerli token + geçerli gövde akışı bozulmaz: 201, `Confirmed` (fake payment senkron), hold alınır | `AuthTests.AC_8_mutlu_yol` |
 | AC-9 | `docs/contracts/openapi/booking.yaml`: üç uçta `bearerAuth`, 401/403 Problem yanıtları tanımlı | `AuthContractTests.AC_9_openapi` |
 
 ### B. BFF oturumu (P6-B)
