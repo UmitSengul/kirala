@@ -1,0 +1,19 @@
+namespace Booking.Api.Booking;
+
+/// <summary>Servis düzeyi hata kodları (HTTP eşlemesi A2'de).</summary>
+public static class BookingErrors
+{
+    public const string PeriodInvalid = "period.invalid";
+    public const string PeriodInPast = "period.in_past";
+    public const string ItemNotFound = "item.not_found";
+    public const string CatalogUnavailable = "catalog.unavailable";
+    public const string AvailabilityConflict = "availability.conflict";
+    public const string AvailabilityUnavailable = "availability.unavailable";
+    public const string PaymentDeclined = "payment.declined";
+    public const string PaymentUnavailable = "payment.unavailable";
+    public const string HoldExpired = "hold.expired";
+    public const string IdempotencyConflict = "idempotency.conflict";
+    public const string BookingNotFound = "booking.not_found";
+    public const string InvalidTransition = "booking.invalid_transition";
+    public const string CancelWindowClosed = "booking.cancel_window_closed";
+}
