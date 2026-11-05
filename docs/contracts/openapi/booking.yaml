@@ -7,6 +7,8 @@ info:
     Tüm para alanları amount + currency; tek başına sayı yok.
 servers:
   - url: https://de.kirala.local
+security:
+  - bearerAuth: []
 paths:
   /api/bookings:
     post:
@@ -38,6 +40,8 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Booking' }
         '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '410': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
@@ -55,6 +59,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
   /api/bookings/{id}/cancel:
     post:
@@ -70,8 +75,15 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Booking' }
+        '401': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Keycloak access token; `aud` = `kirala-api`, kimlik `sub` claim'inden gelir.
   responses:
     Problem:
       description: RFC 7807
