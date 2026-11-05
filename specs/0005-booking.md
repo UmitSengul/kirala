@@ -50,7 +50,7 @@ Bilinçli olarak yapılmayacak: gerçek ödeme tahsilatı (capture), iade, komis
 | AC-9 | Başka müşterinin booking'i: `GET` ve `cancel` → `404` `booking.not_found` (varlık sızdırılmaz) | `BookingAccessTests.AC_9_baska_musteri_404` |
 | AC-10 | Eksik/geçersiz başlık: `Idempotency-Key` yok/bozuk → `400`; `X-Customer-Id` yok/bozuk → `400`; `X-Market` yok → `400 market.required`, `XX` → `400 market.unknown` | `BookingValidationTests.AC_10_*` (teori) |
 | AC-11 | Atomiklik: durum değişikliği + olay + outbox aynı transaction; outbox yazımı patlarsa üçü de yok (rollback) | `BookingOutboxTests.AC_11_outbox_rollback_durumu_da_geri_alir` |
-| AC-12 | Durum makinesi: `Cancelled→Confirmed`, `Confirmed→Cancelled` (izinli), `Cancelled→Cancelled` (idempotent) dışındaki geçişler `409 booking.invalid_transition` | `BookingStateTests.AC_12_gecisler` |
+| AC-12 | Durum makinesi: izinli `PendingPayment→Confirmed`, `PendingPayment→Cancelled`, `Confirmed→Cancelled`, `Cancelled→Cancelled` (yan etkisiz); **diğer tüm** geçişler `409 booking.invalid_transition` | `BookingStateTests.AC_12_gecisler` |
 | AC-13 | Sınır değerler: 1 dk → 1 gün; 24 sa → 1 gün; 24 sa + 1 sn → 2 gün; 90 gün OK; 90 gün + 1 sn → `400`; `end<=start` → `400`; geçmiş `start` → `400` | `BookingValidationTests.AC_13_sinirlar` |
 | AC-14 | Pazar sınırı: DE pazarında US ürünü → `404 item.not_found` (Catalog 404'ü aynen); fiyat başka pazardan alınmaz | `BookingCatalogTests.AC_14_baska_pazar_urunu_404` |
 | AC-15 | Gerçek entegrasyon: gerçek Availability gRPC sunucusu (in-process kanal) + gerçek Catalog TestServer; fake yalnız ödeme portunda | `BookingIntegrationTests.AC_15_gercek_availability_ve_catalog` |
