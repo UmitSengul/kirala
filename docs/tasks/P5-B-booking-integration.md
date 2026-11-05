@@ -12,7 +12,14 @@
 ## 2. Yapılacak
 1. **`PaymentHttpClient : IPaymentGateway`** (`Booking/Clients/`): `POST authorize`, `POST capture`, `POST refund`, `POST void`; `Idempotency-Key` her çağrıda; X-Payment-Simulation **gönderilmez** (testler başlığı doğrudan Payment'a verebilsin diye Booking üzerinden geçirmeyin — gerekirse testte Payment'a ayrı istek atılır).
    - 402 → `Declined`; 5xx/timeout → `Unavailable`; 409 invalid_transition → `InvalidTransition`.
-2. **`IPaymentGateway` genişlemesi:** `RefundAsync`, `CaptureAsync` (A1'de yoktu); `PaymentOutcome`'a `Captured`, `Refunded` ekle.
+2. **`IPaymentGateway` genişlemesi.** Sonuçları **ayrı record'lara** koy (tek `PaymentOutcome`'a doldurma):
+   - `PaymentOutcome`: `Authorized(string Reference)` (gerçek modda `Reference` = Payment `paymentId`), `Declined(string Code)`, `Unavailable` (değişmez).
+   - `CaptureOutcome`: `Captured`, `Declined(string Code)`, `InvalidTransition`, `Unavailable`.
+   - `RefundOutcome`: `Refunded(string RefundId)`, `InvalidTransition`, `Unavailable`.
+   - `VoidOutcome` (mevcut): `Voided`, `NotFound`, `InvalidTransition`, `Unavailable`.
+   - Port: `CaptureAsync(string reference, string idempotencyKey, ct)`, `RefundAsync(string reference, string idempotencyKey, ct)` (rev 2: **tutar yok**, tam iade), `VoidAsync` (değişmez imza).
+   - HTTP eşlemesi: `402 → Declined`, `409 → InvalidTransition`, `404 → NotFound` (void/refund/capture), `5xx/timeout → Unavailable`.
+   - İptalde iade başarısızsa yeni hata kodu: `payment.refund_failed` → HTTP `502` (Booking `Problems`).
 3. **Saga (D-P5-2):** `CreateHold → Authorize → ConfirmHold → Capture`. Capture hatası → `Void` + `CancelReservation` + booking `Cancelled` (`capture_failed`), `503 payment.unavailable`.
 4. **İptal:** booking `Confirmed` ve `paymentReference` dolu → **önce** `Refund` (idempotent), sonra `CancelReservation`; iade hatası → `502 payment.refund_failed` ve booking `Cancelled` yine yazılır + `compensation_failed` olayı (para iadesi manuel kuyruk).
 5. **Compose:** `booking` → `Payment__BaseUrl: http://payment:8080` (**konteyner** portu; host'ta 5083), `depends_on payment: { condition: service_healthy }` (payment imajı kendi `HEALTHCHECK`'ini taşıyor), `Payments__Mode: real`. Test fake'i yalnız testlerde (`Payments:Mode=fake`).
