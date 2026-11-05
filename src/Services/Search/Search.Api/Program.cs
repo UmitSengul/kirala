@@ -6,6 +6,7 @@ using Search.Api.Backfill;
 using Search.Api.Configuration;
 using Search.Api.Data;
 using Search.Api.Events;
+using Search.Api.Items;
 using Search.Api.Metrics;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,6 +17,7 @@ builder.Services.Configure<SearchOptions>(builder.Configuration.GetSection(Searc
 builder.Services.AddMetrics();
 builder.Services.AddSingleton<MongoDbContext>();
 builder.Services.AddSingleton<ItemIndexStore>();
+builder.Services.AddSingleton<ItemSearchQueries>();
 builder.Services.AddSingleton<SearchMetrics>();
 builder.Services.AddSingleton<IConsumerObserver>(services =>
     services.GetRequiredService<SearchMetrics>());
@@ -58,6 +60,7 @@ var app = builder.Build();
 
 // P4-C compose healthcheck'i için liveness; Mongo/Rabbit bağımlılığı yok.
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapSearchEndpoints();
 app.MapAdminEndpoints();
 
 app.Run();
