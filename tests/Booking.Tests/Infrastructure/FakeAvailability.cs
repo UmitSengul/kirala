@@ -36,6 +36,12 @@ public sealed class FakeAvailability : IAvailabilityGateway
 
     public Guid? LastCancelReservationBookingId { get; private set; }
 
+    /// <summary>
+    /// Yarış testi kancası (AC-6): ilk <c>CancelReservation</c> çağrısından önce bir kez çalışır
+    /// (müşteri iptali gibi başka bir yolun önce commit etmesini taklit eder).
+    /// </summary>
+    public Func<CancellationToken, Task>? BeforeCancelReservation { get; set; }
+
     public Task<HoldOutcome> CreateHoldAsync(
         Guid itemId,
         DateTimeOffset start,
@@ -144,12 +150,19 @@ public sealed class FakeAvailability : IAvailabilityGateway
     }
 
     /// <summary>D-P3-13: onaylı rezervasyonu (veya held kaydı) iptal eder; booking_id uyuşmazsa NotFound.</summary>
-    public Task<CancelOutcome> CancelReservationAsync(
+    public async Task<CancelOutcome> CancelReservationAsync(
         Guid holdId,
         Guid bookingId,
         string reason,
         CancellationToken cancellationToken = default)
     {
+        // AC-6: yarış kancası yalnız bir kez; iç içe çağrı (müşteri iptali) kancayı yeniden tetiklemez.
+        if (BeforeCancelReservation is { } hook)
+        {
+            BeforeCancelReservation = null;
+            await hook(cancellationToken);
+        }
+
         Interlocked.Increment(ref _cancelReservationCalls);
 
         lock (_gate)
@@ -160,7 +173,7 @@ public sealed class FakeAvailability : IAvailabilityGateway
 
         if (FailCancelReservation)
         {
-            return Task.FromResult<CancelOutcome>(new CancelOutcome.Unavailable());
+            return new CancelOutcome.Unavailable();
         }
 
         lock (_gate)
@@ -169,18 +182,18 @@ public sealed class FakeAvailability : IAvailabilityGateway
 
             if (hold is null || hold.State == HoldState.Released)
             {
-                return Task.FromResult<CancelOutcome>(new CancelOutcome.NotFound());
+                return new CancelOutcome.NotFound();
             }
 
             if (hold.State == HoldState.Confirmed
                 && hold.BookingId is { } confirmedBooking
                 && confirmedBooking != bookingId)
             {
-                return Task.FromResult<CancelOutcome>(new CancelOutcome.NotFound());
+                return new CancelOutcome.NotFound();
             }
 
             hold.State = HoldState.Released;
-            return Task.FromResult<CancelOutcome>(new CancelOutcome.Cancelled());
+            return new CancelOutcome.Cancelled();
         }
     }
 

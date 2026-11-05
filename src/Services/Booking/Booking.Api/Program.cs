@@ -4,6 +4,7 @@ using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
 using Booking.Api.Outbox;
+using Booking.Api.Reaper;
 using Grpc.Net.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -56,6 +57,12 @@ builder.Services.AddSingleton<GrpcChannel>(services =>
     return GrpcChannel.ForAddress(address);
 });
 builder.Services.AddSingleton<IAvailabilityGateway, AvailabilityGrpcGateway>();
+
+// P3b-B reaper (D-P3b-4/6): Reaper:Enabled=false iken arka plan döngüsü çalışmaz.
+// Test host'ları bunu kullanır; testler PendingBookingReaper.RunOnceAsync'i doğrudan çağırır.
+builder.Services.Configure<ReaperOptions>(builder.Configuration.GetSection(ReaperOptions.SectionName));
+builder.Services.AddSingleton<PendingBookingReaper>();
+builder.Services.AddHostedService<PendingBookingReaperService>();
 
 var app = builder.Build();
 

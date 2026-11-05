@@ -65,12 +65,13 @@ internal sealed class BookingCompensator(
     }
 
     /// <summary>
-    /// D-P3-13: müşteri iptalinde <c>CancelReservation</c> çağrılır. <c>NotFound</c> yan etkisizdir
-    /// (zaten iptal/başka booking); <c>Unavailable</c> telafi hatası olarak kaydedilir.
+    /// D-P3-13: iptal (müşteri veya reaper) için <c>CancelReservation</c> çağrılır. <c>NotFound</c> yan
+    /// etkisizdir (zaten iptal/başka booking); <c>Unavailable</c> telafi hatası olarak kaydedilir.
     /// </summary>
     public async Task<List<CompensationFailure>> CancelReservationAsync(
         Guid bookingId,
         Guid holdId,
+        string reason,
         CancellationToken cancellationToken)
     {
         var failures = new List<CompensationFailure>();
@@ -78,7 +79,7 @@ internal sealed class BookingCompensator(
         try
         {
             var outcome = await availability.CancelReservationAsync(
-                holdId, bookingId, CancellationReasons.CustomerCancelled, cancellationToken);
+                holdId, bookingId, reason, cancellationToken);
 
             if (outcome is CancelOutcome.Unavailable)
             {

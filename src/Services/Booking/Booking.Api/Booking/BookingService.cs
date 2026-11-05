@@ -71,7 +71,13 @@ public sealed class BookingService(
         }
 
         var traceId = TraceId.New();
-        var committed = await _store.CommitCancellationAsync(booking, now, traceId, cancellationToken);
+        var committed = await _store.CommitCancellationAsync(
+            booking,
+            CancellationReasons.CustomerCancelled,
+            [BookingStatus.PendingPayment, BookingStatus.Confirmed],
+            now,
+            traceId,
+            cancellationToken);
 
         if (!committed)
         {
@@ -88,7 +94,7 @@ public sealed class BookingService(
         if (booking.HoldId is { } holdId)
         {
             var failures = await _compensator.CancelReservationAsync(
-                booking.Id, holdId, cancellationToken);
+                booking.Id, holdId, CancellationReasons.CustomerCancelled, cancellationToken);
 
             if (failures.Count > 0)
             {
