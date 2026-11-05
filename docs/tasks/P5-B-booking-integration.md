@@ -1,0 +1,46 @@
+# Paket P5-B — Booking'in gerçek Payment'a bağlanması (capture + iade)
+
+> Şablon: `docs/agent-brief.md`. Kararlar: D-P5-2, D-P5-4, D-P5-8.
+> **Bağımlılık: P5-A merge edilmiş olmalı.**
+
+## 1. Rol ve kapsam
+- **Rol:** Developer.
+- **Görev:** `specs/0007-payment.md` AC-13, AC-14, AC-15, AC-16.
+- **Yazma izni:** `src/Services/Booking/`, `tests/Booking.Tests/`, `deploy/compose/compose.yaml`.
+- **Okuma:** spec 0007, plan 0007, `docs/contracts/openapi/payment.yaml`, Booking'in mevcut `IPaymentGateway`, `BookingCreateSaga`, `BookingService`, `BookingCompensator`; P5-A kodu (`PaymentEndpoints`, DTO'lar).
+
+## 2. Yapılacak
+1. **`PaymentHttpClient : IPaymentGateway`** (`Booking/Clients/`): `POST authorize`, `POST capture`, `POST refund`, `POST void`; `Idempotency-Key` her çağrıda; X-Payment-Simulation **gönderilmez** (testler başlığı doğrudan Payment'a verebilsin diye Booking üzerinden geçirmeyin — gerekirse testte Payment'a ayrı istek atılır).
+   - 402 → `Declined`; 5xx/timeout → `Unavailable`; 409 invalid_transition → `InvalidTransition`.
+2. **`IPaymentGateway` genişlemesi:** `RefundAsync`, `CaptureAsync` (A1'de yoktu); `PaymentOutcome`'a `Captured`, `Refunded` ekle.
+3. **Saga (D-P5-2):** `CreateHold → Authorize → ConfirmHold → Capture`. Capture hatası → `Void` + `CancelReservation` + booking `Cancelled` (`capture_failed`), `503 payment.unavailable`.
+4. **İptal:** booking `Confirmed` ve `paymentReference` dolu → **önce** `Refund` (idempotent), sonra `CancelReservation`; iade hatası → `502 payment.refund_failed` ve booking `Cancelled` yine yazılır + `compensation_failed` olayı (para iadesi manuel kuyruk).
+5. **Compose:** `booking` → `Payment__BaseUrl: http://payment:5080`, `depends_on payment: service_healthy`; `Payments__Mode: real`. Test fake'i yalnız testlerde (`Payments:Mode=fake`).
+6. **`Payments:Mode` doğrulaması:** `real` iken `Payment:BaseUrl` zorunlu (yoksa startup hatası); `fake` + Production → startup hatası (mevcut desen).
+
+## 3. Testler
+- AC-13: gerçek Payment TestServer (`WebApplicationFactory<paymentapi::Program>`, kendi geçici DB'si) + gerçek Availability/Catalog; Booking create → `Confirmed`, Payment `Captured`, Booking `paymentReference` = paymentId.
+- AC-14: Payment'a `X-Payment-Simulation: timeout` nasıl enjekte edilir? **Test kancası:** `PaymentApiFactory` istemcisine varsayılan başlık ekleyen `HttpMessageHandler` (yalnız test) — Booking istemcisi başlığı geçirmez, test delegating handler ile ekler. Capture hatası → void + hold serbest + booking `Cancelled` + `503`.
+- AC-15: iptal → Payment'ta `Refunded` + refund satırı; ikinci iptal → tek refund (Payment `refunds` sayısı 1), booking 200.
+- AC-16: `Payment:BaseUrl` ölü port → `503 payment.unavailable`, Availability'de hold açık kalmaz.
+- Mevcut 75 Booking testi korunur; `BookingCreateTests` fake ile aynen geçmeli (fake `IPaymentGateway` korunur).
+
+## 4. Kapılar
+```bash
+dotnet build src/Services/Booking/Booking.Api/Booking.Api.csproj
+dotnet test tests/Booking.Tests/Booking.Tests.csproj -v q --nologo
+```
+Mevcut Booking testleri + A2'nin gerçek entegrasyon testi (AC-15 spec 0005) yeşil kalmalı.
+
+## 5. Durma koşulları (Kural 0)
+Payment sözleşmesi ile Booking beklentisi çelişirse, iade sırası belirsizse, kapsam dışı dosya → **dur ve sor** (en fazla 3 soru).
+
+## 6. Rapor
+```
+Değişen dosyalar:
+AC↔test:
+build:
+test:
+Compose:
+Açık sorular/riskler:
+```

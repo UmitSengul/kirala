@@ -1,0 +1,161 @@
+openapi: 3.0.3
+info:
+  title: Kirala Payment API (internal)
+  version: 0.1.0
+  description: |
+    Servisler arası iç API; kullanıcı JWT'si yok (P6). Sağlayıcı simüle (P5); gerçek PSP kapsam dışı.
+    Tüm para alanları amount + currency. `Idempotency-Key` authorize/capture/refund için zorunlu.
+servers:
+  - url: http://payment:8080
+paths:
+  /api/payments/authorize:
+    post:
+      summary: Yetkilendirme (yeni ödeme)
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: X-Payment-Simulation
+          required: false
+          description: Yalnız Development; ok|decline|timeout
+          schema: { type: string, enum: [ok, decline, timeout] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bookingId, customerId, amount, currency]
+              properties:
+                bookingId: { type: string, format: uuid }
+                customerId: { type: string, format: uuid }
+                amount: { type: number, multipleOf: 0.01, minimum: 0.01, maximum: 9999999.99 }
+                currency: { type: string, enum: [USD, EUR, TRY, RUB] }
+      responses:
+        '201': { description: Yetkilendirildi, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '200': { description: Idempotent replay, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '402': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/payments/{id}:
+    get:
+      summary: Ödeme durumu
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: Ödeme, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/payments/{id}/capture:
+    post:
+      summary: Tahsilat (yalnız Authorized)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: X-Payment-Simulation
+          required: false
+          schema: { type: string, enum: [ok, decline, timeout] }
+      responses:
+        '200': { description: Tahsil edildi, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /api/payments/{id}/void:
+    post:
+      summary: Yetki iptali (yalnız Authorized)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200': { description: İptal edildi, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /api/payments/{id}/refund:
+    post:
+      summary: İade (yalnız Captured)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                amount: { type: number, multipleOf: 0.01, description: 'Boşsa tam iade' }
+                reason: { type: string, enum: [customer_cancelled, pending_timeout, other] }
+      responses:
+        '200': { description: İade edildi, content: { application/json: { schema: { $ref: '#/components/schemas/Refund' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+components:
+  responses:
+    Problem:
+      description: RFC 7807
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount: { type: number }
+        currency: { type: string, enum: [USD, EUR, TRY, RUB] }
+    Payment:
+      type: object
+      required: [id, bookingId, customerId, status, amount]
+      properties:
+        id: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        customerId: { type: string, format: uuid }
+        status: { type: string, enum: [Authorized, Captured, Voided, Refunded, Declined] }
+        amount: { $ref: '#/components/schemas/Money' }
+        providerReference: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+    Refund:
+      type: object
+      required: [id, paymentId, status, amount]
+      properties:
+        id: { type: string, format: uuid }
+        paymentId: { type: string, format: uuid }
+        status: { type: string, enum: [Refunded] }
+        amount: { $ref: '#/components/schemas/Money' }
+        reason: { type: string }
+        createdAt: { type: string, format: date-time }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string, example: payment.declined }
+        traceId: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
