@@ -62,8 +62,10 @@
 - `frontend/src/lib/api.ts` değişmez; sayfa fetch'i sunucu tarafında kalır.
 
 ### 2.4 Realm + compose
-- `infra/keycloak/realm-kirala.json`: `kirala-web` redirect URI'larına `http://localhost:8080/*` ekle
-  (nginx üzerinden compose web). Mevcut `localhost:3000` ve `*.kirala.test` korunur.
+- `infra/keycloak/realm-kirala.json`: `kirala-web` redirect URI'larına `http://localhost:8080/*` **ve**
+  `http://10.200.0.2:8080/*` ekle (nginx üzerinden compose web; tarayıcı laptop'tan 10.200.0.2:8080'e
+  gider). Mevcut `localhost:3000` ve `*.kirala.test` korunur. Realm dosyası değişikliği ancak
+  `keycloak-smoke.sh` PUT'u ile canlıya uygulanır (lead yapar).
 - `deploy/compose/compose.yaml` `web`: `AUTH_URL=http://localhost:8080`,
   `AUTH_KEYCLOAK_ISSUER=http://keycloak:8081/realms/kirala`, `AUTH_CLIENT_ID=kirala-web`,
   `AUTH_AUTHORIZE_URL=http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/auth`,
@@ -110,11 +112,14 @@ AUTH_URL=http://localhost:3000 AUTH_KEYCLOAK_ISSUER=http://keycloak:8081/realms/
   AUTH_TOKEN_URL=http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/token \
   AUTH_JWKS_URL=http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/certs \
   AUTH_END_SESSION_URL=http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/logout \
-  BOOKING_API_URL=http://localhost:5082 CATALOG_API_URL=http://10.200.0.2:5080 npm run dev
-WEB_URL=http://localhost:3000 KC_ADMIN_PASSWORD=change_me ./scripts/auth-smoke.sh
+  BOOKING_API_URL=http://10.200.0.2:5082 CATALOG_API_URL=http://10.200.0.2:5080 npm run dev
+# Ayrı terminalde:
+WEB_URL=http://localhost:3000 BOOKING_URL=http://10.200.0.2:5082 KC_ADMIN_PASSWORD=change_me ./scripts/auth-smoke.sh
 ```
-Sandbox'ta docker yok; BFF smoke laptop'ta lead ile koşulur. Compose doğrulaması (web healthy + nginx
-üzerinden login) desktop'ta ayrıca yapılır.
+Sandbox'tan `10.200.0.2:8081` ve `:5082` erişilebilir (backend testleri oraya bağlanıyor); `auth-smoke`
+senin tarafından koşulmalı. Kanıt: smoke çıktısı + `next build` + `tsc --noEmit`. Ekran görüntüsü
+tarayıcı olmadığı için alınamaz; bunu raporda **risk/borç** olarak belirt (lead UI'ı ayrıca kontrol eder).
+Compose doğrulaması (web healthy + nginx üzerinden login) desktop'ta lead tarafından yapılır.
 
 ## 5. Durma koşulları (Kural 0)
 - Keycloak login formu curl ile ayrıştırılamıyorsa (JSF farklıysa) → dur, sor; smoke'u "BFF'i atla" diye
