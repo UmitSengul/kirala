@@ -69,6 +69,8 @@ public sealed class PaymentsModeTests
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["ConnectionStrings:Booking"] = ConnectionString,
+                    // D-P3b-6: test host'unda outbox arka plan işi kapalı.
+                    ["Outbox:Enabled"] = "false",
                 }));
         });
 
@@ -87,6 +89,8 @@ public sealed class PaymentsModeTests
                 {
                     ["Payments:Mode"] = mode,
                     ["ConnectionStrings:Booking"] = ConnectionString,
+                    // D-P3b-6: test host'unda outbox arka plan işi kapalı.
+                    ["Outbox:Enabled"] = "false",
                 }));
         });
 }

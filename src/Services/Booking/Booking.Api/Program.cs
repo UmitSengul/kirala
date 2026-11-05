@@ -3,6 +3,7 @@ using Booking.Api.Booking.Clients;
 using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
+using Booking.Api.Outbox;
 using Grpc.Net.Client;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +23,14 @@ builder.Services.AddDbContext<BookingDbContext>((services, options) =>
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<BookingService>();
+
+// P3b outbox yayıncısı (D-P3b-6): Outbox:Enabled=false iken arka plan döngüsü çalışmaz.
+// Test host'ları bunu kullanır; testler OutboxDispatcher.RunOnceAsync'i doğrudan çağırır.
+builder.Services.AddMetrics();
+builder.Services.Configure<OutboxOptions>(builder.Configuration.GetSection(OutboxOptions.SectionName));
+builder.Services.AddSingleton<IOutboxTransport, RabbitMqOutboxTransport>();
+builder.Services.AddSingleton<OutboxMetrics>();
+builder.Services.AddHostedService<OutboxDispatcher>();
 
 // D-P3-3: mod host kurulurken (Build sonrası, ilk istekten önce) doğrulanır.
 builder.Services.AddSingleton<IPaymentGateway>(services => PaymentGatewayFactory.Create(

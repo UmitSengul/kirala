@@ -1,6 +1,7 @@
 using Booking.Api.Booking;
 using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
+using Booking.Api.Outbox;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -48,6 +49,19 @@ public sealed class BookingFixture : IAsyncLifetime
         services.AddSingleton(availability);
         services.AddSingleton(payment);
         services.AddSingleton<ILogger<BookingService>>(NullLogger<BookingService>.Instance);
+
+        return services.BuildServiceProvider();
+    }
+
+    /// <summary>AC-1/2/3/8/10: outbox testleri için taze DbContext scope'u + metrik altyapısı.</summary>
+    public ServiceProvider BuildOutboxServiceProvider(TimeProvider timeProvider)
+    {
+        var services = new ServiceCollection();
+
+        services.AddMetrics();
+        services.AddDbContext<BookingDbContext>(options => options.UseNpgsql(Database.ConnectionString));
+        services.AddSingleton(timeProvider);
+        services.AddSingleton<OutboxMetrics>();
 
         return services.BuildServiceProvider();
     }
