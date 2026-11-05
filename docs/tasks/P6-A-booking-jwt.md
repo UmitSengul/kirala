@@ -9,7 +9,7 @@
   testleri gerçek RS256 test issuer'ına taşı; smoke'u token'lı yap.
 - **Yazma izni:** `src/Services/Booking/Booking.Api/**`, `tests/Booking.Tests/**`,
   `scripts/booking-smoke.sh`, `Directory.Packages.props` (yalnız JwtBearer paketi),
-  `deploy/compose/compose.yaml` (yalnız `keycloak` servisine `KC_HOSTNAME`, `booking` servisine `Auth__*`).
+  `deploy/compose/compose.yaml` (yalnız `keycloak` servisine `KC_HOSTNAME`, `booking` servisine `Auth__*` = `http://keycloak:8081/realms/kirala`).
 - **Yazma YASAK:** `docs/`, `specs/`, diğer servisler, `frontend/`, migration.
 - **Okuma:** `AGENTS.md`, `docs/conventions.md`, `docs/testing.md`, spec 0009, plan 0009,
   `docs/contracts/openapi/booking.yaml` (lead güncelledi: `bearerAuth`), P3-A2 paketi, `docs/security.md`.
@@ -29,7 +29,7 @@
    `BookingSagaStore.FindAsync(id, customerId)` yolu korunur).
 4. **`appsettings.json`:** `Auth` bölümü (Issuer boş → Development'ta açıklayıcı startup hatası;
    compose/laptop env ile dolar). Compose `booking` servisine `Auth__Issuer` + `Auth__Audience`.
-5. **Compose `keycloak`:** `KC_HOSTNAME: http://10.200.0.2:8081` (D-P6-6). Mevcut healthcheck/komut bozulmaz.
+5. **Compose `keycloak`:** `KC_HOSTNAME: http://keycloak:8081` (D-P6-6: tek `iss`, iç adres). Compose `booking` `Auth__Issuer: http://keycloak:8081/realms/kirala`.
 6. **Testler** (`tests/Booking.Tests`):
    - `Infrastructure/TestTokens.cs`: tek seferlik RSA 2048 anahtar çifti; `PublicKeyPem`, `Create(sub, roller, süre)`.
    - `BookingApiFactory`: `Auth:Issuer=http://test-issuer`, `Auth:Audience=kirala-api`,

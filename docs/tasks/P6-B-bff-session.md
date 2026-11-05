@@ -19,8 +19,11 @@
 
 ### 2.1 OIDC (elle)
 - `frontend/src/lib/auth/config.ts`: `AUTH_URL` (tarayıcı origin'i, örn. `http://localhost:3000`),
-  `AUTH_KEYCLOAK_ISSUER` (`http://10.200.0.2:8081/realms/kirala`), `AUTH_CLIENT_ID=kirala-web`.
-  Discovery (`${issuer}/.well-known/openid-configuration`) sunucu tarafında 5 dk bellekte önbelleklenir.
+  `AUTH_KEYCLOAK_ISSUER=http://keycloak:8081/realms/kirala` (yalnız `iss` doğrulaması), `AUTH_CLIENT_ID=kirala-web`,
+  ve taşıma adresleri: `AUTH_AUTHORIZE_URL` (tarayıcı, örn. `http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/auth`),
+  `AUTH_TOKEN_URL`, `AUTH_JWKS_URL`, `AUTH_END_SESSION_URL` (varsayılan: issuer'a göre; laptop dev'de dış adres,
+  compose web'de `http://keycloak:8081/...`).
+  D-P6-6: konteynerler host yayın portlarına erişemez; `iss` iç adrestir, taşıma dış adresten yapılır.
 - `GET /api/auth/login`:
   - `state`, `nonce`, PKCE `code_verifier` üretir (S256); üçünü **httpOnly**, `SameSite=Lax`,
     `Max-Age=600` çerezlerde tutar (`kirala.state`, `kirala.nonce`, `kirala.verifier`).
@@ -62,7 +65,11 @@
 - `infra/keycloak/realm-kirala.json`: `kirala-web` redirect URI'larına `http://localhost:8080/*` ekle
   (nginx üzerinden compose web). Mevcut `localhost:3000` ve `*.kirala.test` korunur.
 - `deploy/compose/compose.yaml` `web`: `AUTH_URL=http://localhost:8080`,
-  `AUTH_KEYCLOAK_ISSUER=http://10.200.0.2:8081/realms/kirala`, `AUTH_CLIENT_ID=kirala-web`,
+  `AUTH_KEYCLOAK_ISSUER=http://keycloak:8081/realms/kirala`, `AUTH_CLIENT_ID=kirala-web`,
+  `AUTH_AUTHORIZE_URL=http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/auth`,
+  `AUTH_TOKEN_URL=http://keycloak:8081/realms/kirala/protocol/openid-connect/token`,
+  `AUTH_JWKS_URL=http://keycloak:8081/realms/kirala/protocol/openid-connect/certs`,
+  `AUTH_END_SESSION_URL=http://keycloak:8081/realms/kirala/protocol/openid-connect/logout`,
   `BOOKING_API_URL=http://booking:8080`; `depends_on` booking sağlıklı + keycloak sağlıklı.
   `CATALOG_API_URL` korunur.
 
@@ -98,7 +105,11 @@ jq empty frontend/messages/en.json frontend/messages/de.json frontend/messages/t
 jq empty infra/keycloak/realm-kirala.json
 python3 -c "import yaml;yaml.safe_load(open('deploy/compose/compose.yaml'))"
 # Laptop dev (Keycloak desktop'ta):
-AUTH_URL=http://localhost:3000 AUTH_KEYCLOAK_ISSUER=http://10.200.0.2:8081/realms/kirala \
+AUTH_URL=http://localhost:3000 AUTH_KEYCLOAK_ISSUER=http://keycloak:8081/realms/kirala \
+  AUTH_AUTHORIZE_URL=http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/auth \
+  AUTH_TOKEN_URL=http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/token \
+  AUTH_JWKS_URL=http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/certs \
+  AUTH_END_SESSION_URL=http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/logout \
   BOOKING_API_URL=http://localhost:5082 CATALOG_API_URL=http://10.200.0.2:5080 npm run dev
 WEB_URL=http://localhost:3000 KC_ADMIN_PASSWORD=change_me ./scripts/auth-smoke.sh
 ```
