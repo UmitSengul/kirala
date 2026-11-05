@@ -10,6 +10,8 @@
     <PackageReference Include="Grpc.Net.Client" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <!-- P3b outbox yayıncısı (D-P3b-1); sürüm merkezi Directory.Packages.props'ta. -->
+    <PackageReference Include="RabbitMQ.Client" />
   </ItemGroup>
 
   <ItemGroup>

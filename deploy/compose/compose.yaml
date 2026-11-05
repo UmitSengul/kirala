@@ -128,6 +128,8 @@ services:
       Payments__Mode: fake
       Catalog__BaseUrl: http://catalog:8080
       Availability__GrpcAddress: http://availability:8081
+      # P3b outbox yayıncısı: olaylar durable topic exchange'e yayınlanır (D-P3b-1/2).
+      RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
     # Smoke host'tan koşabilsin diye; nginx yönlendirmesi P3 kapsamı dışında (lead).
     ports: ["5082:8080"]
     depends_on:
@@ -136,6 +138,8 @@ services:
       catalog:
         condition: service_healthy
       availability:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   web:
