@@ -1,0 +1,116 @@
+openapi: 3.1.0
+info:
+  title: Kirala Search (iç API)
+  version: 0.1.0
+  description: |
+    Arama read model'i (P4). Mongo indeksi Catalog olaylarıyla beslenir; bu API yalnızca okuma yapar.
+    Pazar `X-Market` başlığından çözülür (Catalog ile aynı desen). Kullanıcı JWT'si P6'da.
+servers:
+  - url: http://search:8080
+paths:
+  /api/search/items:
+    get:
+      summary: Ürün araması (pazar filtreli, sayfalı)
+      parameters:
+        - in: header
+          name: X-Market
+          required: true
+          schema: { type: string, enum: [US, DE, TR, RU] }
+        - in: query
+          name: q
+          required: false
+          description: Arama metni. Boş/verilmezse pazarın tüm ürünleri döner.
+          schema: { type: string, maxLength: 100 }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: pageSize
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: Sonuç sayfası
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchItemsResponse' }
+        '400': { $ref: '#/components/responses/Problem' }
+  /api/search/items/{id}:
+    get:
+      summary: İndeksteki tek ürün (detay sayfası için hızlı okuma)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: X-Market
+          required: true
+          schema: { type: string, enum: [US, DE, TR, RU] }
+      responses:
+        '200':
+          description: Ürün
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchItem' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /api/search/admin/replay-dlq:
+    post:
+      summary: Ölü mektup kuyruğunu ana kuyruğa geri oynatır (yalnız Development)
+      description: |
+        Kuyruktaki mesajları ana kuyruğa taşır ve sayısını döner. Production'da `400 admin.not_allowed`
+        (D-P4-6). İşlem başarısız olursa mesaj tekrar DLQ'ya düşer; sonsuz döngü `attempts` başlığıyla sınırlanır.
+      responses:
+        '200':
+          description: Oynatılan mesaj sayısı
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [replayed]
+                properties:
+                  replayed: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/Problem' }
+components:
+  responses:
+    Problem:
+      description: RFC 7807
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    SearchItem:
+      type: object
+      required: [id, marketId, title, vendorId, price, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        marketId: { type: string, enum: [US, DE, TR, RU] }
+        title: { type: string }
+        vendorId: { type: string, format: uuid }
+        price:
+          type: object
+          required: [amount, currency]
+          properties:
+            amount: { type: number }
+            currency: { type: string, enum: [USD, EUR, TRY, RUB] }
+        imageUrl: { type: [string, 'null'] }
+        updatedAt: { type: string, format: date-time }
+        indexedAt: { type: string, format: date-time, description: "Read model'e yazıldığı an (operasyonel)." }
+    SearchItemsResponse:
+      type: object
+      required: [items, page, pageSize, totalCount]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SearchItem' }
+        page: { type: integer }
+        pageSize: { type: integer }
+        totalCount: { type: integer }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        code: { type: string, example: market.invalid }
+        traceId: { type: string }

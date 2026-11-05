@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kirala.local/events/item.upserted.v1.json",
+  "title": "item.upserted",
+  "description": "Catalog bir ürünü oluşturduğunda/güncellediğinde yayınlar. Tam anlık görüntü taşır; tüketici son-yazan-kazan ile uygular.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "type",
+    "schemaVersion",
+    "occurredAt",
+    "producer",
+    "traceId",
+    "payload"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "const": "item.upserted"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "producer": {
+      "const": "catalog"
+    },
+    "traceId": {
+      "type": "string"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "itemId",
+        "marketId",
+        "title",
+        "vendorId",
+        "price",
+        "updatedAt"
+      ],
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "marketId": {
+          "type": "string",
+          "enum": [
+            "US",
+            "DE",
+            "TR",
+            "RU"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "vendorId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "price": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "amount",
+            "currency"
+          ],
+          "properties": {
+            "amount": {
+              "type": "number"
+            },
+            "currency": {
+              "type": "string",
+              "enum": [
+                "USD",
+                "EUR",
+                "TRY",
+                "RUB"
+              ]
+            }
+          }
+        },
+        "imageUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Ürünün kaynak sistemdeki son değişiklik zamanı; tüketici eski olayı yok sayar."
+        }
+      }
+    }
+  }
+}

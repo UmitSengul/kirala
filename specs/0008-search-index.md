@@ -1,0 +1,113 @@
+# 0008 — Search: arama read model'i, tüketici + inbox, DLQ (P4)
+
+> Durum: **taslak rev 1** — insan onayı bekliyor (plan: `specs/plans/0008-plan.md`, D-P4-*).
+> Bu dilim, P3b'de yazılan olayların **ilk gerçek tüketicisini** ve P3b'de söz verilen
+> `inbox`/DLQ/replay parçalarını getirir. Aynı zamanda **ilk Catalog olayını** üretir.
+
+## Intent
+Müşteri "kamera" yazınca o pazardaki ekipmanı bulabilsin. Arama, Catalog'a her istekte yük bindirmeden,
+**olaylarla beslenen bir read model** üzerinden çalışsın; aynı olay iki kez gelse bile sonuç değişmesin,
+bozuk bir mesaj tüketiciyi kilitlemesin (ölü mektup kuyruğu + geri oynatma).
+
+Başarı: Catalog ürünü yayınlandığında arama indeksine düşer (aynı transaction'dan çıkan olayla); aynı olay 20 kez
+gelse de indekste tek doküman ve tek inbox kaydı olur; bozuk mesaj servisi durdurmaz, DLQ'ya düşer ve
+düzeltildikten sonra geri oynatıldığında indekse işlenir; pazar dışı ürün hiçbir sorguda görünmez.
+
+Bilinçli olarak yapılmayacak: müsaitlik (tarih aralığı) filtresi, sıralama seçenekleri, eş anlamlı/öneri,
+Meilisearch/Elastic, UI arama kutusu (P7), çoklu dilde ürün çevirisi (Catalog'da yok), Catalog yazma API'si.
+
+## Requirements (davranış)
+- Ürün oluşturulduğunda/güncellendiğinde Catalog `item.upserted` olayını **kendi outbox'ına, aynı transaction'da** yazar; ayrı yayıncı gönderir.
+- Search bu olayı tüketip Mongo'daki `items` koleksiyonuna **tam anlık görüntü** olarak yazar (upsert by `itemId`).
+- Tüketici **idempotenttir**: `eventId` inbox'ta tekildir; aynı olay ikinci kez işlenmez.
+- **Son yazan kazanır:** `updatedAt` daha eski olan olay indeksi geriye çekmez (olay sırası garanti değil).
+- İşlenemeyen mesaj 3 denemeden sonra `search.item-upserted.dlq` kuyruğuna taşınır; ana kuyruk akmaya devam eder.
+- DLQ'daki mesajlar (yalnız Development) bir uçla ana kuyruğa geri oynatılabilir.
+- Servis ilk açılışta indeks boşsa Catalog REST'inden **backfill** yapar (pazar pazar, sayfalı).
+- Arama REST ile sunulur: metin (`q`), pazar (`X-Market`), sayfalama; pazar dışı ürün sorgu sonucuna **girmez**.
+
+## Constraints
+- **Depo:** Search yalnız **MongoDB 8** kullanır (ADR-0004, `docs/architecture.md` §5); Postgres/EF yok.
+- **Para:** `amount` + `currency`, Mongo'da `decimal` (Bson `Decimal128`); `double`/`float` yasak.
+- **Zaman:** `TimeProvider`; `DateTime.UtcNow` yasak.
+- **Mesajlaşma:** RabbitMQ 4, exchange `kirala.events` (topic, durable), routing key = olay tipi, at-least-once, publisher confirms.
+- **Paylaşım:** Yayıncı/tüketici altyapısı `src/Shared/Kirala.Messaging` altında; servisler kopya taşımaz (borç #22 kapanır).
+- **Minimal API**, RFC 7807 + `code`; Türkçe metin yok.
+- **KAPSAM DIŞI:** müsaitlik filtresi, sıralama, öneri/eş anlamlı, UI, ürün çevirisi, Catalog yazma API'si, Meilisearch.
+
+## Context
+- ADR-0002 (senkron/asenkron), ADR-0004 (veri sahipliği).
+- P3b: `specs/0006-outbox-publisher.md` — "tüketici servisleri ve inbox (P4), DLQ/replay (P4)" sözü burada yerine getirilir.
+- Sözleşmeler: yeni `docs/contracts/events/item-upserted.v1.json`, `docs/contracts/openapi/search.yaml`.
+- Mevcut olaylar: `booking.confirmed/cancelled`, `payment.captured/refunded` (Search bunları **tüketmez**; kapsam dışı).
+
+## Acceptance Criteria
+
+### Catalog olayı (P4-A)
+| ID | Kriter | Test |
+|---|---|---|
+| AC-1 | Seed çalıştığında her ürün için `item.upserted` outbox satırı **ürünle aynı transaction'da** yazılır | `CatalogOutboxTests.AC_1_seed_ile_ayni_transactionda` |
+| AC-2 | Yayıncı olayı `kirala.events`'e routing key = tip ile gönderir; `published_at` yalnız broker ack'inden sonra yazılır | `CatalogOutboxTests.AC_2_yayin_ack_sonrasi` |
+| AC-3 | Zarf/payload `item-upserted.v1.json` şemasına birebir uyar (alan kümesi + `producer=catalog`) | `CatalogOutboxTests.AC_3_zarf_semaya_uyar` |
+| AC-4 | Paylaşılan `Kirala.Messaging` kullanılır; Booking/Payment'taki kopya yayıncı kodu kaldırılır ve **mevcut 234 test** bozulmaz | `Kirala.Messaging.Tests` + tam süite |
+
+### Tüketici + inbox + DLQ (P4-B)
+| ID | Kriter | Test |
+|---|---|---|
+| AC-5 | Olay tüketilir → Mongo `items` dokümanı yazılır (`marketId`, `title`, `price`, `updatedAt`, `indexedAt`) | `SearchConsumerTests.AC_5_olay_indekse_yazilir` |
+| AC-6 | Aynı olay iki kez → tek doküman, tek inbox kaydı; ikinci işleme yok (`inbox_duplicates_total`) | `AC_6_ayni_olay_tek_kez` |
+| AC-7 | `updatedAt` daha eski olan olay indeksi geriye çekmez | `AC_7_eski_olay_yok_sayilir` |
+| AC-8 | Zehirli mesaj 3 denemede `search.item-upserted.dlq`'ya düşer; sonraki mesaj işlenir; servis ayakta | `AC_8_zehirli_mesaj_dlq` |
+| AC-9 | DLQ replay (Development) → mesaj ana kuyruğa döner ve indekse işlenir; Production'da `400 admin.not_allowed` | `AC_9_dlq_replay`, `AC_9_replay_production_yok` |
+| AC-10 | İndeks boşken açılışta Catalog REST'ten backfill: her pazarın tüm ürünleri indekste, tekrar açılışta çoğalmaz | `AC_10_backfill_bos_indeks` |
+
+### Arama API'si (P4-C)
+| ID | Kriter | Test |
+|---|---|---|
+| AC-11 | `GET /api/search/items?q=` başlıkta eşleşen ürünleri döner; `totalCount` doğru | `SearchQueryTests.AC_11_metin_aramasi` |
+| AC-12 | Pazar filtresi: `X-Market: DE` iken US ürünü **hiçbir** sorguda dönmez; `q` boşsa pazarın tümü | `AC_12_pazar_filtresi` |
+| AC-13 | Sınır değerler: `page=0/-1`, `pageSize=0/51`, `q` 101 karakter, bilinmeyen pazar → `400 request.invalid` | `AC_13_sinir_degerler` |
+| AC-14 | `GET /api/search/items/{id}`: yok → `404 item.not_found`; başka pazarın ürünü → `404` (varlık sızmaz) | `AC_14_detay_404` |
+| AC-15 | Compose: `search` servisi healthy; uçtan uca Catalog seed → olay → indeks → arama sonucu | Lead canlı smoke |
+| AC-16 | Mevcut 234 test korunur (Catalog 61 + Availability 57 + Payment 33 + Booking 83) | Tam süite |
+
+## Sınır değerleri (testte ayrıca)
+| Alan | Değerler |
+|---|---|
+| `page` | 0, 1, -1, `abc`, 999 |
+| `pageSize` | 0, 1, 50, 51 |
+| `q` | `""`, tek karakter, 100, 101 karakter, Türkçe/umlaut (`kamera`, `Küche`) |
+| `X-Market` | yok, boş, `US/DE/TR/RU`, `us`, `GB` |
+| event | aynı `eventId` ×2, aynı `itemId` farklı `updatedAt`, bozuk payload |
+| deneme | 1, 2, 3 (DLQ eşiği) |
+
+## Revizyonlar
+| Rev | Tarih | Değişiklik | Neden |
+|---|---|---|---|
+| 1 | 2026-11-05 | İlk taslak | — |
+
+## Definition of Done
+- [ ] AC-1…AC-16 testli ve yeşil
+- [ ] `dotnet test Kirala.slnx` yeşil; mevcut 234 test zayıflatılmadı (test silme/skip yok)
+- [ ] Mutasyon: inbox unique index kaldırılınca AC-6 kırmızı
+- [ ] Mutasyon: `updatedAt` guard'ı kaldırılınca AC-7 kırmızı
+- [ ] Mutasyon: Catalog outbox yazımı transaction dışına alınınca AC-1 kırmızı
+- [ ] Mongo 8'de gerçek `items`/`inbox` koleksiyonları; `decimal` Decimal128
+- [ ] `Kirala.Messaging` paylaşımlı; Booking/Payment kopyaları kaldırıldı (borç #22)
+- [ ] Compose: `search` servisi + mongo/rabbitmq healthy bağımlılığı; smoke script
+- [ ] Lead: runbook + projectstatus + kalibrasyon + tag
+
+## Verification Evidence
+- Build/test:
+- Mutasyon:
+- Gerçek DB:
+- Compose smoke:
+
+## Scorecard
+| Metrik | Değer |
+|---|---|
+| Spec revizyon | |
+| Düzeltme turu | |
+| Bulgu gerçek/gürültü | |
+| Regresyon | |
+| Kaçan hata | |

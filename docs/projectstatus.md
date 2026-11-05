@@ -25,7 +25,8 @@
 | P3b | `PendingPayment` reaper | ✅ 75 test (66 → 75) |
 | P5 | Payment servisi: authorize/capture/void/refund, simüle sağlayıcı, kendi outbox'ı (P5-A) | ✅ 33 test (193 → 226) |
 | P5 | Booking → Payment entegrasyonu: capture, iptalde iade, deterministik anahtarlar (P5-B) | ✅ 83 test (226 → 234) |
-| P4, P6–P8 | Search, Notification, Gateway, Web/BFF, TLS | ⬜ |
+| P4 | Search read model'i: Catalog `item.upserted` olayı + tüketici/inbox + DLQ (P4-A/B/C) | ⏳ plan onayı bekliyor |
+| P6–P8 | JWT/BFF, Notification, Gateway, TLS | ⬜ |
 
 **Kapılar:** `dotnet test Kirala.slnx` → **234/234** (Catalog 61 + Availability 57 + Payment 33 + Booking 83); Booking smoke (gerçek Payment ile) **PASS**; Payment smoke **PASS** (gerçek konteyner, `:5083`); canlı outbox: Payment'ta 3 olayın tamamı, Booking'te tüm satırlar `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11, Payment idempotency index → AC-12, Payment outbox transaction'ı → AC-4, Payment kısmi-iade guard'ı → AC-8, Payment capture-after-void → AC-6 — hepsi kırmızı verdi.
 
@@ -322,8 +323,9 @@
 1. **P3a + P3b kapandı:** Booking (saga, idempotency, outbox, iptal), outbox yayıncısı (RabbitMQ), reaper. 193/193.
 2. **P5-A kapandı (2026-11-05):** Payment servisi 33 test, 226/226, rev 2 (yalnız tam iade, idempotent void) + lead düzeltmesi (void'da capture 409). Canlı smoke PASS; outbox olayları broker tarafından onaylandı.
 3. **P5-B sırada:** Booking → Payment (capture, iptalde iade, deterministik idempotency anahtarları), AC-13…16.
-4. **P5 kapandı (2026-11-05):** Booking gerçek Payment'a bağlı (`Payments__Mode=real`), capture + iptalde tam iade; 234/234, iki canlı smoke PASS, tag `p5a`/`p5b`.
-5. **Sonra:** P4 Search tüketicisi + inbox; P6 JWT + BFF; vergi ve teslimde capture; kısmi iade (borç #25); iade çökme penceresi (borç #26).
+4. **P4 planı hazır (2026-11-05):** `specs/0008-search-index.md` + plan 0008 + üç paket (A: paylaşılan yayıncı + Catalog olayı, B: tüketici/inbox/DLQ, C: arama API'si + compose). Onay bekliyor. Yeni NuGet: `MongoDB.Driver`.
+5. **P5 kapandı (2026-11-05):** Booking gerçek Payment'a bağlı (`Payments__Mode=real`), capture + iptalde tam iade; 234/234, iki canlı smoke PASS, tag `p5a`/`p5b`.
+6. **Sonra:** P6 JWT + BFF; vergi ve teslimde capture; kısmi iade (borç #25); iade çökme penceresi (borç #26); arama UI'ı (P7).
 
 ---
 
