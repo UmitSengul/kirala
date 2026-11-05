@@ -47,8 +47,24 @@ WEB_BASE="${WEB_URL%/}"
 BOOKING_BASE="${BOOKING_URL%/}"
 KC_BASE="${KC_URL%/}"
 
-# DE pazarındaki sabit seed ürün (CatalogSeed: "Kamera", 45.00 EUR).
-ITEM_ID="${ITEM_ID:-11111111-1111-1111-1111-111111111101}"
+# DE pazarındaki seed ürünlerden biri; her koşuda farklı ürün + farklı gün/saat
+# seçilir ki art arda koşular önceki rezervasyonlarla çakışmasın (availability.conflict).
+DE_ITEM_IDS=(
+  11111111-1111-1111-1111-111111111101
+  11111111-1111-1111-1111-111111111102
+  11111111-1111-1111-1111-111111111103
+  11111111-1111-1111-1111-111111111104
+  11111111-1111-1111-1111-111111111105
+  11111111-1111-1111-1111-111111111106
+  11111111-1111-1111-1111-111111111107
+  11111111-1111-1111-1111-111111111108
+  11111111-1111-1111-1111-111111111109
+)
+if [[ -n "${ITEM_ID:-}" ]]; then
+  SMOKE_ITEM_ID="$ITEM_ID"
+else
+  SMOKE_ITEM_ID="${DE_ITEM_IDS[$((RANDOM % ${#DE_ITEM_IDS[@]}))]}"
+fi
 
 for bin in curl jq python3; do
   command -v "$bin" >/dev/null 2>&1 || { echo "FAIL: $bin gerekli" >&2; exit 1; }
@@ -151,21 +167,25 @@ call() {
 
 # --- Zaman aralıkları: gelecekte, çakışmayan üç ayrı gün ---
 DAY_OFFSET=$(( (RANDOM % 15) + 3 ))
+HOUR=$(( (RANDOM % 10) + 8 ))
+MINUTE=$(( RANDOM % 60 ))
+SLOT="$(printf '%02d:%02d:00' "$HOUR" "$MINUTE")"
+SLOT_END="$(printf '%02d:%02d:00' "$((HOUR + 2))" "$MINUTE")"
 day_at() { date -u -d "+$1 days $2" +%Y-%m-%dT%H:%M:%SZ; }
 
-DIRECT_START="$(day_at "$DAY_OFFSET" '10:00:00')"
-DIRECT_END="$(day_at "$DAY_OFFSET" '12:00:00')"
-BFF_START="$(day_at "$((DAY_OFFSET + 20))" '10:00:00')"
-BFF_END="$(day_at "$((DAY_OFFSET + 20))" '12:00:00')"
-CSRF_START="$(day_at "$((DAY_OFFSET + 30))" '10:00:00')"
-CSRF_END="$(day_at "$((DAY_OFFSET + 30))" '12:00:00')"
-REFRESH_START="$(day_at "$((DAY_OFFSET + 40))" '10:00:00')"
-REFRESH_END="$(day_at "$((DAY_OFFSET + 40))" '12:00:00')"
+DIRECT_START="$(day_at "$DAY_OFFSET" "$SLOT")"
+DIRECT_END="$(day_at "$DAY_OFFSET" "$SLOT_END")"
+BFF_START="$(day_at "$((DAY_OFFSET + 20))" "$SLOT")"
+BFF_END="$(day_at "$((DAY_OFFSET + 20))" "$SLOT_END")"
+CSRF_START="$(day_at "$((DAY_OFFSET + 30))" "$SLOT")"
+CSRF_END="$(day_at "$((DAY_OFFSET + 30))" "$SLOT_END")"
+REFRESH_START="$(day_at "$((DAY_OFFSET + 40))" "$SLOT")"
+REFRESH_END="$(day_at "$((DAY_OFFSET + 40))" "$SLOT_END")"
 
-DIRECT_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$ITEM_ID" "$DIRECT_START" "$DIRECT_END")"
-BFF_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$ITEM_ID" "$BFF_START" "$BFF_END")"
-CSRF_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$ITEM_ID" "$CSRF_START" "$CSRF_END")"
-REFRESH_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$ITEM_ID" "$REFRESH_START" "$REFRESH_END")"
+DIRECT_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$SMOKE_ITEM_ID" "$DIRECT_START" "$DIRECT_END")"
+BFF_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$SMOKE_ITEM_ID" "$BFF_START" "$BFF_END")"
+CSRF_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$SMOKE_ITEM_ID" "$CSRF_START" "$CSRF_END")"
+REFRESH_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$SMOKE_ITEM_ID" "$REFRESH_START" "$REFRESH_END")"
 
 # --- 1) Keycloak: admin token + kirala-smoke secret (repoda sır yok) ---
 admin_token="$(curl -sS -X POST "$KC_BASE/realms/master/protocol/openid-connect/token" \
@@ -250,7 +270,7 @@ LOGIN_HEADERS="$TMP_DIR/login.headers"
 
 login_status="$(curl -sS -c "$JAR" -b "$JAR" -D "$LOGIN_HEADERS" \
   -o "$TMP_DIR/login.body" -w '%{http_code}' \
-  "$WEB_BASE/api/auth/login?returnTo=/en/items/$ITEM_ID")"
+  "$WEB_BASE/api/auth/login?returnTo=/en/items/$SMOKE_ITEM_ID")"
 assert_status 302 "$login_status" "BFF login" "$TMP_DIR/login.body"
 
 location="$(header_value "$LOGIN_HEADERS" location)"
@@ -287,7 +307,7 @@ check_return_to() {
     || fail "returnTo '$value' → '$decoded' (beklenen '$expected')"
 }
 
-check_return_to "/en/items/$ITEM_ID" "/en/items/$ITEM_ID"
+check_return_to "/en/items/$SMOKE_ITEM_ID" "/en/items/$SMOKE_ITEM_ID"
 check_return_to "//evil.com" "/"
 check_return_to "http://evil.com" "/"
 check_return_to "/%2F%2Fevil.com" "/"
@@ -370,7 +390,7 @@ callback_status="$(curl -sS -c "$JAR" -b "$JAR" -D "$CALLBACK_HEADERS" \
   -o "$TMP_DIR/callback.body" -w '%{http_code}' "$CALLBACK_URL")"
 assert_status 302 "$callback_status" "BFF callback" "$TMP_DIR/callback.body"
 CALLBACK_LOCATION="$(header_value "$CALLBACK_HEADERS" location)"
-[[ "$CALLBACK_LOCATION" == "$WEB_BASE/en/items/$ITEM_ID" ]] \
+[[ "$CALLBACK_LOCATION" == "$WEB_BASE/en/items/$SMOKE_ITEM_ID" ]] \
   || fail "BFF callback: returnTo yönlendirmesi beklenmiyor: $CALLBACK_LOCATION"
 
 # AC-12: token'lar httpOnly çerezde; callback gövdesinde token yok.
@@ -395,9 +415,9 @@ ok "BFF callback                      302 returnTo + httpOnly at/rt/id, token g�
 # MarketSwitcher ile aynı biçimde eklenir (X-Market alt alan adı yokken).
 add_cookie "$JAR" market DE
 ITEM_STATUS="$(curl -sS -c "$JAR" -b "$JAR" -o "$TMP_DIR/item.html" -w '%{http_code}' \
-  "$WEB_BASE/en/items/$ITEM_ID")"
+  "$WEB_BASE/en/items/$SMOKE_ITEM_ID")"
 assert_status 200 "$ITEM_STATUS" "oturumlu item sayfası"
-grep -q "data-item-id=\"$ITEM_ID\"" "$TMP_DIR/item.html" \
+grep -q "data-item-id=\"$SMOKE_ITEM_ID\"" "$TMP_DIR/item.html" \
   || fail "oturumlu item sayfası: beklenen ürün içeriği yok"
 ok "oturumlu item sayfası            200"
 
