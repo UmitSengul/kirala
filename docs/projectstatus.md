@@ -23,10 +23,11 @@
 | P3 | Booking yüzeyi + gerçek istemciler (A2) | ✅ 57 test (33 A1 + 24 A2) |
 | P3b | Outbox yayıncısı (RabbitMQ) + metrikler | ✅ 66 test (57 → 66) |
 | P3b | `PendingPayment` reaper | ✅ 75 test (66 → 75) |
-| P5 | Payment: yetki, tahsilat, void, iade (P5-A/B) | ⏳ P5-A koşuyor |
+| P5 | Payment servisi: authorize/capture/void/refund, simüle sağlayıcı, kendi outbox'ı (P5-A) | ✅ 33 test (193 → 226) |
+| P5 | Booking → Payment entegrasyonu: capture, iptalde iade (P5-B) | ⏳ sırada |
 | P4, P6–P8 | Search, Notification, Gateway, Web/BFF, TLS | ⬜ |
 
-**Kapılar:** `./scripts/test.sh` → **193/193** (Catalog 61 + Availability 57 + Booking 75); Booking smoke **PASS**; canlı outbox: satırların tamamı `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11 — üçü de kırmızı verdi.
+**Kapılar:** `dotnet test Kirala.slnx` → **226/226** (Catalog 61 + Availability 57 + Payment 33 + Booking 75); Booking smoke **PASS**; Payment smoke **PASS** (gerçek konteyner, `:5083`); canlı outbox: Payment'ta 3 olayın tamamı, Booking'te tüm satırlar `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11, Payment idempotency index → AC-12, Payment outbox transaction'ı → AC-4, Payment kısmi-iade guard'ı → AC-8, Payment capture-after-void → AC-6 — hepsi kırmızı verdi.
 
 **Çalışan ortam:** Kod laptop'ta (`~/Belgeler/.../kirala`), çalıştırma desktop'ta (`umit@10.200.0.2:~/kirala`).
 - Desktop: 5 Postgres DB (`catalog`, `availability`, `booking`, `payment`, `keycloak`), Redis 8, RabbitMQ 4, Keycloak 26 (healthy, `kirala` realm yüklü), nginx 1.29.
@@ -237,6 +238,30 @@
 - **Çözüm:** Satır `pending_payment` yapıldı; sonraki turda `reaper.cancelled` + `cancelled|pending_timeout` + yayınlanmış `booking.cancelled` (reason `pending_timeout`) görüldü. Borç #21: `status` için CHECK constraint eklenmeli.
 - **Ders:** Enum'u metin olarak saklıyorsan **DB'de de** kısıtla; aksi halde kod dışı yazımlar sessizce geçersiz veri üretir. Canlı doğrulama verisi, kodun biçimini bilmeli (snake_case).
 
+### INC-32 — Kısmi iade, ödemeyi tamamen `Refunded` işaretliyordu (P5-A, lead incelemesi)
+- **Belirti:** P5-A ajanı AC-8'i "tutar ödemeyi aşmasın" diye okudu; `0,01` iadede ödeme `Refunded` oluyor, iade kaydı 0,01 kalıyordu. Ajan bunu açık soru olarak bildirdi (#1).
+- **Kök neden:** AC-8 yalnız **üst sınırı** yazıyordu; plan D-P5-3 ise "tam iade" diyordu. Aradaki boşlukta ajan API sözleşmesini (OpenAPI'deki `amount` alanı) literal uyguladı — bu, para durumunun **yalan söylemesi** demek: 45,00 EUR'luk ödemenin 0,01'i dönerken `Refunded` yazmak.
+- **Çözüm:** Spec rev 2: yalnız tam iade; `amount` boş veya ödeme tutarına eşit. Kısmi tutar → `400 refund.partial_not_allowed`; ret yolu durumu/refund kaydını/olayı **değiştirmez**. Kısmi iade (`refunded_amount` + kalan bakiye) P6'ya borç #25.
+- **Ders:** Bir AC "şu sınırı aşamaz" diyorsa, sınırın **altındaki** davranışın ne olduğu da yazılmalı; yoksa ajan boşluğu en literal okumayla doldurur. Para servisinde "kısmi kabul" ile "tam işaretleme" bir arada olamaz.
+
+### INC-33 — Void retry'ı 409 üretiyordu; telafi akışını "başarısız" gösterirdi (P5-A, ajan raporu #2)
+- **Belirti:** Zaten `Voided` ödemeye ikinci void `409 payment.invalid_transition` dönüyordu (AC-6 literal).
+- **Kök neden:** Capture **durumla** idempotent (D-P5-5) ama void değil; aynı API'de iki farklı idempotency felsefesi.
+- **Çözüm:** Spec rev 2 / D-P5-5: zaten `Voided` → `200` aynı `Payment`, sağlayıcı çağrısı tekrar edilmez, yeni olay yok. `Captured`/`Refunded`/`Declined` → `409` (değişmez). Böylece P5-B telafi retry'ı gerçek hatayı "zaten yapıldı"dan ayırabilir.
+- **Ders:** Telafi eden tarafın (compensator) tekrar denemesi **gündelik** bir olaydır; idempotent olmayan "iptal" uçları sahte hata üretir. Durum makinesinde aynı hedef duruma ikinci geçiş 200 olmalı.
+
+### INC-34 — Docker komutları sessizce **boş** bir motoru hedefledi (ortam, 2026-11-05)
+- **Belirti:** Desktop'ta `docker ps -a` boş döndü, `docker images`'da `kirala-*` imajları yoktu, `docker compose up` "port 5432 kullanımda" dedi. Önce "stack silinmiş, veriler gitmiş" sanıldı; 4 imaj yanlışlıkla yeniden derlendi.
+- **Kök neden:** Desktop'ta **iki** Docker motoru var: yerel Engine (`unix:///var/run/docker.sock`, `default` context) ve Docker Desktop VM (`desktop-linux`). Aktif context `desktop-linux`'a dönmüştü; tüm komutlar boş VM'e gitti. Port çakışması ise yerel Engine'deki `kirala-postgres-1` (kesintisiz 21 saattir çalışıyor) ile VM'in aynı portu istemesiydi.
+- **Çözüm:** `docker context use default`; stack 10 konteyner sağlıklı, hiçbir veri kaybı yok. Ders: desktop komutları `docker -c default` ile sabitlenmeli; `docker ps` boşsa **önce context** kontrol edilmeli.
+- **Ders:** "Hiç konteyner yok" sonucu, "hepsi silinmiş" demek değildir; ortam katmanını (context/socket) doğrulamadan yıkıcı çıkarım yapılmamalı.
+
+### INC-35 — Void edilmiş ödeme tahsil edilebiliyordu (`200`) — lead incelemesi (P5-A)
+- **Belirti:** Rev 2 turunda ajan, void idempotency'sini eklerken aynı `if (payment.Status == PaymentStatus.Voided) return Success;` bloğunu **`CaptureAsync`'e de** kopyaladı (yorumu bile void'e ait). Sonuç: void edilmiş bir ödeme capture edildiğinde `200 Voided` dönüyordu; çağıran taraf "para çekildi" sanabilirdi.
+- **Kök neden:** Kopyala-yapıştır + hiçbir AC'nin "void edilmiş ödemeyi tahsil etmek" durumunu kapsamaması. Testler yalnız AC'lerde yazan geçişleri sınıyordu; durum makinesinin **tüm** (durum × işlem) matrisi test edilmiyordu.
+- **Çözüm:** Blok kaldırıldı, AC-6'ya "void edilmiş ödemede capture → `409`" eklendi ve testi yazıldı (`AC_6_void_kurallari`); mutation ile kanıtlandı (blok geri konunca test kırmızı). Lead commit'i `f281ec4`; merge `b1d7f82`.
+- **Ders:** Bir metoda eklenen "başarı" yolu, komşu metoda kopyalanmamalı; kural durum makinesinin tamamı için yazılmalı. Lead incelemesi bu sınıf hatayı ajan testleri yeşilken yakaladı — "testler geçiyor" kapsamın tam olduğunu göstermez.
+
 ---
 
 ## 4. Açık borçlar ve riskler
@@ -264,14 +289,19 @@
 | 19 | Tam çözüm koşusunda `AC_4_50_paralel_istek_tek_kazanan` bir kez kırmızı düştü (P3-D notu) | Uzak Postgres + paralel proje yükünde nadir flake; CI'da yanlış alarm | Test izolasyonu (ayrı DB/bağlantı havuzu) veya retry politikası |
 | 18 | AC numaralandırma spec'ler arası çakışıyor (0002 rev4 AC-13/14 ↔ 0003 AC-13…18) | Test adları sınıf adıyla ayrışıyor ama ID tek anlamlı değil | AC-<spec>-<no> şeması veya 0003'ü yeniden numaralandırma |
 | 17 | `PendingPayment` artığı: çökme sonrası kilit toplanmıyor (D-P3-5) | Sahipsiz hold TTL ile düşer ama booking satırı kalır | P3b reaper |
+| 22 | Mesajlaşma yayıncısı (transport, dispatcher, metrikler) Booking ve Payment'ta **kopya** (D-P5-7) | İki yerde düzeltme/regresyon riski | P8 `Kirala.Messaging` ortak kütüphanesi |
+| 23 | Authorize/capture/refund sağlayıcı çağrısı boyunca DB transaction açık (P5-A raporu #3) | Simüle sağlayıcıda sorun yok; gerçek PSP'de uzun kilit + bağlantı tutma | P6 gerçek PSP: outbox deseniyle iki aşamalı yazım |
+| 24 | Tam süitte Booking `AC_15_gercek_availability_ve_catalog` bir kez paralel yükte düştü (P5-A notu) | Uzak Postgres + 4 proje paralel; CI'da yanlış alarm | Test izolasyonu (proje başına ayrı DB) — borç #19 ile birlikte |
+| 25 | Kısmi iade yok; iade yalnız tam (rev 2) | Ceza/kesinti politikası uygulanamaz | P6: `refunded_amount` + kalan bakiye, kısmi iade AC'leri |
 
 ---
 
 ## 5. Sıradaki işler
 
 1. **P3a + P3b kapandı:** Booking (saga, idempotency, outbox, iptal), outbox yayıncısı (RabbitMQ), reaper. 193/193.
-2. **P5 sürüyor:** Payment servisi (simüle sağlayıcı, authorize/capture/void/refund) → Booking entegrasyonu.
-3. **Sonra:** P4 Search tüketicisi + inbox; P6 JWT + BFF; vergi ve teslimde capture.
+2. **P5-A kapandı (2026-11-05):** Payment servisi 33 test, 226/226, rev 2 (yalnız tam iade, idempotent void) + lead düzeltmesi (void'da capture 409). Canlı smoke PASS; outbox olayları broker tarafından onaylandı.
+3. **P5-B sırada:** Booking → Payment (capture, iptalde iade, deterministik idempotency anahtarları), AC-13…16.
+4. **Sonra:** P4 Search tüketicisi + inbox; P6 JWT + BFF; vergi ve teslimde capture; kısmi iade (borç #25).
 
 ---
 

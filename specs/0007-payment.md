@@ -43,7 +43,7 @@ Bilinçli olarak yapılmayacak: gerçek PSP entegrasyonu, 3-D Secure, webhook, t
 | AC-3 | Sağlayıcı reddi → `402 payment.declined`, kayıt `Declined`, outbox olayı yok | `AC_3_saglayici_reddi_declined` |
 | AC-4 | Tahsilat: `Authorized → Captured`, `payment.captured` outbox'ta (aynı transaction); ikinci capture idempotent, **tek** olay | `PaymentCaptureTests.AC_4_tahsilat_ve_idempotent` |
 | AC-5 | Tahsilat hatası (timeout/nack) → `503 payment.unavailable`, durum `Authorized` kalır (yeniden denenebilir) | `AC_5_tahsilat_hatasi_durumu_bozmaz` |
-| AC-6 | Void: `Authorized → Voided`; `Captured` için void → `409 payment.invalid_transition`; zaten `Voided` → `200` (idempotent, yeni olay yok) | `PaymentVoidTests.AC_6_void_kurallari` |
+| AC-6 | Void: `Authorized → Voided`; `Captured` için void → `409 payment.invalid_transition`; zaten `Voided` → `200` (idempotent, yeni olay yok); void edilmiş ödemede capture → `409` | `PaymentVoidTests.AC_6_void_kurallari` |
 | AC-7 | İade: `Captured → Refunded`, `payment.refunded` olayı; ikinci iade aynı `refundId` (tek kayıt) | `PaymentRefundTests.AC_7_iade_ve_idempotent` |
 | AC-8 | İade yalnız tam: `amount` boş veya ödeme tutarına eşit → `Refunded`; kısmi tutar → `400 refund.partial_not_allowed`; ödemeyi aşan tutar → `400 refund.exceeds_amount`; reddedilen iadede durum ve `refund` kaydı değişmez | `AC_8_iade_tutari_asamaz`, `AC_8_kismi_iade_reddedilir` |
 | AC-9 | Para doğrulama: tutar 0/negatif → `400 amount.invalid`; desteklenmeyen para birimi → `400 currency.unsupported` | `PaymentValidationTests.AC_9_para_kurallari` |
@@ -75,27 +75,34 @@ Bilinçli olarak yapılmayacak: gerçek PSP entegrasyonu, 3-D Secure, webhook, t
 | 2 | 2026-11-05 | AC-6: zaten `Voided` → `200`; AC-8: yalnız tam iade, `refund.partial_not_allowed` | D-P5-3 zaten "tam iade" diyordu; uygulama kısmi tutarı kabul edip ödemeyi `Refunded` işaretliyordu — para durumu yalanı. Void retry'ı telafi akışında 409'a dönüşüyordu. |
 
 ## Definition of Done
-- [ ] AC-1…AC-16 testli ve yeşil
-- [ ] `./scripts/test.sh` yeşil; mevcut 193 test zayıflatılmadı
-- [ ] Mutasyon: idempotency unique index kaldırılınca AC-12 kırmızı
-- [ ] Mutasyon: outbox ayrı transaction'a alınınca AC-4 kırmızı
-- [ ] `payment` DB + `payments`/`refunds`/`outbox` gerçek Postgres'te
-- [ ] Booking'deki fake ödeme yolu **kaldırıldı** (compose `Payment__BaseUrl`; `Payments:Mode` yalnız test fake'i)
-- [ ] `payment.captured`/`payment.refunded` sözleşmeleri + outbox yayını (P3b yayıncısı Payment'ta)
-- [ ] Compose: `payment` servisi + booking `depends_on payment healthy`; smoke güncel
-- [ ] Lead: runbook + projectstatus + kalibrasyon
+- [x] AC-1…AC-12 testli ve yeşil (P5-A, 33 test)
+- [ ] AC-13…AC-16 testli ve yeşil (P5-B)
+- [x] `./scripts/test.sh` yeşil; mevcut 193 test zayıflatılmadı → **226/226** (193 + 33)
+- [x] Mutasyon: idempotency unique index kaldırılınca AC-12 kırmızı
+- [x] Mutasyon: outbox ayrı transaction'a alınınca AC-4 kırmızı
+- [x] Mutasyon: kısmi-iade guard'ı kaldırılınca AC-8 kırmızı; capture'ta `Voided → 200` geri konunca AC-6 kırmızı
+- [x] `payment` DB + `payments`/`refunds`/`outbox` gerçek Postgres'te
+- [ ] Booking'deki fake ödeme yolu **kaldırıldı** (P5-B; compose `Payment__BaseUrl`; `Payments:Mode` yalnız test fake'i)
+- [x] `payment.captured`/`payment.refunded` sözleşmeleri + outbox yayını (P3b yayıncısı Payment'ta)
+- [ ] Compose: `payment` servisi ✅ + booking `depends_on payment healthy` (P5-B); smoke güncel ✅
+- [x] Lead: runbook + projectstatus + kalibrasyon (P5-A kısmı)
 
 ## Verification Evidence
-- Build/test:
-- Mutasyon:
-- Gerçek DB:
-- Compose smoke:
+- Build/test: `dotnet build Kirala.slnx` → 0 warning / 0 error. `dotnet test Kirala.slnx` → **226/226** (Catalog 61, Availability 57, Payment 33, Booking 75); P3b sonundaki 193 testin tamamı korundu, hiçbir mevcut teste dokunulmadı (`git diff main...HEAD -- tests/` yalnız `Payment.Tests`). Lead bağımsız koşusu: `Payment.Tests` 33/33 iki kez (ayrı ve tam süitte).
+- Mutasyon (dördü de lead tarafından yeniden koşuldu, sonra kod geri yüklendi):
+  1. `ux_payments_idempotency_key` migration'dan kaldırıldı → AC-12 kırmızı: `Assert.Single ... contained 20 items`.
+  2. Capture'da commit outbox insert'ten öne alındı → `AC_4_outbox_ayni_transactionda` kırmızı: `Expected Authorized, Actual Captured`.
+  3. Kısmi-iade guard'ı kaldırıldı → `AC_8_kismi_iade_reddedilir` kırmızı: `Expected BadRequest, Actual OK`.
+  4. Capture'ta `Voided → 200` bloğu geri konuldu → `AC_6_void_kurallari` kırmızı (`Expected Conflict`) — bu blok lead bulgusuyla kaldırılmıştı.
+- Gerçek DB: `payment` veritabanı migration'la kuruldu; smoke sonrası `payments` = `captured|declined|refunded`, `refunds` = 1 satır (45,00 EUR, `customer_cancelled`), `outbox` = 3 olay (`payment.captured` ×2, `payment.refunded` ×1) ve **üçünün de `published_at` dolu**. `published_at` yalnız broker ack'inden sonra yazıldığı için bu, yayının broker tarafından onaylandığının kanıtı.
+- Compose smoke (desktop, gerçek taşıma): `kirala-payment-1` **healthy**, `scripts/payment-smoke.sh` → **SMOKE PASS** (health → authorize 201 → replay 200 → decline 402 → capture 200 → capture replay → refund → refund replay → overpay 400 → get `Refunded`).
+- Canlı rev 2 doğrulaması (aynı konteyner): kısmi iade `400 refund.partial_not_allowed` + ödeme `Captured` kalır; iki kez void `200`; void sonrası capture `409 payment.invalid_transition`.
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon | |
-| Düzeltme turu | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon | 2 (rev 2: yalnız tam iade + idempotent void + void'da capture 409) |
+| Düzeltme turu | 2 (ajan rev 2 turu; lead'in capture-after-void düzeltmesi) |
+| Bulgu gerçek/gürültü | 3 / 0 (kısmi iade "Refunded" yalanı; void retry 409; capture-after-void 200) |
+| Regresyon | 0 (193 mevcut test korundu) |
+| Kaçan hata | Kısmi iade (AC yalnız üst sınırı yazıyordu); capture-after-void (ajanın kopyala-yapıştır bloğu, ilk turda testi yoktu) |

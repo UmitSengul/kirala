@@ -17,6 +17,7 @@ docker compose -f compose.yaml -f compose.db-split.yaml --profile split up -d
 > docker build --network=host -f src/Services/Catalog/Catalog.Api/Dockerfile  -t kirala-catalog      .
 > docker build --network=host -f src/Services/Availability/Availability.Api/Dockerfile -t kirala-availability .
 > docker build --network=host -f src/Services/Booking/Booking.Api/Dockerfile -t kirala-booking .
+> docker build --network=host -f src/Services/Payment/Payment.Api/Dockerfile -t kirala-payment .
 > docker build --network=host -f frontend/Dockerfile -t kirala-web frontend
 > ```
 > Sonra `docker compose ... up -d` hazır imajları kullanır.
@@ -28,10 +29,20 @@ curl -s localhost:8080/healthz                          # nginx
 curl -s localhost:8081/realms/kirala | head -c 80       # keycloak realm
 ```
 Servis uçları yalnız iç ağda (`catalog:8080`, `availability:8080` HTTP + `availability:8081` gRPC,
-`booking:8080`, `web:3000`); dışarıya nginx (8080), Keycloak (8081) ve booking (5082, smoke için) açılır.
+`booking:8080`, `payment:8080`, `web:3000`); dışarıya nginx (8080), Keycloak (8081), booking (5082) ve payment (5083, smoke için) açılır.
 
 > **gRPC/h2c (INC-30):** TLS'siz HTTP/2 ayrı uç nokta ister (ALPN yok). Availability 8080'de HTTP/1.1
 > (health), 8081'de h2c (gRPC) dinler; uç noktalar `Kestrel__Endpoints__*` ile compose'da tanımlı.
+
+## Payment smoke (P5-A)
+```bash
+PAYMENT_BASE_URL=http://localhost:5083 ./scripts/payment-smoke.sh   # veya 10.200.0.2:5083
+```
+Beklenen: `health 200 → authorize 201 → replay 200 (aynı id) → decline 402 → capture 200 → capture replay 200 → refund 200 → refund replay 200 (aynı refundId) → overpay refund 400 → get 200 Refunded`.
+Konteyner `ASPNETCORE_ENVIRONMENT=Development` + `Payment__Provider__Mode=simulated` ile çalışır; simülasyon sonucu
+`X-Payment-Simulation: ok|decline|timeout` başlığıyla istenir (production'da `400 simulation.not_allowed`).
+İade **yalnız tam** (kısmi tutar `400 refund.partial_not_allowed`); zaten `Voided` ödemeye void `200` (idempotent),
+void edilmiş ödemeyi tahsil etmek `409`.
 
 ## Booking smoke (P3a)
 ```bash
