@@ -1,0 +1,101 @@
+using Booking.Api.Booking.Ports;
+using Booking.Api.Data;
+using Microsoft.Extensions.Logging;
+
+namespace Booking.Api.Booking;
+
+/// <summary>
+/// Booking servis yüzeyi: oluşturma saga'sına delege eder; sahiplikli GET ve iptal kurallarını uygular.
+/// HTTP yüzeyi yoktur; A2 bu servisi çağırır.
+/// </summary>
+public sealed class BookingService(
+    BookingDbContext db,
+    TimeProvider timeProvider,
+    ICatalogClient catalog,
+    IAvailabilityGateway availability,
+    IPaymentGateway payments,
+    ILogger<BookingService> logger)
+{
+    private readonly BookingSagaStore _store = new(db, logger);
+    private readonly BookingCompensator _compensator = new(db, availability, payments, timeProvider, logger);
+    private readonly BookingCreateSaga _createSaga = new(
+        db, timeProvider, catalog, availability, payments, logger);
+
+    public Task<Result<BookingCreation>> CreateAsync(
+        CreateBookingRequest request,
+        CancellationToken cancellationToken = default)
+        => _createSaga.CreateAsync(request, cancellationToken);
+
+    /// <summary>Yalnız müşterinin kendi kaydı; başkasınınki <c>booking.not_found</c> (AC-9).</summary>
+    public async Task<Result<Booking>> GetAsync(
+        Guid bookingId,
+        Guid customerId,
+        CancellationToken cancellationToken = default)
+    {
+        var booking = await _store.FindByIdAsync(bookingId, customerId, cancellationToken);
+
+        return booking is null
+            ? Result<Booking>.Failure(BookingErrors.BookingNotFound)
+            : Result<Booking>.Success(booking);
+    }
+
+    /// <summary>İptal: terminal kayıt yan etkisiz; başlamış rezervasyon iptal edilemez (AC-8, AC-16).</summary>
+    public async Task<Result<Booking>> CancelAsync(
+        Guid bookingId,
+        Guid customerId,
+        CancellationToken cancellationToken = default)
+    {
+        var booking = await _store.FindByIdAsync(bookingId, customerId, cancellationToken);
+
+        if (booking is null)
+        {
+            return Result<Booking>.Failure(BookingErrors.BookingNotFound);
+        }
+
+        if (booking.Status == BookingStatus.Cancelled)
+        {
+            return Result<Booking>.Success(booking);
+        }
+
+        if (!booking.CanTransitionTo(BookingStatus.Cancelled))
+        {
+            return Result<Booking>.Failure(BookingErrors.InvalidTransition);
+        }
+
+        var now = timeProvider.GetUtcNow();
+
+        // AC-16: yalnız henüz başlamamış rezervasyon iptal edilebilir; hold bırakılmaz.
+        if (booking.PeriodStart <= now)
+        {
+            return Result<Booking>.Failure(BookingErrors.CancelWindowClosed);
+        }
+
+        var traceId = TraceId.New();
+        var committed = await _store.CommitCancellationAsync(booking, now, traceId, cancellationToken);
+
+        if (!committed)
+        {
+            var current = await _store.FindByIdAsync(bookingId, customerId, cancellationToken);
+
+            return current is null
+                ? Result<Booking>.Failure(BookingErrors.BookingNotFound)
+                : current.Status == BookingStatus.Cancelled
+                    ? Result<Booking>.Success(current)
+                    : Result<Booking>.Failure(BookingErrors.InvalidTransition);
+        }
+
+        // Hold serbest bırakma durum commit'inden sonra; hata yutulmaz (D-P3-4).
+        if (booking.HoldId is { } holdId)
+        {
+            var failures = await _compensator.CompensateAsync(
+                booking.Id, holdId, null, releaseHold: true, voidPayment: false, cancellationToken);
+
+            if (failures.Count > 0)
+            {
+                await _compensator.RecordCompensationFailuresAsync(booking, failures, cancellationToken);
+            }
+        }
+
+        return Result<Booking>.Success(booking);
+    }
+}
