@@ -41,8 +41,10 @@ public class RabbitMqOutboxTransportTests
             NullLogger<RabbitMqOutboxTransport>.Instance);
 
         // Exchange transport tarafından bildirilir: bu yayın 404 NOT_FOUND olsaydı kanal kapanırdı.
+        // INC-42: canlı tüketici gerçek `item.upserted` anahtarına bağlı; test trafiği onu kirletmesin
+        // diye yayın anahtarı test kapsamlı (`test.*`).
         await transport.PublishAsync(
-            "item.upserted",
+            "test.warmup",
             """{"warmup":true}""",
             CancellationToken.None);
 
@@ -81,7 +83,7 @@ public class RabbitMqOutboxTransportTests
             await channel.QueueBindAsync(
                 queue: queue,
                 exchange: RabbitMqOutboxTransport.ExchangeName,
-                routingKey: "item.*",
+                routingKey: "test.item.*",
                 arguments: null,
                 noWait: false,
                 cancellationToken: CancellationToken.None);
@@ -105,11 +107,12 @@ public class RabbitMqOutboxTransportTests
                 consumer: consumer,
                 cancellationToken: CancellationToken.None);
 
-            await transport.PublishAsync("item.upserted", payload, CancellationToken.None);
+            await transport.PublishAsync("test.item.upserted", payload, CancellationToken.None);
 
             var message = await received.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-            Assert.Equal("item.upserted", message.RoutingKey);
+            // INC-42: test trafiği gerçek `item.upserted` anahtarını kullanmaz (canlı tüketici kirletilmesin).
+            Assert.Equal("test.item.upserted", message.RoutingKey);
             Assert.Equal(payload, Encoding.UTF8.GetString(message.Body.Span));
         }
         finally

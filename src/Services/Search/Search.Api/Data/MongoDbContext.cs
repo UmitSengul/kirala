@@ -23,6 +23,10 @@ public sealed class MongoDbContext
         // Driver 3 varsayılanı Unspecified: Guid alanları (itemId/vendorId/eventId) BSON'a
         // yazılabilmesi için temsil açıkça Standard (binary subtype 4) olmalı.
         BsonSerializer.TryRegisterSerializer(new GuidSerializer(GuidRepresentation.Standard));
+
+        // INC-41: DateTimeOffset varsayılan olarak {DateTime, Ticks, Offset} alt belgesi yazıyordu.
+        // Sıralama/aralık sorguları ve dış araçlar için tarih **BSON date** (UTC) olmalı.
+        BsonSerializer.TryRegisterSerializer(new DateTimeOffsetSerializer(BsonType.DateTime));
     }
 
     public MongoDbContext(IConfiguration configuration, IOptions<SearchOptions> options)

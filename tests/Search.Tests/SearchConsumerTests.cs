@@ -62,7 +62,11 @@ public class SearchConsumerTests
         Assert.Equal(itemId, raw["_id"].AsGuid);
         Assert.Equal(BsonType.Decimal128, raw["price"]["amount"].BsonType);
         Assert.Equal(45.00m, (decimal)raw["price"]["amount"].AsDecimal128);
-        Assert.True(raw.Contains("indexedAt"));
+
+        // INC-41: tarihler alt belge değil BSON date olmalı (sıralama/aralık sorgusu için).
+        Assert.Equal(BsonType.DateTime, raw["updatedAt"].BsonType);
+        Assert.Equal(BsonType.DateTime, raw["indexedAt"].BsonType);
+        Assert.Equal(FirstUpdatedAt.UtcDateTime, raw["updatedAt"].ToUniversalTime());
     }
 
     [Fact]
