@@ -43,7 +43,7 @@ Bilinçli olarak yapılmayacak: gerçek ödeme tahsilatı (capture), iade, komis
 | AC-2 | Aynı `Idempotency-Key` + aynı gövde → `200`, **aynı** `id`; Availability/ödeme ikinci kez çağrılmaz | `AC_2_ayni_anahtar_ayni_govde_tek_booking` |
 | AC-3 | Aynı `Idempotency-Key` + farklı gövde → `409` `idempotency.conflict`; yeni booking yok | `AC_3_ayni_anahtar_farkli_govde_409` |
 | AC-4 | 20 eşzamanlı istek, **aynı** anahtar → tek booking, hepsi aynı `id`; tek hold | `BookingConcurrencyTests.AC_4_20_paralel_ayni_anahtar_tek_booking` |
-| AC-5 | Aynı aralık, farklı müşteri → `409` `availability.conflict`; ilk booking etkilenmez; ikinci kayıt oluşmaz | `AC_5_cakisan_aralik_409_ve_ilk_booking_etkilenmez` |
+| AC-5 | Aynı aralık, farklı müşteri → `409` `availability.conflict`; ilk booking etkilenmez; ikinci booking **hiç oluşmaz** (tx1 satırı telafi ile silinir, DB'de satır kalmaz) | `AC_5_cakisan_aralik_409_ve_ilk_booking_etkilenmez` |
 | AC-6 | Ödeme reddi → `409` `payment.declined`; booking `Cancelled` (`cancellationReason=payment_declined`); hold serbest → aralık yeniden müsait | `BookingCompensationTests.AC_6_odeme_reddi_hold_serbest` |
 | AC-7 | Ödeme çağrısı hata/timeout → `503` `payment.unavailable`; booking `Cancelled` (`payment_unavailable`); hold serbest | `AC_7_odeme_hatasi_hold_serbest_503` |
 | AC-8 | `POST /{id}/cancel` → `200`, `Cancelled`, hold serbest; ikinci çağrı `200` (aynı sonuç, yan etki yok) | `BookingCancelTests.AC_8_iptal_ve_ikinci_iptal_idempotent` |
