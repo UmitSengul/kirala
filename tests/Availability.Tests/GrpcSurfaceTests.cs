@@ -174,6 +174,88 @@ public sealed class GrpcSurfaceTests(AvailabilityFixture fixture) : IAsyncLifeti
     }
 
     [Fact]
+    public async Task AC_11_grpc_cancel_reservation_ve_baska_booking_id_not_found()
+    {
+        var itemId = Guid.NewGuid().ToString();
+        var start = Now().AddHours(1);
+
+        var created = await _client.CreateHoldAsync(
+            new CreateHoldRequest
+            {
+                ItemId = itemId,
+                Period = NewPeriod(start, start.AddHours(1)),
+                CustomerId = "customer-1",
+                IdempotencyKey = NewKey(),
+            },
+            Deadline());
+
+        await _client.ConfirmHoldAsync(
+            new ConfirmHoldRequest { HoldId = created.HoldId, BookingId = "booking-1" },
+            Deadline());
+
+        var cancelled = await _client.CancelReservationAsync(
+            new CancelReservationRequest
+            {
+                HoldId = created.HoldId,
+                BookingId = "booking-1",
+                Reason = "customer_cancelled",
+            },
+            Deadline());
+
+        Assert.True(cancelled.Cancelled);
+
+        var freed = await _client.CheckAvailabilityAsync(
+            new CheckAvailabilityRequest
+            {
+                ItemId = itemId,
+                Period = NewPeriod(start, start.AddHours(1)),
+            },
+            Deadline());
+
+        Assert.True(freed.Available);
+
+        // booking_id uyuşmazlığı: varlık sızdırılmaz, NOT_FOUND döner ve aralık kapalı kalır.
+        var second = await _client.CreateHoldAsync(
+            new CreateHoldRequest
+            {
+                ItemId = itemId,
+                Period = NewPeriod(start, start.AddHours(1)),
+                CustomerId = "customer-2",
+                IdempotencyKey = NewKey(),
+            },
+            Deadline());
+
+        await _client.ConfirmHoldAsync(
+            new ConfirmHoldRequest { HoldId = second.HoldId, BookingId = "booking-2" },
+            Deadline());
+
+        var rejected = _client.CancelReservationAsync(
+            new CancelReservationRequest
+            {
+                HoldId = second.HoldId,
+                BookingId = "booking-1",
+                Reason = "customer_cancelled",
+            },
+            Deadline());
+
+        var exception = await Assert.ThrowsAsync<RpcException>(() => rejected.ResponseAsync);
+
+        Assert.Equal(StatusCode.NotFound, exception.StatusCode);
+        Assert.Equal("hold_not_found", exception.Status.Detail);
+
+        var blocked = await _client.CheckAvailabilityAsync(
+            new CheckAvailabilityRequest
+            {
+                ItemId = itemId,
+                Period = NewPeriod(start, start.AddHours(1)),
+            },
+            Deadline());
+
+        Assert.False(blocked.Available);
+        Assert.Equal("booked", blocked.ConflictReason);
+    }
+
+    [Fact]
     public async Task AC_10_get_calendar_unimplemented_doner()
     {
         var start = Now();

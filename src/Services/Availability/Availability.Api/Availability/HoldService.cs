@@ -1,11 +1,15 @@
 using Availability.Api.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Availability.Api.Availability;
 
-/// <summary>Müsaitlik sorgusu, hold yaşam döngüsü ve expire-on-read (D-P2-1…D-P2-8).</summary>
-public sealed class HoldService(AvailabilityDbContext db, TimeProvider timeProvider)
+/// <summary>Müsaitlik sorgusu, hold yaşam döngüsü ve expire-on-read (D-P2-1…D-P2-8, D-P3-13).</summary>
+public sealed class HoldService(
+    AvailabilityDbContext db,
+    TimeProvider timeProvider,
+    ILogger<HoldService>? logger = null)
 {
     public const int DefaultTtlSeconds = 480;
     public const int MinTtlSeconds = 60;
@@ -243,6 +247,60 @@ public sealed class HoldService(AvailabilityDbContext db, TimeProvider timeProvi
         return current.Status == HoldStatus.Confirmed
             ? Result<Guid>.Failure("already_exists")
             : Result<Guid>.Failure("hold_not_found");
+    }
+
+    /// <summary>
+    /// Onaylı rezervasyonu (veya onaylanmamış canlı hold'u) iptal eder; aralık EXCLUDE kısıtından
+    /// düşer (AC-11, D-P3-13). <c>released</c>/<c>expired</c> kayıtta yan etki yoktur; ikinci iptal
+    /// idempotenttir. <c>reason</c> DB'de kolon olmadığı için yalnız loglanır.
+    /// </summary>
+    public async Task<Result<bool>> CancelReservationAsync(
+        string holdId,
+        string bookingId,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Guid.TryParse(holdId, out var parsedHoldId))
+        {
+            return Result<bool>.Failure("hold_not_found");
+        }
+
+        // D-P2-1: TTL'i dolmuş held satırı okuma anında expired olur; artık aktif kilit değildir.
+        await ExpireOverdueAsync(cancellationToken);
+
+        var affected = await db.Holds
+            .Where(hold => hold.Id == parsedHoldId
+                && (hold.Status == HoldStatus.Held
+                    || (hold.Status == HoldStatus.Confirmed && hold.BookingId == bookingId)))
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(hold => hold.Status, HoldStatus.Cancelled),
+                cancellationToken);
+
+        if (affected > 0)
+        {
+            logger?.LogInformation(
+                "CancelReservation: hold {HoldId} booking {BookingId} reason {Reason} -> cancelled",
+                parsedHoldId,
+                bookingId,
+                reason);
+
+            return Result<bool>.Success(true);
+        }
+
+        var current = await db.Holds
+            .AsNoTracking()
+            .Where(hold => hold.Id == parsedHoldId)
+            .Select(hold => (HoldStatus?)hold.Status)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return current switch
+        {
+            null => Result<bool>.Failure("hold_not_found"),
+            HoldStatus.Cancelled => Result<bool>.Success(true),
+            // Başka rezervasyona ait onaylı kayıt: varlık sızdırma; aralık kapalı kalır.
+            HoldStatus.Confirmed => Result<bool>.Failure("hold_not_found"),
+            _ => Result<bool>.Success(false),
+        };
     }
 
     /// <summary>Expire-on-read: süresi geçmiş <c>held</c> satırları tek UPDATE ile <c>expired</c> yapar (D-P2-1).</summary>
