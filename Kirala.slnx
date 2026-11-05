@@ -19,11 +19,15 @@
   <Folder Name="/src/Services/Payment/">
     <Project Path="src/Services/Payment/Payment.Api/Payment.Api.csproj" />
   </Folder>
+  <Folder Name="/src/Services/Search/">
+    <Project Path="src/Services/Search/Search.Api/Search.Api.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Availability.Tests/Availability.Tests.csproj" />
     <Project Path="tests/Booking.Tests/Booking.Tests.csproj" />
     <Project Path="tests/Catalog.Tests/Catalog.Tests.csproj" />
     <Project Path="tests/Kirala.Messaging.Tests/Kirala.Messaging.Tests.csproj" />
     <Project Path="tests/Payment.Tests/Payment.Tests.csproj" />
+    <Project Path="tests/Search.Tests/Search.Tests.csproj" />
   </Folder>
 </Solution>
