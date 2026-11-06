@@ -16,8 +16,11 @@ süresi dolana kadar Availability adına çağrı yapabilir. P8-A bu hattı TLS'
    altındadır ve **repoya girmez** (gitignore).
 2. **Availability gRPC TLS:** 8081 uç noktası `https` + HTTP/2 olur; `/health` 8080'de HTTP/1.1 kalır
    (compose healthcheck değişmez).
-3. **Booking istemcisi TLS:** kanal `https://availability:8081` adresine `SslCredentials` ile bağlanır;
-   yalnız dev CA'ya güvenir (sistem CA'larına değil). **`UnsafeUseInsecureChannelCallCredentials`
+3. **Booking istemcisi TLS:** kanal `https://availability:8081` adresine TLS ile bağlanır. Dev CA'ya güven
+   **`SocketsHttpHandler.SslOptions` üzerindeki özel kök güveniyle** (`X509Chain` + `CustomRootTrust`,
+   SAN/name-mismatch reddi) yapılır — ölçüldü: `GrpcChannel`, `SslCredentials(ca)`'yı desteklemez
+   (`SslCredentials with non-null arguments is not supported by GrpcChannel`). `SslCredentials()` boş +
+   `ChannelCredentials.Create(ssl, callCredentials)` kullanılır; **`UnsafeUseInsecureChannelCallCredentials`
    üretim yolundan kalkar** (test yolunda, in-process TestServer için kalabilir ve açıkça işaretlenir).
 4. **Sertifika doğrulaması gerçek:** yanlış/eksik CA ile bağlantı **kurulmaz**; insecure'e sessiz düşüş yok.
    Hata mevcut sözleşmeye uyar: `availability.unavailable` → Booking 503.
@@ -64,6 +67,8 @@ süresi dolana kadar Availability adına çağrı yapabilir. P8-A bu hattı TLS'
 
 ## Revizyonlar
 - rev 1 (2026-11-06): ilk taslak.
+- rev 2 (2026-11-06): `SslCredentials(ca)`'nın GrpcChannel'da desteklenmediği ölçüldü; özel CA doğrulaması
+  `SocketsHttpHandler.SslOptions` üzerinden tanımlandı (D-P8-3 rev 2).
 
 ## Definition of Done
 - [ ] AC-1…AC-8 kanıtlı; 297 test korunur; yeni NuGet yok
