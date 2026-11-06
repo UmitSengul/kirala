@@ -1,3 +1,5 @@
+using System.Security.Cryptography.X509Certificates;
+using Kirala.Auth;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -11,6 +13,12 @@ namespace Booking.Api.Transport;
 /// reddeder, ilk çağrı mevcut <c>payment.unavailable</c> (503) eşlemesine düşer; startup çökmez.
 /// Olaylar (<c>payment.tls.ca_missing</c>/<c>ca_invalid</c>/<c>handshake_failed</c>) bir kez loglanır.
 /// Sistem köklerine güven ve insecure'e düşüş yoktur.
+/// </para>
+/// <para>
+/// P13 (D-P13-3/5): <c>Mtls:ClientCertPath</c>/<c>Mtls:ClientCertPassword</c> verildiğinde aynı
+/// handler istemci sertifikasını (<c>booking-client</c>) sunar. Sertifika yüklenemezse handler yine
+/// kurulur ama sertifikasız el sıkışma Payment'ta reddedilir; çağrı mevcut <c>payment.unavailable</c>
+/// eşlemesine düşer. Insecure fallback yoktur.
 /// </para>
 /// </summary>
 public static class PaymentTls
@@ -37,6 +45,26 @@ public static class PaymentTls
         var roots = CustomCaTrust.LoadRootCa(caPath, CaMissingEvent, CaInvalidEvent, logger);
 
         var handler = new SocketsHttpHandler();
+
+        // P13: istemci sertifikası yalnız açıkça yapılandırıldıysa yüklenir (laptop dev/test'te
+        // anahtar yoktur ve bu yol hiç çalışmaz). Yüklenemezse null kalır: insecure yok.
+        var clientCertPath = configuration["Mtls:ClientCertPath"];
+        if (!string.IsNullOrWhiteSpace(clientCertPath))
+        {
+            var clientCertificate = MtlsClientCertificate.Load(
+                clientCertPath,
+                configuration["Mtls:ClientCertPassword"],
+                logger);
+
+            if (clientCertificate is not null)
+            {
+                handler.SslOptions.ClientCertificates = new X509CertificateCollection
+                {
+                    clientCertificate,
+                };
+            }
+        }
+
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
         {
             if (roots is null)

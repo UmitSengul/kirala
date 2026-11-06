@@ -142,6 +142,10 @@ services:
       Kestrel__Endpoints__Grpc__Protocols: Http2
       Kestrel__Endpoints__Grpc__Certificate__Path: /certs/availability.pfx
       Kestrel__Endpoints__Grpc__Certificate__Password: ${GRPC_CERT_PASSWORD:-change_me_cert}
+      # P13 (D-P13-2/4): iç hat mTLS yalnız gRPC 8081 HTTPS endpoint'inde istemci sertifikası ister;
+      # HTTP 8080 (/health) etkilenmez. CA yok/yanlışsa el sıkışmalar reddedilir (fail-closed).
+      Mtls__Enabled: "true"
+      Mtls__CaPath: /certs/ca.crt
       # P6-C2 (D-P6C-13): gRPC yüzeyi aud=availability-api + role=service ister; /health anonim.
       # P12-A (D-P12A-3): JWKS/discovery HTTPS + yalnız dev CA; iç/dış issuer https (INC-46/47).
       Auth__Issuer: https://keycloak:8443/realms/kirala
@@ -176,6 +180,11 @@ services:
       # Yanlış/eksik CA'da insecure'e düşülmez; ilk çağrı availability.unavailable (503) olur.
       Availability__GrpcAddress: https://availability:8081
       Availability__Grpc__CaPath: /certs/ca.crt
+      # P13 (D-P13-3/5): Booking iki iç hatta da aynı istemci kimliğini (booking-client) sunar.
+      # PFX mount edilen /certs'ten; parola yalnız .env'den. Sertifika yüklenemezse çağrı mevcut
+      # availability/payment.unavailable (503) eşlemesine düşer; insecure fallback yok.
+      Mtls__ClientCertPath: /certs/booking-client.pfx
+      Mtls__ClientCertPassword: ${GRPC_CERT_PASSWORD:-change_me_cert}
       # P6-A/P6-A2: JWT doğrulaması. İç issuer JWKS/discovery için, dış issuer tarayıcı/smoke
       # token'ları içindir (aynı realm, ortak imza anahtarları; D-P6-6 rev 3).
       # P12-A (D-P12A-3): JWKS/discovery HTTPS + yalnız dev CA (insecure fallback yok).
@@ -241,6 +250,10 @@ services:
       ASPNETCORE_URLS: https://+:8080
       Kestrel__Certificates__Default__Path: /certs/payment.pfx
       Kestrel__Certificates__Default__Password: ${GRPC_CERT_PASSWORD:-change_me_cert}
+      # P13 (D-P13-2/4): Payment'ın tek HTTPS endpoint'i istemci sertifikası ister (booking-client).
+      # CA yok/yanlışsa el sıkışmalar reddedilir (fail-closed); healthcheck TCP olduğu için etkilenmez.
+      Mtls__Enabled: "true"
+      Mtls__CaPath: /certs/ca.crt
     volumes:
       # P8-B: dev CA + payment PFX salt okunur; sertifikalar repoda değil (deploy/certs gitignore).
       - ../../deploy/certs:/certs:ro,Z
