@@ -12,12 +12,16 @@
 #   KC_ADMIN_PASSWORD  varsayılan admin (gerçek ortamda env ile geçin)
 #   KC_DEMO_PASSWORD   varsayılan kirala_dev
 #   REALM_FILE         varsayılan infra/keycloak/realm-kirala.json
+#   COMPOSE_ENV_FILE   servis secret'ları için compose .env yolu
+#                      (varsayılan deploy/compose/.env; P9/#37)
 #   KEYCLOAK_BOOKING_PAYMENT_SECRET
-#                      booking-payment istemcisinin secret'ı; verilmezse mevcut secret
-#                      korunur. Secret hiçbir zaman ekrana yazılmaz.
+#                      booking-payment istemcisinin secret'ı; shell env öncelikli,
+#                      yoksa compose .env'den okunur; ikisi farklıysa uyarı basılır.
+#                      Hiçbiri yoksa mevcut secret korunur. Secret hiçbir zaman
+#                      ekrana yazılmaz.
 #   KEYCLOAK_BOOKING_AVAILABILITY_SECRET
-#                      booking-availability istemcisinin secret'ı; verilmezse mevcut
-#                      secret korunur. Secret hiçbir zaman ekrana yazılmaz.
+#                      booking-availability istemcisinin secret'ı; kaynak kuralları
+#                      yukarıdakiyle aynıdır. Secret hiçbir zaman ekrana yazılmaz.
 #
 # Sır politikası: admin/demo şifreleri yalnız env'den okunur; hiçbir sır dosyaya
 # yazılmaz. `kirala-smoke` istemcisinin secret'ı JSON'da yoktur — Keycloak üretir,
@@ -31,6 +35,7 @@ KC_DEMO_PASSWORD="${KC_DEMO_PASSWORD:-kirala_dev}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REALM_FILE="${REALM_FILE:-$ROOT/infra/keycloak/realm-kirala.json}"
+COMPOSE_ENV_FILE="${COMPOSE_ENV_FILE:-$ROOT/deploy/compose/.env}"
 BASE="${KC_URL%/}"
 
 [[ -f "$REALM_FILE" ]] || { echo "✗ realm dosyası yok: $REALM_FILE" >&2; exit 1; }
@@ -41,6 +46,79 @@ trap 'rm -rf "$tmp"' EXIT
 
 ok()  { printf '✓ %s\n' "$*"; }
 die() { printf '✗ %s\n' "$*" >&2; exit 1; }
+
+# P9 (#37/D-P9-4): compose .env'den yalnız düz `KEY=value` okur. `source`/`eval` yok.
+# Yorum ve boş satır atlanır; `export ` öneki ile tek/çift tırnak tolere edilir.
+# Değer yalnız çağırana döner; burada ekrana yazılmaz.
+read_env_file_value() {
+  local key="${1:-}" line k v found=0
+  [[ -n "$key" && -f "$COMPOSE_ENV_FILE" && -r "$COMPOSE_ENV_FILE" ]] || return 1
+
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    if [[ "$line" == export[[:space:]]* ]]; then
+      line="${line#export}"
+      line="${line#"${line%%[![:space:]]*}"}"
+    fi
+    [[ "$line" == *=* ]] || continue
+    k="${line%%=*}"
+    k="${k%"${k##*[![:space:]]}"}"
+    [[ "$k" == "$key" ]] || continue
+    v="${line#*=}"
+    case "$v" in
+      \"*\") v="${v:1:${#v}-2}" ;;
+      \'*\') v="${v:1:${#v}-2}" ;;
+    esac
+    # Compose .env ile uyum: aynı anahtar birden çok kez geçerse son değer kazanır.
+    found=1
+  done < "$COMPOSE_ENV_FILE"
+
+  [[ "$found" -eq 1 ]] || return 1
+  printf '%s\n' "$v"
+  return 0
+}
+
+# P9 (#37/D-P9-3): secret kaynağı — shell env → compose .env → yok.
+# Sonucu RESOLVED_SECRET / RESOLVED_SECRET_SOURCE taşır; değer hiçbir zaman yazdırılmaz.
+resolve_secret() {
+  local name="${1:-}" env_value file_value
+  env_value="${!name-}"
+  file_value="$(read_env_file_value "$name" || true)"
+
+  if [[ -n "$env_value" ]]; then
+    if [[ -n "$file_value" && "$file_value" != "$env_value" ]]; then
+      ok "uyarı: $name env ile compose.env'de farklı; env kullanılıyor"
+    fi
+    RESOLVED_SECRET="$env_value"
+    RESOLVED_SECRET_SOURCE="env"
+    return 0
+  fi
+
+  if [[ -n "$file_value" ]]; then
+    ok "secret kaynağı: compose.env ($name)"
+    RESOLVED_SECRET="$file_value"
+    RESOLVED_SECRET_SOURCE="compose.env"
+    return 0
+  fi
+
+  RESOLVED_SECRET=""
+  RESOLVED_SECRET_SOURCE=""
+  if [[ -f "$COMPOSE_ENV_FILE" ]]; then
+    ok "uyarı: $name env'de yok ve compose.env içinde de yok; mevcut secret korunuyor"
+  else
+    ok "uyarı: $name env'de yok ve compose .env bulunamadı ($COMPOSE_ENV_FILE); mevcut secret korunuyor"
+  fi
+  return 0
+}
+
+# COMPOSE_ENV_FILE yoksa sessiz geçme: tek satır uyarı (env ile devam edilir).
+if [[ ! -f "$COMPOSE_ENV_FILE" ]]; then
+  ok "uyarı: compose .env bulunamadı: $COMPOSE_ENV_FILE — secret kaynağı yalnız env"
+elif [[ ! -r "$COMPOSE_ENV_FILE" ]]; then
+  ok "uyarı: compose .env okunamıyor: $COMPOSE_ENV_FILE — secret kaynağı yalnız env"
+fi
 
 last_error() {
   jq -r '.errorMessage // .error_description // .error // empty' "$tmp/body" 2>/dev/null || true
@@ -176,8 +254,8 @@ else
 fi
 
 # ensure_service_client CLIENT_ID AUDIENCE SECRET_VAR — istemciyi yoksa oluşturur, varsa günceller;
-# secret'ı yalnız env'den yazar (verilmezse mevcut korunur), service rolünü atar ve
-# client_credentials token'ında aud + service rolünü doğrular. Secret ekrana yazılmaz.
+# secret'ı shell env veya compose .env'den yazar (ikisi de yoksa mevcut korunur), service rolünü
+# atar ve client_credentials token'ında aud + service rolünü doğrular. Secret ekrana yazılmaz.
 # INC-48: Keycloak'ta `PUT /clients/{id}/client-secret` diye bir uç YOKTUR (404 döner).
 # Belirli bir secret'ı yazmanın yolu client temsilini kısmi güncellemektir (`PUT /clients/{id}` + `secret`).
 ensure_service_client() {
@@ -208,15 +286,15 @@ ensure_service_client() {
     ok "istemci güncellendi: $client_id"
   fi
 
-  # Secret yalnız env'den; verilmezse mevcut secret korunur (ekrana yazılmaz).
-  secret_value="${!secret_var-}"
+  # P9 (#37): secret kaynağı shell env → compose .env; ikisi de yoksa mevcut secret korunur.
+  # resolve_secret kaynağı/uyarıyı yazar, değeri yalnız RESOLVED_SECRET'e bırakır.
+  resolve_secret "$secret_var"
+  secret_value="$RESOLVED_SECRET"
   if [[ -n "$secret_value" ]]; then
     secret_body="$(jq -cn --arg v "$secret_value" '{secret: $v}')"
     req PUT "/admin/realms/$REALM/clients/$client_uuid" "$secret_body"
     [[ "$status" == "204" ]] || die "$client_id secret ayarlanamadı (HTTP $status): $(last_error)"
-    ok "istemci secret'ı env'den ayarlandı: $client_id"
-  else
-    ok "uyarı: $secret_var verilmedi; mevcut secret korunuyor ($client_id)"
+    ok "istemci secret'ı ayarlandı: $client_id (kaynak: $RESOLVED_SECRET_SOURCE)"
   fi
 
   req GET "/admin/realms/$REALM/clients/$client_uuid/client-secret"
