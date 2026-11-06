@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# P8-A (borç #39): yerel geliştirme için iç gRPC TLS sertifikaları.
+# P8-A/P8-B (borç #39/#41): yerel geliştirme için iç TLS sertifikaları.
 #
 # Üretir (deploy/certs/ altında, repoya girmez):
-#   ca.key / ca.crt                  — yerel CA (10 yıl)
-#   availability.key / .crt          — sunucu sertifikası (397 gün, SAN DNS:availability,DNS:localhost)
-#   availability.pfx                 — Kestrel için PFX (parola GRPC_CERT_PASSWORD)
+#   ca.key / ca.crt                — yerel CA (10 yıl)
+#   availability.key / .crt        — sunucu sertifikası (397 gün, SAN DNS:availability,DNS:localhost)
+#   availability.pfx               — Kestrel için PFX (parola GRPC_CERT_PASSWORD)
+#   payment.key / .crt             — sunucu sertifikası (397 gün, SAN DNS:payment,DNS:localhost,IP:10.200.0.2)
+#   payment.pfx                    — Kestrel için PFX (aynı parola: tek parola iki servis)
 #
 # Kullanım:
 #   GRPC_CERT_PASSWORD='...' scripts/gen-dev-certs.sh
-#   GRPC_CERT_PASSWORD='...' scripts/gen-dev-certs.sh --force   # mevcutları yeniden üret
+#   GRPC_CERT_PASSWORD='...' scripts/gen-dev-certs.sh --force   # CA dahil tüm seti yeniden üret
 #
-# Idempotent: tüm çıktılar varsa hiçbir dosyaya dokunmaz. Anahtar içeriği ekrana yazılmaz;
-# parola yalnız ortam değişkeninden okunur (komut satırına yazılmaz).
+# Idempotent: var olan ve sağlam dosyalara dokunmaz. Eksik bir sunucu seti aynı CA ile
+# tamamlanır (P8-A'dan yükseltmede yalnız payment üretilir); CA yoksa CA + iki sunucu seti
+# birlikte üretilir. Anahtar içeriği ekrana yazılmaz; parola yalnız ortam değişkeninden okunur.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -20,7 +23,7 @@ certs_dir="deploy/certs"
 force=0
 
 usage() {
-  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+  awk 'NR > 1 && /^set -euo pipefail$/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "$0"
 }
 
 for arg in "$@"; do
@@ -51,36 +54,52 @@ mkdir -p "$certs_dir"
 
 ca_key="$certs_dir/ca.key"
 ca_crt="$certs_dir/ca.crt"
-server_key="$certs_dir/availability.key"
-server_crt="$certs_dir/availability.crt"
-server_pfx="$certs_dir/availability.pfx"
-outputs=("$ca_key" "$ca_crt" "$server_key" "$server_crt" "$server_pfx")
 
-all_present=1
-for file in "${outputs[@]}"; do
-  [[ -s "$file" ]] || all_present=0
-done
+# Her sunucu seti: anahtar + sertifika + PFX birlikte değerlendirilir.
+availability_outputs=("$certs_dir/availability.key" "$certs_dir/availability.crt" "$certs_dir/availability.pfx")
+payment_outputs=("$certs_dir/payment.key" "$certs_dir/payment.crt" "$certs_dir/payment.pfx")
+outputs=("$ca_key" "$ca_crt" "${availability_outputs[@]}" "${payment_outputs[@]}")
 
-if [[ "$all_present" -eq 1 && "$force" -eq 0 ]]; then
+all_present() {
+  local file
+  for file in "$@"; do
+    [[ -s "$file" ]] || return 1
+  done
+}
+
+ca_ready=0
+if all_present "$ca_key" "$ca_crt"; then ca_ready=1; fi
+
+availability_ready=0
+if all_present "${availability_outputs[@]}"; then availability_ready=1; fi
+
+payment_ready=0
+if all_present "${payment_outputs[@]}"; then payment_ready=1; fi
+
+if [[ "$force" -eq 0 && "$ca_ready" -eq 1 && "$availability_ready" -eq 1 && "$payment_ready" -eq 1 ]]; then
   echo "gen-dev-certs: sertifikalar zaten var; --force ile yeniden üretilebilir."
   printf '  %s\n' "${outputs[@]}"
   exit 0
 fi
 
+# CA yoksa veya --force verildiyse CA yenilenir; o zaman iki sunucu seti de yeniden imzalanır
+# (eski sunucu sertifikaları yeni CA ile doğrulanamaz).
+generate_ca=0
+if [[ "$force" -eq 1 || "$ca_ready" -eq 0 ]]; then generate_ca=1; fi
+
+generate_availability=0
+if [[ "$force" -eq 1 || "$generate_ca" -eq 1 || "$availability_ready" -eq 0 ]]; then
+  generate_availability=1
+fi
+
+generate_payment=0
+if [[ "$force" -eq 1 || "$generate_ca" -eq 1 || "$payment_ready" -eq 0 ]]; then
+  generate_payment=1
+fi
+
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
-cat > "$tmpdir/availability.ext" <<'EXT'
-basicConstraints = critical, CA:FALSE
-keyUsage = critical, digitalSignature, keyEncipherment
-extendedKeyUsage = serverAuth
-subjectAltName = DNS:availability, DNS:localhost
-subjectKeyIdentifier = hash
-authorityKeyIdentifier = keyid, issuer
-EXT
-
-# Sistem openssl.cnf'undaki varsayılan uzantılar (v3_ca) ile çakışmamak için kendi
-# konfigürasyonumuzu kullanırız; -addext ile v3_ca birleşimi "duplicate extension" verebilir.
 cat > "$tmpdir/ca.cnf" <<'CNF'
 [req]
 distinguished_name = ca_dn
@@ -97,49 +116,82 @@ subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid:always, issuer:always
 CNF
 
-cat > "$tmpdir/server.cnf" <<'CNF'
+# Sunucu sertifikası üretimi (key + CSR + CA imzası + PFX). SAN, hem CSR'da hem imza
+# extfile'ında taşınır; sertifikada kesin kaynak extfile'dır.
+issue_server_cert() {
+  local name="$1"
+  local san="$2"
+  local key="$certs_dir/$name.key"
+  local crt="$certs_dir/$name.crt"
+  local pfx="$certs_dir/$name.pfx"
+
+  cat > "$tmpdir/$name.ext" <<EXT
+basicConstraints = critical, CA:FALSE
+keyUsage = critical, digitalSignature, keyEncipherment
+extendedKeyUsage = serverAuth
+subjectAltName = $san
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid, issuer
+EXT
+
+  # Sistem openssl.cnf'undaki varsayılan uzantılar (v3_ca) ile çakışmamak için kendi
+  # konfigürasyonumuzu kullanırız; -addext ile v3_ca birleşimi "duplicate extension" verebilir.
+  cat > "$tmpdir/$name.cnf" <<CNF
 [req]
 distinguished_name = server_dn
 prompt = no
 req_extensions = server_ext
 
 [server_dn]
-CN = availability
+CN = $name
 
 [server_ext]
-subjectAltName = DNS:availability, DNS:localhost
+subjectAltName = $san
 CNF
 
-# 1) Yerel CA (10 yıl). SKI, sunucu sertifikasının AKID'i için gerekir.
-openssl req -x509 -new -nodes -newkey rsa:2048 -sha256 \
-  -keyout "$ca_key" -out "$ca_crt" -days 3650 \
-  -config "$tmpdir/ca.cnf" -extensions ca_ext
+  openssl req -new -nodes -newkey rsa:2048 -sha256 \
+    -keyout "$key" -out "$tmpdir/$name.csr" \
+    -config "$tmpdir/$name.cnf" -extensions server_ext
 
-# 2) Sunucu anahtarı + CSR (SAN istemde de taşınır; imzada extfile kesin kaynaktır).
-openssl req -new -nodes -newkey rsa:2048 -sha256 \
-  -keyout "$server_key" -out "$tmpdir/availability.csr" \
-  -config "$tmpdir/server.cnf" -extensions server_ext
+  openssl x509 -req -sha256 -days 397 \
+    -in "$tmpdir/$name.csr" \
+    -CA "$ca_crt" -CAkey "$ca_key" \
+    -CAserial "$tmpdir/ca.srl" -CAcreateserial \
+    -extfile "$tmpdir/$name.ext" \
+    -out "$crt"
 
-# 3) Sunucu sertifikası (397 gün, CA ile imzalı).
-openssl x509 -req -sha256 -days 397 \
-  -in "$tmpdir/availability.csr" \
-  -CA "$ca_crt" -CAkey "$ca_key" \
-  -CAserial "$tmpdir/ca.srl" -CAcreateserial \
-  -extfile "$tmpdir/availability.ext" \
-  -out "$server_crt"
+  # Kestrel için PFX (CA zinciri dahil). Parola yalnız env'den okunur; tek parola iki PFX.
+  openssl pkcs12 -export \
+    -out "$pfx" \
+    -inkey "$key" -in "$crt" \
+    -certfile "$ca_crt" \
+    -name "$name" \
+    -passout env:GRPC_CERT_PASSWORD
 
-# 4) Kestrel için PFX (CA zinciri dahil). Parola yalnız env'den okunur.
-openssl pkcs12 -export \
-  -out "$server_pfx" \
-  -inkey "$server_key" -in "$server_crt" \
-  -certfile "$ca_crt" \
-  -name availability \
-  -passout env:GRPC_CERT_PASSWORD
+  chmod 600 "$key" "$pfx"
+  chmod 644 "$crt"
+}
+
+if [[ "$generate_ca" -eq 1 ]]; then
+  # Yerel CA (10 yıl). SKI, sunucu sertifikasının AKID'i için gerekir.
+  openssl req -x509 -new -nodes -newkey rsa:2048 -sha256 \
+    -keyout "$ca_key" -out "$ca_crt" -days 3650 \
+    -config "$tmpdir/ca.cnf" -extensions ca_ext
+fi
+
+chmod 600 "$ca_key"
+chmod 644 "$ca_crt"
+
+if [[ "$generate_availability" -eq 1 ]]; then
+  issue_server_cert availability "DNS:availability, DNS:localhost"
+fi
+
+if [[ "$generate_payment" -eq 1 ]]; then
+  # IP SAN'ı yalnız smoke'un laptop'tan 10.200.0.2:5083'e gidebilmesi için (dev kolaylığı).
+  issue_server_cert payment "DNS:payment, DNS:localhost, IP:10.200.0.2"
+fi
 
 # Parola/anahtar içeriği yazdırılmaz; yalnız dosya adları.
-chmod 600 "$ca_key" "$server_key" "$server_pfx"
-chmod 644 "$ca_crt" "$server_crt"
-
 echo "gen-dev-certs: sertifikalar hazır (deploy/certs/):"
 printf '  %s\n' "${outputs[@]}"
-echo "Not: PFX parolasını .env içindeki GRPC_CERT_PASSWORD ile aynı tutun."
+echo "Not: PFX parolasını .env içindeki GRPC_CERT_PASSWORD ile aynı tutun (iki PFX: availability + payment)."
