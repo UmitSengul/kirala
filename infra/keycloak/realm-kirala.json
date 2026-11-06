@@ -192,34 +192,58 @@
   ],
   "users": [
     {
+      "id": "e7d94632-f280-4d44-aaa0-3dc9513a70a4",
       "username": "demo@kirala.test",
       "email": "demo@kirala.test",
       "emailVerified": true,
       "firstName": "Demo",
       "lastName": "Customer",
       "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "kirala_dev",
+          "temporary": false
+        }
+      ],
       "realmRoles": [
         "customer"
       ]
     },
     {
+      "id": "b426c399-691e-4dbb-8bce-a56e85e847a7",
       "username": "support@kirala.test",
       "email": "support@kirala.test",
       "emailVerified": true,
       "firstName": "Support",
       "lastName": "Agent",
       "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "kirala_dev",
+          "temporary": false
+        }
+      ],
       "realmRoles": [
         "support"
       ]
     },
     {
+      "id": "2ae8bdbf-fb4f-4e2a-abfe-30d0e0d0de12",
       "username": "admin@kirala.test",
       "email": "admin@kirala.test",
       "emailVerified": true,
       "firstName": "Admin",
       "lastName": "User",
       "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "kirala_dev",
+          "temporary": false
+        }
+      ],
       "realmRoles": [
         "admin"
       ]
