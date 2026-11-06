@@ -2,6 +2,7 @@
   "brand": "kirala.",
   "nav": {
     "discover": "Discover",
+    "search": "Search",
     "how": "How it works",
     "vendor": "Become a vendor",
     "login": "Sign in"
@@ -113,5 +114,20 @@
     "emptyTitle": "No equipment on this page",
     "emptyText": "This page is out of range.",
     "firstPage": "Back to page 1"
+  },
+  "search": {
+    "title": "Search gear",
+    "subtitle": "Find equipment by keyword in your market.",
+    "placeholder": "Camera, tent, drone…",
+    "submit": "Search",
+    "hint": "Type a keyword to search, or browse everything below.",
+    "noResults": "No gear matched your search.",
+    "tooLong": "Your search is too long. Use at most 100 characters.",
+    "error": "Search is temporarily unavailable.",
+    "retry": "Try again",
+    "resultsCount": "{count, plural, =1 {# result} other {# results}}",
+    "page": "Page {page} of {total}",
+    "prev": "Previous",
+    "next": "Next"
   }
 }
