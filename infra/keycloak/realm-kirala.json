@@ -149,6 +149,35 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "booking-availability",
+      "name": "Booking -> Availability (service account)",
+      "description": "Booking servisinin Availability gRPC çağrıları için client-credentials istemcisi; yalnız aud=availability-api taşır. Secret JSON'da tutulmaz; keycloak-smoke.sh env'den sıfırlar veya Keycloak üretir.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "webOrigins": [],
+      "protocolMappers": [
+        {
+          "name": "availability-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "availability-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
     }
   ],
   "users": [

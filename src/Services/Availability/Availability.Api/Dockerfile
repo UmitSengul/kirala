@@ -5,6 +5,7 @@ WORKDIR /src
 
 COPY Directory.Build.props Directory.Packages.props ./
 COPY src/Contracts/Kirala.Contracts.Availability/Kirala.Contracts.Availability.csproj src/Contracts/Kirala.Contracts.Availability/
+COPY src/Shared/Kirala.Auth/Kirala.Auth.csproj src/Shared/Kirala.Auth/
 COPY src/Services/Availability/Availability.Api/Availability.Api.csproj src/Services/Availability/Availability.Api/
 RUN dotnet restore src/Services/Availability/Availability.Api/Availability.Api.csproj
 

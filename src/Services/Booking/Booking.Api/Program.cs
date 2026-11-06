@@ -102,12 +102,17 @@ builder.Services.AddHttpClient<ICatalogClient, CatalogHttpClient>((services, cli
     client.Timeout = TimeSpan.FromSeconds(3);
 });
 
+// P6-C2 (D-P6C-14): gRPC kanalı singleton; her çağrıda servis token'ı CallCredentials ile eklenir.
+// Token sağlayıcısı kanal dışında olduğu için yenileme çağrı başına görünür. Eksik istemci ayarı
+// startup'ta değil, ilk token isteğinde `auth.service_client_missing` ile raporlanır (paket §2.2).
 builder.Services.AddSingleton<GrpcChannel>(services =>
 {
     var configuration = services.GetRequiredService<IConfiguration>();
     var address = configuration["Availability:GrpcAddress"] ?? "http://localhost:5081";
 
-    return GrpcChannel.ForAddress(address);
+    return AvailabilityGrpcChannel.Create(
+        address,
+        services.GetRequiredService<IServiceTokenProvider>());
 });
 builder.Services.AddSingleton<IAvailabilityGateway, AvailabilityGrpcGateway>();
 

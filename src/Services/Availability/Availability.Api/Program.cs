@@ -1,6 +1,8 @@
 using Availability.Api.Availability;
 using Availability.Api.Data;
 using Availability.Api.Grpc;
+using Kirala.Auth;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -18,6 +20,31 @@ builder.Services.AddDbContext<AvailabilityDbContext>((services, options) =>
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<HoldService>();
 
+// P6-C2 (D-P6C-13): gRPC yüzeyi servis kimliği ister. /health anonimdir (AC-29); iş uçları
+// aud=availability-api + realm_access.roles içinde service ister (AC-29/30/31/32).
+var availabilityAudience = builder.Configuration["Auth:Audience"] ?? "availability-api";
+
+builder.Services.AddKiralaAuth(policies => policies.AddPolicy(
+    AuthPolicies.Service,
+    policy => policy
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context =>
+            AuthClaims.HasRole(context.User, AuthRoles.Service)
+            && AuthClaims.HasAudience(context.User, availabilityAudience))));
+
+// AC-31: imzası/issuer'ı geçerli ama audience'ı kirala-api olan kullanıcı token'ı gRPC'de
+// Unauthenticated değil PermissionDenied almalı. Audience doğrulaması token katmanından politikaya
+// taşınır (P6-C1 deseni); süre/imza hataları yine Unauthenticated'dır (AC-32).
+builder.Services.PostConfigure<JwtBearerOptions>(
+    JwtBearerDefaults.AuthenticationScheme,
+    options =>
+    {
+        options.Audience = null;
+        options.TokenValidationParameters.ValidateAudience = false;
+        options.TokenValidationParameters.ValidAudience = null;
+        options.TokenValidationParameters.ValidAudiences = null;
+    });
+
 // AC-10: deadline kontrolü yalnız bu servisin çağrılarına uygulanır.
 builder.Services.AddSingleton<DeadlineInterceptor>();
 builder.Services
@@ -27,6 +54,9 @@ builder.Services
 
 var app = builder.Build();
 
+// P6-C2: issuer/audience zorunlu; test imza anahtarı üretimde host'u durdurur.
+AuthSetup.ValidateConfiguration(app.Configuration, app.Environment);
+
 // Geliştirme kolaylığı: konteynerde şema boş gelirse uygulama ayağa kalksın (varsayılan kapalı).
 if (app.Configuration.GetValue<bool>("MigrateOnStartup"))
 {
@@ -34,8 +64,13 @@ if (app.Configuration.GetValue<bool>("MigrateOnStartup"))
     scope.ServiceProvider.GetRequiredService<AvailabilityDbContext>().Database.Migrate();
 }
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-app.MapGrpcService<AvailabilityGrpcService>();
+// Sıra: kimlik doğrulama → yetkilendirme → (gRPC endpoint'inde) deadline davranışı.
+// /health bilerek anonimdir: compose healthcheck ve probe'lar tokensız çalışır.
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+app.MapGrpcService<AvailabilityGrpcService>().RequireAuthorization(AuthPolicies.Service);
 
 app.Run();
 
