@@ -36,6 +36,7 @@
 | P8 | İç TLS: Booking → Availability gRPC (borç #39) (P8-A) | ✅ merge `e277b63`, tag `p8a`; 297/297, TLS + yanlış-CA/cleartext negatif kanıtları |
 | P8 | İç TLS: Booking → Payment HTTP (borç #41) (P8-B) | ✅ merge `0296916`, tag `p8b`; payment-smoke HTTPS/CA PASS, yanlış-CA 503, cleartext reddi |
 | P9 | Küçük borçlar: test dokümanı (#8), sync uyarısı (#9), secret senkronu (#37) | ✅ merge `100ace2`, tag `p9`; canlı iki secret kaynağı PASS + fark uyarısı |
+| P10 | Sertifika rotasyonu: `--status` + `--renew-before` (borç #40) | 🟡 spec 0015 + plan + paket hazır; ajan `feature/0015-cert-rotation` üzerinde |
 | P6 | A2 fix: KC_HOSTNAME kaldırıldı, çift issuer (D-P6-6 rev 3) | ✅ merge `8cae8b8`, tag `p6a2`; 268/268 + canlı smoke PASS |
 | P7–P8 | Arama UI'ı, Notification, Gateway, TLS | ⬜ |
 
