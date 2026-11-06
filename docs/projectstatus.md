@@ -395,6 +395,7 @@
 | 36 | UI ekran görüntüsü alınamadı (ortamda tarayıcı yok) | AC-17 görsel kanıtı eksik; davranış `auth-smoke` ile kanıtlı | Kullanıcı tarayıcısından manuel ekran görüntüsü |
 | 37 | `booking-payment` secret'ı elle senkron (compose `.env` ↔ `keycloak-smoke` env) | Uyuşmazsa Payment çağrıları 503 `payment.unavailable`; log'da `auth.token_unavailable` | P8: secret manager + otomatik rotasyon |
 | 38 | Servis token'ı iptal/revocation yok; token ömrü boyunca geçerli | Sızan token süresi dolana kadar kullanılabilir | Kısa ömür + `jti` denylist değerlendirmesi |
+| 39 | gRPC h2c + `UnsafeUseInsecureChannelCallCredentials` (P6-C2) | Token iç ağda cleartext taşınır; ağ ele geçirilirse okunabilir | P8: TLS/mTLS ile bayrak kaldırılır |
 
 ---
 
