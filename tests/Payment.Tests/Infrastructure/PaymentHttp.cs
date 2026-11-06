@@ -89,6 +89,9 @@ public static class PaymentHttp
     public static string Currency(JsonElement body)
         => body.GetProperty("amount").GetProperty("currency").GetString() ?? string.Empty;
 
+    public static decimal RefundedAmount(JsonElement body)
+        => body.GetProperty("refundedAmount").GetProperty("amount").GetDecimal();
+
     public static string[] Names(JsonElement element)
         => element.EnumerateObject()
             .Select(property => property.Name)

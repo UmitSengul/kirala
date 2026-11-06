@@ -11,6 +11,9 @@ public sealed class Payment
 
     public decimal Amount { get; set; }
 
+    /// <summary>D-P17-1: başarılı iadelerin kümülatifi. Kalan = <see cref="Amount"/> - bu değer.</summary>
+    public decimal RefundedAmount { get; set; }
+
     public string Currency { get; set; } = string.Empty;
 
     public PaymentStatus Status { get; set; }

@@ -17,6 +17,9 @@ public sealed class PaymentService(
     TimeProvider timeProvider,
     ILogger<PaymentService> logger)
 {
+    /// <summary>D-P17-4: yarışta koşullu güncelleme en fazla bu kadar taze denemeyle tekrarlanır.</summary>
+    private const int RefundUpdateAttempts = 3;
+
     /// <summary>
     /// AC-1/AC-2/AC-3/AC-12: para doğrula, idempotency anahtarını sahiplen, sağlayıcıdan yetki al.
     /// Anahtar unique olduğu için eşzamanlı isteklerin yalnız biri sağlayıcıya gider; diğerleri
@@ -274,7 +277,11 @@ public sealed class PaymentService(
     }
 
     /// <summary>
-    /// AC-7/AC-8: Captured → Refunded; <c>payment.refunded</c> aynı transaction'da.
+    /// AC-1…AC-8: Captured/PartiallyRefunded → kısmi veya tam iade; <c>payment.refunded</c> aynı
+    /// transaction'da yazılır. Tutar boşsa kalan bakiye iade edilir (D-P17-3). Koşullu güncelleme
+    /// (<c>RefundedAmount = expected</c> + durum) kayıp güncellemeyi engeller (D-P17-4); yarışın
+    /// kaybedeni taze bakiye ile yeniden dener, bakiye yetmiyorsa 409 <c>refund.exceeds_amount</c>.
+    /// Sağlayıcı hatasında transaction geri alınır: iade satırı, olay ve bakiye değişmez (D-P17-5).
     /// Aynı anahtar + aynı istek → aynı <c>refundId</c> (tek satır); farklı gövde → 409.
     /// </summary>
     public async Task<Result<Refund>> RefundAsync(
@@ -289,6 +296,7 @@ public sealed class PaymentService(
             return Result<Refund>.Failure(PaymentErrors.RequestInvalid);
         }
 
+        // AC-4: aynı anahtar tekrarı sağlayıcıya gitmez ve ikinci kez düşmez.
         var existingRefund = await db.Refunds
             .AsNoTracking()
             .SingleOrDefaultAsync(
@@ -300,114 +308,156 @@ public sealed class PaymentService(
             return ReplayRefund(existingRefund, paymentId, request.Amount, reason);
         }
 
-        var payment = await db.Payments.SingleOrDefaultAsync(
-            candidate => candidate.Id == paymentId,
-            cancellationToken);
-
-        if (payment is null)
+        for (var attempt = 1; attempt <= RefundUpdateAttempts; attempt++)
         {
-            return Result<Refund>.Failure(PaymentErrors.PaymentNotFound);
-        }
-
-        if (payment.Status != PaymentStatus.Captured || payment.ProviderReference is null)
-        {
-            return Result<Refund>.Failure(PaymentErrors.InvalidTransition);
-        }
-
-        var requestedAmount = request.Amount ?? payment.Amount;
-        var moneyResult = Money.Create(requestedAmount, payment.Currency);
-        if (!moneyResult.IsSuccess)
-        {
-            return Result<Refund>.Failure(moneyResult.Error!);
-        }
-
-        var money = moneyResult.Value;
-        if (money.Amount > payment.Amount)
-        {
-            return Result<Refund>.Failure(PaymentErrors.RefundExceedsAmount);
-        }
-
-        // D-P5-3 rev 2: yalnız tam iade; kısmi tutarda ödeme Captured kalır, kayıt/olay yazılmaz.
-        if (money.Amount < payment.Amount)
-        {
-            return Result<Refund>.Failure(PaymentErrors.RefundPartialNotAllowed);
-        }
-
-        var now = timeProvider.GetUtcNow();
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-
-        var affected = await db.Payments
-            .Where(candidate => candidate.Id == paymentId && candidate.Status == PaymentStatus.Captured)
-            .ExecuteUpdateAsync(
-                setters => setters
-                    .SetProperty(candidate => candidate.Status, PaymentStatus.Refunded)
-                    .SetProperty(candidate => candidate.UpdatedAt, now),
-                cancellationToken);
-
-        if (affected == 0)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return await ResolveRefundRaceAsync(paymentId, idempotencyKey, request.Amount, reason, cancellationToken);
-        }
-
-        var outcome = await provider.RefundAsync(payment.ProviderReference, money, cancellationToken);
-
-        if (outcome is ProviderOutcome.Unavailable)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            db.ChangeTracker.Clear();
-            return Result<Refund>.Failure(PaymentErrors.PaymentUnavailable);
-        }
-
-        if (outcome is ProviderOutcome.Declined)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            db.ChangeTracker.Clear();
-            return Result<Refund>.Failure(PaymentErrors.PaymentDeclined);
-        }
-
-        var refund = new Refund
-        {
-            Id = Guid.NewGuid(),
-            PaymentId = paymentId,
-            Amount = money.Amount,
-            Currency = money.Currency,
-            Status = RefundStatus.Refunded,
-            Reason = reason,
-            IdempotencyKey = idempotencyKey,
-            CreatedAt = now,
-        };
-
-        db.Refunds.Add(refund);
-        var refunded = PaymentEvents.Refunded(payment, refund, TraceId.New(), now);
-        db.OutboxMessages.Add(ToOutbox(refunded));
-
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (HasSqlState(exception, "23505"))
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            db.ChangeTracker.Clear();
-
-            var winner = await db.Refunds
+            var payment = await db.Payments
                 .AsNoTracking()
                 .SingleOrDefaultAsync(
-                    candidate => candidate.IdempotencyKey == idempotencyKey,
+                    candidate => candidate.Id == paymentId,
                     cancellationToken);
 
-            return winner is null
-                ? Result<Refund>.Failure(PaymentErrors.IdempotencyConflict)
-                : ReplayRefund(winner, paymentId, request.Amount, reason);
+            if (payment is null)
+            {
+                return Result<Refund>.Failure(PaymentErrors.PaymentNotFound);
+            }
+
+            var remaining = payment.Amount - payment.RefundedAmount;
+            var requestedAmount = request.Amount ?? remaining;
+
+            var moneyResult = Money.Create(requestedAmount, payment.Currency);
+            if (!moneyResult.IsSuccess)
+            {
+                return Result<Refund>.Failure(moneyResult.Error!);
+            }
+
+            var money = moneyResult.Value;
+
+            // AC-2/AC-6: tutar kalanı aşarsa 409; bu kontrol durum kontrolünden öncedir ki
+            // tamamen iade edilmiş ödemede kalan (0) aşımı doğru kodu üretsin.
+            if (money.Amount > remaining)
+            {
+                return Result<Refund>.Failure(PaymentErrors.RefundExceedsAmount);
+            }
+
+            if (payment.Status is not (PaymentStatus.Captured or PaymentStatus.PartiallyRefunded)
+                || payment.ProviderReference is null)
+            {
+                return Result<Refund>.Failure(PaymentErrors.InvalidTransition);
+            }
+
+            var now = timeProvider.GetUtcNow();
+            var expected = payment.RefundedAmount;
+            var refundedAmount = expected + money.Amount;
+            var status = refundedAmount == payment.Amount
+                ? PaymentStatus.Refunded
+                : PaymentStatus.PartiallyRefunded;
+
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+            // D-P17-4: kayıp güncelleme yok — beklenen bakiye + iade edilebilir durum koşulu.
+            var affected = await db.Payments
+                .Where(candidate => candidate.Id == paymentId
+                    && candidate.RefundedAmount == expected
+                    && (candidate.Status == PaymentStatus.Captured
+                        || candidate.Status == PaymentStatus.PartiallyRefunded))
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(candidate => candidate.RefundedAmount, refundedAmount)
+                        .SetProperty(candidate => candidate.Status, status)
+                        .SetProperty(candidate => candidate.UpdatedAt, now),
+                    cancellationToken);
+
+            if (affected == 0)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+
+                // Aynı anahtarı taşıyan eşzamanlı istek kazandıysa ona bağlan.
+                var winner = await db.Refunds
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(
+                        candidate => candidate.IdempotencyKey == idempotencyKey,
+                        cancellationToken);
+
+                if (winner is not null)
+                {
+                    return ReplayRefund(winner, paymentId, request.Amount, reason);
+                }
+
+                // Farklı istek önce davrandı: taze bakiye/durum bir sonraki turda değerlendirilir.
+                continue;
+            }
+
+            var outcome = await provider.RefundAsync(payment.ProviderReference, money, cancellationToken);
+
+            if (outcome is ProviderOutcome.Unavailable)
+            {
+                // AC-7: bakiye/durum/iade/olay yazılmaz; aynı anahtarla yeniden denenebilir.
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                return Result<Refund>.Failure(PaymentErrors.PaymentUnavailable);
+            }
+
+            if (outcome is ProviderOutcome.Declined)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                return Result<Refund>.Failure(PaymentErrors.PaymentDeclined);
+            }
+
+            var refund = new Refund
+            {
+                Id = Guid.NewGuid(),
+                PaymentId = paymentId,
+                Amount = money.Amount,
+                Currency = money.Currency,
+                Status = RefundStatus.Refunded,
+                Reason = reason,
+                IdempotencyKey = idempotencyKey,
+                CreatedAt = now,
+            };
+
+            db.Refunds.Add(refund);
+            var refunded = PaymentEvents.Refunded(
+                payment,
+                refund,
+                refundedAmount,
+                payment.Amount - refundedAmount,
+                TraceId.New(),
+                now);
+            db.OutboxMessages.Add(ToOutbox(refunded));
+
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException exception) when (HasSqlState(exception, "23505"))
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+
+                var winner = await db.Refunds
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(
+                        candidate => candidate.IdempotencyKey == idempotencyKey,
+                        cancellationToken);
+
+                return winner is null
+                    ? Result<Refund>.Failure(PaymentErrors.IdempotencyConflict)
+                    : ReplayRefund(winner, paymentId, request.Amount, reason);
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+            return Result<Refund>.Success(refund);
         }
 
-        await transaction.CommitAsync(cancellationToken);
-
-        payment.Status = PaymentStatus.Refunded;
-        payment.UpdatedAt = now;
-        db.Entry(payment).State = EntityState.Detached;
-        return Result<Refund>.Success(refund);
+        // Bounded deneme tükendi: taze bakiyeyle tek sonuç üret (D-P17-4).
+        return await ResolveRefundRaceAsync(
+            paymentId,
+            idempotencyKey,
+            request.Amount,
+            reason,
+            cancellationToken);
     }
 
     public async Task<Result<Payment>> GetAsync(
@@ -487,7 +537,21 @@ public sealed class PaymentService(
             return ReplayRefund(winner, paymentId, requestedAmount, reason);
         }
 
-        return Result<Refund>.Failure(PaymentErrors.InvalidTransition);
+        var current = await db.Payments
+            .AsNoTracking()
+            .SingleOrDefaultAsync(candidate => candidate.Id == paymentId, cancellationToken);
+
+        if (current is null)
+        {
+            return Result<Refund>.Failure(PaymentErrors.PaymentNotFound);
+        }
+
+        var remaining = current.Amount - current.RefundedAmount;
+        var effectiveAmount = requestedAmount ?? remaining;
+
+        return effectiveAmount > remaining
+            ? Result<Refund>.Failure(PaymentErrors.RefundExceedsAmount)
+            : Result<Refund>.Failure(PaymentErrors.InvalidTransition);
     }
 
     private static string? NormalizeReason(string? reason)

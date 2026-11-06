@@ -97,7 +97,14 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
   /api/payments/{id}/refund:
     post:
-      summary: İade (yalnız Captured)
+      summary: İade (Captured/PartiallyRefunded; kısmi iade serbest, tutar boşsa kalan bakiye)
+      description: |
+        Kısmi iade P17 ile serbesttir. `amount` boş/null ise kalan bakiye (`Amount - RefundedAmount`)
+        iade edilir. `amount <= 0` → 400 `amount.invalid`; `amount > kalan` → 409
+        `refund.exceeds_amount`; ödeme `Captured`/`PartiallyRefunded` değilse → 409
+        `payment.invalid_transition`. Aynı `Idempotency-Key` + aynı gövde aynı iadeyi döndürür;
+        farklı tutar/neden → 409 `idempotency.conflict`. Sağlayıcı hatasında hiçbir değişiklik
+        yazılmaz → 503 `payment.unavailable`.
       parameters:
         - in: path
           name: id
@@ -114,15 +121,20 @@ paths:
             schema:
               type: object
               properties:
-                amount: { type: number, multipleOf: 0.01, description: 'Boş veya ödeme tutarına eşit — yalnız tam iade. Kısmi tutar → 400 refund.partial_not_allowed (D-P5-3)' }
+                amount: { type: number, multipleOf: 0.01, minimum: 0.01, description: 'Boş → kalan bakiye. 0 < amount ≤ kalan; kısmi iade serbest. amount > kalan → 409 refund.exceeds_amount (D-P17-3/4).' }
                 reason: { type: string, enum: [customer_cancelled, pending_timeout, other] }
       responses:
-        '200': { description: İade edildi, content: { application/json: { schema: { $ref: '#/components/schemas/Refund' } } } }
+        '200': { description: İade edildi (tekrar aynı anahtar → aynı iade), content: { application/json: { schema: { $ref: '#/components/schemas/Refund' } } } }
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
+        '409':
+          description: 'refund.exceeds_amount (kalan bakiye yetersiz) | payment.invalid_transition | idempotency.conflict'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
 components:
   securitySchemes:
     bearerAuth:
@@ -145,13 +157,14 @@ components:
         currency: { type: string, enum: [USD, EUR, TRY, RUB] }
     Payment:
       type: object
-      required: [id, bookingId, customerId, status, amount]
+      required: [id, bookingId, customerId, status, amount, refundedAmount]
       properties:
         id: { type: string, format: uuid }
         bookingId: { type: string, format: uuid }
         customerId: { type: string, format: uuid }
-        status: { type: string, enum: [Authorized, Captured, Voided, Refunded, Declined] }
+        status: { type: string, enum: [Authorized, Captured, Voided, PartiallyRefunded, Refunded, Declined] }
         amount: { $ref: '#/components/schemas/Money' }
+        refundedAmount: { $ref: '#/components/schemas/Money' }
         providerReference: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
     Refund:

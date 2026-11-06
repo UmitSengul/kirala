@@ -24,7 +24,13 @@ public sealed class PaymentDbContext(DbContextOptions<PaymentDbContext> options)
         var payment = modelBuilder.Entity<PaymentEntity>();
 
         payment.ToTable("payments", table =>
-            table.HasCheckConstraint("ck_payments_amount", "amount > 0"));
+        {
+            table.HasCheckConstraint("ck_payments_amount", "amount > 0");
+            // D-P17-1: iade kümülatifi negatif olamaz ve başlangıç tutarını aşamaz.
+            table.HasCheckConstraint(
+                "ck_payments_refunded_amount",
+                "refunded_amount >= 0 AND refunded_amount <= amount");
+        });
 
         payment.HasKey(entity => entity.Id);
 
@@ -32,6 +38,11 @@ public sealed class PaymentDbContext(DbContextOptions<PaymentDbContext> options)
         payment.Property(entity => entity.BookingId).HasColumnName("booking_id");
         payment.Property(entity => entity.CustomerId).HasColumnName("customer_id");
         payment.Property(entity => entity.Amount).HasColumnName("amount").HasPrecision(18, 2);
+        payment.Property(entity => entity.RefundedAmount)
+            .HasColumnName("refunded_amount")
+            .HasPrecision(18, 2)
+            .HasDefaultValue(0m)
+            .IsRequired();
         payment.Property(entity => entity.Currency).HasColumnName("currency").HasColumnType("char(3)").IsRequired();
         payment.Property(entity => entity.Status)
             .HasColumnName("status")
@@ -103,6 +114,7 @@ public sealed class PaymentDbContext(DbContextOptions<PaymentDbContext> options)
         PaymentStatus.Authorized => "authorized",
         PaymentStatus.Captured => "captured",
         PaymentStatus.Voided => "voided",
+        PaymentStatus.PartiallyRefunded => "partially_refunded",
         PaymentStatus.Refunded => "refunded",
         PaymentStatus.Declined => "declined",
         _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Bilinmeyen payment durumu."),
@@ -113,6 +125,7 @@ public sealed class PaymentDbContext(DbContextOptions<PaymentDbContext> options)
         "authorized" => PaymentStatus.Authorized,
         "captured" => PaymentStatus.Captured,
         "voided" => PaymentStatus.Voided,
+        "partially_refunded" => PaymentStatus.PartiallyRefunded,
         "refunded" => PaymentStatus.Refunded,
         "declined" => PaymentStatus.Declined,
         _ => throw new ArgumentOutOfRangeException(nameof(value), value, "Bilinmeyen payment durumu."),
