@@ -32,6 +32,7 @@
 | P6 | BFF oturumu + minimal rezervasyon UI'ı (P6-B) | ✅ merge `dbcf745`+`553c3ae`, tag `p6b`; `auth-smoke` PASS (dev + compose), 3 mutasyon kırmızı |
 | P6 | Servis kimliği: Booking → Payment client-credentials + audience/rol (P6-C1) | ✅ merge `3e66520`, tag `p6c1`; 285/285 + canlı 3 smoke PASS |
 | P6 | Servis kimliği: Booking → Availability gRPC (aud=availability-api, rol service) (P6-C2) | ✅ merge `62763b0`, tag `p6c2`; 297/297 + canlı 401/403 kanıtı |
+| P7 | Arama arayüzü: `/search` sayfası, gerçek form, sayfalama, 4 dil (P7) | 📝 spec 0011 + plan + paket yazıldı; onay bekliyor |
 | P6 | A2 fix: KC_HOSTNAME kaldırıldı, çift issuer (D-P6-6 rev 3) | ✅ merge `8cae8b8`, tag `p6a2`; 268/268 + canlı smoke PASS |
 | P7–P8 | Arama UI'ı, Notification, Gateway, TLS | ⬜ |
 
