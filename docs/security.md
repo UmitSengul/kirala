@@ -12,6 +12,9 @@
   istemci yalnız CA'ya güvenir, cleartext istek TLS hatası alır. `payment-smoke` `CA_FILE` olmadan çalışmaz (`-k` yok).
   **Açık (borç #42):** tarayıcı edge'i (nginx 8080 / Keycloak 8081) ve Payment→Keycloak JWKS çağrıları hâlâ HTTP;
   P8-C'de TLS'e alınacak.
+  **Rotasyon (P10, borç #40 kapandı):** `--status` kalan günü raporlar (PFX doğrulaması için parola ister);
+  `--renew-before 30` yalnız süresi yaklaşan **sunucu** setlerini yeniler (CA korunur) ve restart hatırlatır.
+  CA rotasyonu bilinçli `--force` işidir; `--renew-before` CA'yı kendiliğinden yenilemez.
 - Claim: `sub`, `role` (customer/vendor/admin), `vendor_id`, `market_id`.
 
 ## Yetki matrisi (özet)
@@ -30,7 +33,7 @@
 | Fiyat manipülasyonu | Fiyat istemciden alınmaz |
 | Webhook sahteciliği | HMAC + timestamp + replay penceresi |
 | İç çağrı sahteciliği | client-credentials + hedef audience + `service` rolü (P6-C1); Catalog/Search okuma bilinçli anonim |
-| İç ağda dinleme (gRPC) | TLS + özel dev CA, sertifika doğrulaması zorunlu (P8-A) |
+| İç ağda dinleme (gRPC) | TLS + özel dev CA, sertifika doğrulaması zorunlu (P8-A); eşikli yenileme (P10) |
 | Çift ödeme | Idempotency-Key + UNIQUE |
 | Aşırı istek | Nginx + servis kotası (429 + retry-after) |
 | Sır sızıntısı | user-secrets/env; repoda anahtar yok |

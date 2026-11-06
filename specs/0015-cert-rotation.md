@@ -1,6 +1,6 @@
 # 0015 — Sertifika rotasyonu: durum + otomatik yenileme (P10, borç #40)
 
-> Durum: **TASLAK — onay bekliyor** (2026-11-06). Plan: `specs/plans/0015-plan.md` (D-P10-*).
+> Durum: **KAPANDI** (2026-11-06 12:15; merge `165f1c2`, tag `p10`). Plan: `specs/plans/0015-plan.md` (D-P10-*).
 > Borç #40: "dev sertifika rotasyonu elle; süre dolunca sessiz 503 riski".
 
 ## Intent
@@ -62,21 +62,51 @@ sertifikalarını yeniler (CA korunur), yenileme sonrası restart gerektiğini s
 
 ## Revizyonlar
 - rev 1 (2026-11-06): ilk taslak.
+- rev 2 (2026-11-06): uygulama sapmaları kayda geçti — `--status` PFX doğrulaması için
+  `GRPC_CERT_PASSWORD` ister; `CERT_DAYS` **açıkça** verilirse CA da o günle üretilir (varsayılan
+  CA 3650 / sunucu 397 değişmedi); `--renew-before` eksik/bozuk seti de onarır; `--force` ile
+  `--status`/`--renew-before` birlikte kullanılamaz (çıkış 2); CA uyarısı `<=` sınırında tetiklenir.
 
 ## Definition of Done
-- [ ] AC-1…AC-6 kanıtlı; 297 test korunur
-- [ ] `--status`/`--renew-before`/`CERTS_DIR`/`CERT_DAYS` yardım metninde
-- [ ] Canlı: `--status` çıktısı, no-op yenileme, (geçici `CERTS_DIR` ile) gerçek yenileme + CA sabitliği
-- [ ] `docs/runbook.md` rotasyon bölümü (eşik, restart, CA uyarısı); `docs/projectstatus.md` borç #40 kapanışı
+- [x] AC-1…AC-6 kanıtlı; 297 test korunur
+- [x] `--status`/`--renew-before`/`CERTS_DIR`/`CERT_DAYS` yardım metninde
+- [x] Canlı: `--status` çıktısı, no-op yenileme, gerçek yenileme + CA sabitliği + restart sonrası smoke'lar
+- [x] `docs/runbook.md` rotasyon bölümü (eşik, restart, CA uyarısı); `docs/projectstatus.md` borç #40 kapanışı
 
 ## Verification Evidence
-- (P10 tamamlanınca doldurulacak)
+**Ajan kanıtı** (`feature/0015-cert-rotation`, commit `9145a07`): konsolide harness **23 PASS / 0 FAIL**;
+`bash -n` temiz; `dotnet test Kirala.slnx` **297/297** (3. koşu; INC-50 flake'i).
+
+**Lead bağımsız kanıtı** (worktree dışından, geçici `CERTS_DIR`):
+- AC-1: boş dizin → `CA yok / availability yok / payment yok`, rc 0; dolu dizin → 3 satır CN/notAfter/gün, rc 0;
+  eksik PFX → `eksik`; bozuk CRT/PFX → `bozuk`; yanlış PFX parolası → `bozuk`; hepsi rc 0.
+- AC-2: 8 dosya sha256 sabit, `yenileme gerekmiyor (eşik: 30 gün)`, rc 0.
+- AC-3: `CERT_DAYS=2` setlerde iki CRT serial'i değişti; SAN'lar `DNS:availability, DNS:localhost` ve
+  `DNS:payment, DNS:localhost, IP:10.200.0.2`; iki PFX env parolasıyla açıldı; CA key+crt sha256 sabit.
+- AC-4: 1 günlük CA + 397 günlük sunucular → `UYARI ... --force`, CA/serial sabit, rc 0.
+- AC-5: yenileme çıktısının **son satırı** `docker compose -f deploy/compose/compose.yaml --profile single
+  up -d --force-recreate availability payment` (birebir).
+- AC-6: `bash -n` temiz; bağımsız tam koşu **297/297**, exit 0; script çıktılarında anahtar/parola izi yok.
+- Sınırlar: tam eşik (`2`→yenilendi), eşik+1 (`1`→yenilenmedi), `0` (yalnız süresi geçmiş `availability`;
+  `payment` serial sabit), `abc`/`-1`/boş/eksik değer/`--force --status`/bilinmeyen arg → rc 2,
+  `--status` salt-okunur (8 dosya sha256 sabit), boş `CERTS_DIR` → varsayılan CA 3650 + sunucu 397.
+
+**Canlı (desktop, gerçek `deploy/certs`)**:
+- `--status`: CA kalan 3650, availability/payment 397 (iki ayrı üretim zamanı).
+- `--renew-before 30`: no-op; CA + iki CRT + iki PFX sha256 **sabit**.
+- `--renew-before 400`: iki sunucu seti yenilendi (serial değişti), CA `ca.crt` sha256 **sabit**,
+  `ca.key` mtime değişmedi; son satır restart komutu.
+- `docker compose ... up -d --force-recreate availability payment` → iki konteyner healthy;
+  `payment` 5083'te ve `availability` ağ içinde **yenilenmiş serial'i** sundu (dosyayla aynı) → Kestrel yeni PFX'i yükledi.
+- `booking-smoke` **PASS**, `payment-smoke` (HTTPS + `CA_FILE`) **PASS** → Booking→Payment ve
+  Booking→Availability çağrıları yenilenen sertifikalarla çalışıyor.
+- `deploy/certs` repoya/senkrona girmedi (yalnız `.gitkeep`); geçici dizinler temizlendi.
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon sayısı | |
-| Düzeltme turu sayısı | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon sayısı | 2 (rev 2: sapmalar) |
+| Düzeltme turu sayısı | 0 (ajan teslimi doğrudan; lead bulguları yalnız doküman/borç) |
+| Bulgu gerçek/gürültü | 2 gerçek (CA uyarısı `<=` sınırı, INC-50 flake'i), 1 yeni borç (#44 help) |
+| Regresyon | 0 (297/297) |
+| Kaçan hata | 0 (canlı yenileme + restart + iki smoke ile kapatıldı) |

@@ -27,8 +27,8 @@ GRPC_CERT_PASSWORD='<parola>' ./scripts/gen-dev-certs.sh      # deploy/certs/{ca
 # .env içindeki GRPC_CERT_PASSWORD aynı olmalı (Availability PFX'i bundan yükler).
 ```
 - `deploy/certs/availability.pfx` yoksa Availability **unhealthy** olur (Kestrel sertifika yükleyemez).
-- Yenileme: sunucu sertifikası 397 gün; `GRPC_CERT_PASSWORD='<parola>' ./scripts/gen-dev-certs.sh --force`
-  + `docker compose --profile single up -d --force-recreate availability booking` (borç #40: otomasyon yok).
+- Yenileme/rotasyon: aşağıdaki **P10** bölümüne bakın (`--status`, `--renew-before`). CA'yı da
+  yenileyen `--force` yalnız **planlı CA rotasyonunda** kullanılır.
 - Booking yalnız dev CA'ya güvenir; `Availability__Grpc__CaPath` yanlışsa çağrılar **503 `availability.unavailable`**
   olur ve insecure'e düşmez. Log: `availability.tls.ca_missing` / TLS el sıkışma hatası.
 - Doğrulama: `booking-smoke` PASS; 8081'e cleartext gRPC yanıtsız kapanır; TLS'te kimliksiz istek `401`.
@@ -48,6 +48,39 @@ GRPC_CERT_PASSWORD='<parola>' ./scripts/gen-dev-certs.sh      # deploy/certs/{ca
   (TLS zorunlu). Yanlış CA verilirse Booking `503 payment.unavailable` + log `payment.tls.handshake_failed`.
 - Override ile yanlış CA testi yaparken `/certs` salt-okunur olduğu için **altına** dosya bağlanamaz;
   ayrı mount noktası kullanın (ör. `/wrong-ca/ca.crt`) ve `Payment__CaPath`'ı ona çevirin.
+
+### P10: sertifika rotasyonu (durum + eşikli yenileme)
+Sunucu sertifikaları 397 gün. Süre dolduğunda Availability/Payment **healthy görünür** ama TLS el sıkışması
+başarısız olur (Booking tarafında 503). P10 bunu görünür ve kademeli yapar:
+
+```bash
+# 1) Durum (salt okunur; CN, notAfter, kalan gün). GRPC_CERT_PASSWORD gerekir: PFX bu parolayla doğrulanır.
+GRPC_CERT_PASSWORD='<.env değeri>' ./scripts/gen-dev-certs.sh --status
+
+# 2) Eşikli yenileme: yalnız kalan günü <= 30 (varsayılan) olan SUNUCU setleri yenilenir; CA'ya dokunulmaz.
+GRPC_CERT_PASSWORD='<.env değeri>' ./scripts/gen-dev-certs.sh --renew-before 30
+
+# 3) Çıktının son satırındaki restart (Kestrel PFX'i açılışta yükler):
+docker compose -f deploy/compose/compose.yaml --profile single up -d --force-recreate availability payment
+```
+
+- Yenileme yoksa `yenileme gerekmiyor (eşik: N gün)` der, hiçbir dosyaya dokunmaz (idempotent), çıkış 0.
+  `--renew-before 0` yalnız süresi geçmişleri yeniler; tam eşik (`<=`) yenilenir.
+- CA'nın kalan günü de eşiğin altındaysa `UYARI ... --force` yazar; CA'yı **kendiliğinden yenilemez**.
+  Planlı CA rotasyonu: `--force` (CA + iki set) → `up -d --force-recreate availability payment booking`
+  (Booking `/certs/ca.crt`'yi yeniden okumalı). CA süresi **dolmuşsa** `--renew-before` yalnız uyarır;
+  yenilenen zincir geçersiz olacağı için mutlaka `--force` kullanın.
+- Doğrulama: `payment` için `echo | openssl s_client -connect 10.200.0.2:5083 -CAfile deploy/certs/ca.crt
+  2>/dev/null | openssl x509 -noout -serial` → `deploy/certs/payment.crt` serial'i ile aynı olmalı
+  (10.200.0.2 IP SAN'ında).
+  `availability` host'a yayınlanmadığı için yalnız ağ içinden doğrulanır:
+  `docker exec kirala-availability-1 sh -c 'echo | openssl s_client -connect availability:8081 -servername availability -CAfile /certs/ca.crt 2>/dev/null | openssl x509 -noout -serial'`;
+  ya da `booking-smoke` PASS.
+- `--status` eksik dosyada `yok/eksik`, bozukta `bozuk` yazar; her durumda çıkış 0 (bilgilendirici).
+- Dev/test seam'leri (üretimde kullanılmaz): `CERTS_DIR` (varsayılan `deploy/certs`), `CERT_DAYS`
+  (varsayılan 397; **açıkça verilirse CA da** o günle üretilir — varsayılanda CA 3650).
+- Sınır: set dosya dosya `mv` ile taşınır (her dosya atomik, setin tamamı tek işlem değil); süreç tam ortada
+  ölürse key/crt eşleşmeyebilir — o durumda `--force` ile yeniden üretin.
 
 > **İmaj derleme (INC-27/28):** Docker Desktop köprü ağında dış DNS yok; `docker compose build`
 > BuildKit entitlement istediği için çalışmaz. İmajları host ağıyla derleyip etiketleyin:
