@@ -1,6 +1,6 @@
 # 0010 — Servis kimliği: client-credentials, audience, rol (P6-C)
 
-> Durum: **P6-C1 uygulandı** (2026-11-06; merge `3e66520`, tag `p6c1`) — P6-C2 (Availability gRPC) sırada.
+> Durum: **P6-C1 uygulandı** (tag `p6c1`); **P6-C2 (Availability gRPC) spec rev 2 — onay bekliyor**.
 > Plan: `specs/plans/0010-plan.md` (D-P6C-*).
 > Bu dilim, P5'te bilerek bırakılan kimlik borcunu (#35) kapatır: iç çağrılar bugün kimliksiz.
 
@@ -29,7 +29,7 @@ yanlış kişinin capture/refund çağırması en pahalı senaryodur.
    **503 `payment.unavailable`** görür; log'da `auth.token_unavailable` (token asla loglanmaz).
 7. **Catalog ve Search okuma uçları anonim kalır** (kamuya açık ürün verisi; BFF ve Search backfill
    kullanıcısız okur). Gerekçe ve alternatif plan D-P6C-2'de.
-8. **Availability gRPC** bu paketin dışında (P6-C2): ayrı interceptor + metadata + 57 testin taşınması.
+8. **Availability gRPC** (P6-C2): aynı desen, taşıma gRPC metadata'sı; bkz. §C.
 9. Sırlar repoda yok: `.env` (git dışı) / env; `keycloak-smoke` istemciyi ve rolü **idempotent** uygular.
 10. Ortak doğrulama kodu tek yerde: `src/Shared/Kirala.Auth` (Booking bugünkü `Auth/*` dosyalarını taşır;
     davranış aynı kalır, 268 test korunur).
@@ -73,7 +73,19 @@ yanlış kişinin capture/refund çağırması en pahalı senaryodur.
 - **AC-26** Token endpoint 5xx/timeout → Payment çağrısı **503 `payment.unavailable`** döner, log'da
   `auth.token_unavailable`; token/secret log'a **yazılmaz**.
 
-### C. Yapılandırma ve kanıt
+### C. Availability gRPC kimliği (P6-C2)
+- **AC-29** Availability `/health` tokensız **200**; gRPC uçları tokensız **`Unauthenticated`** +
+  `www-authenticate: Bearer` (HTTP/2 yanıtı).
+- **AC-30** `aud=availability-api`, `role=service` servis token'ı ile `CheckAvailability` ve `CreateHold`
+  normal çalışır (mevcut davranış/iş kuralları değişmez).
+- **AC-31** Kullanıcı token'ı (`aud=kirala-api`) → gRPC **`PermissionDenied`** (iş kuralı çalışmaz).
+- **AC-32** Süresi geçmiş/yanlış imza → **`Unauthenticated`**.
+- **AC-33** Booking'in gerçek gRPC kanalı her çağrıda `authorization: Bearer <token>` metadata'sı taşır
+  (test, kanal handler'ında başlığı gözlemler); token sağlayıcı "Availability" istemcisini kullanır.
+- **AC-34** Canlı: `booking-smoke` **değişmeden** PASS (Booking→Availability gerçek gRPC, token'lı);
+  tokensız gRPC çağrısı canlıda `Unauthenticated`/401 kanıtlanır.
+
+### D. Yapılandırma ve kanıt
 - **AC-27** `scripts/payment-smoke.sh` servis token'ı ile **PASS** (token'sız 401 + tam iş akışı);
   `scripts/booking-smoke.sh` **değişmeden** PASS (Booking token'ı kendi alır).
 - **AC-28** Repoda secret yok: `grep -riE 'client_secret|clientsecret' src deploy scripts infra` yalnız
@@ -86,6 +98,7 @@ yanlış kişinin capture/refund çağırması en pahalı senaryodur.
 
 ## Revizyonlar
 - rev 1 (2026-11-06): ilk taslak; kapsam C1=Payment, C2=Availability gRPC.
+- rev 2 (2026-11-06): P6-C1 kapandı; §C C2 acceptance criteria eklendi (AC-29…AC-34).
 
 ## Definition of Done
 - [x] AC-19…AC-28 testli/smoke'lı; Payment 44, Booking 100, toplam **285** yeşil
