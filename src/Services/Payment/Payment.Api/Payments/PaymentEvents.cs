@@ -22,12 +22,18 @@ public sealed record PaymentCapturedPayload(
     EventMoney Amount,
     string ProviderReference);
 
+/// <summary>
+/// D-P17-6 (v1 additive): <c>amount</c> bu iadenin tutarı, <c>refundedAmount</c> kümülatif iade,
+/// <c>remainingAmount</c> kalan bakiyedir. Para alanları <c>amount + currency</c> taşır.
+/// </summary>
 public sealed record PaymentRefundedPayload(
     Guid PaymentId,
     Guid RefundId,
     Guid BookingId,
     Guid CustomerId,
     EventMoney Amount,
+    EventMoney RefundedAmount,
+    EventMoney RemainingAmount,
     string Reason);
 
 /// <summary>Olay zarfını üreten yardımcı. Zarf outbox gövdesine doğrudan yazılır.</summary>
@@ -60,6 +66,8 @@ public static class PaymentEvents
     public static PaymentEventRecord Refunded(
         Payment payment,
         Refund refund,
+        decimal refundedAmount,
+        decimal remainingAmount,
         string traceId,
         DateTimeOffset occurredAt)
         => Record(
@@ -70,6 +78,8 @@ public static class PaymentEvents
                 payment.BookingId,
                 payment.CustomerId,
                 new EventMoney(refund.Amount, refund.Currency),
+                new EventMoney(refundedAmount, refund.Currency),
+                new EventMoney(remainingAmount, refund.Currency),
                 refund.Reason),
             traceId,
             occurredAt);

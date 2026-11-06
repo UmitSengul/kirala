@@ -43,6 +43,8 @@
         "bookingId",
         "customerId",
         "amount",
+        "refundedAmount",
+        "remainingAmount",
         "reason"
       ],
       "properties": {
@@ -63,6 +65,50 @@
           "format": "uuid"
         },
         "amount": {
+          "type": "object",
+          "required": [
+            "amount",
+            "currency"
+          ],
+          "properties": {
+            "amount": {
+              "type": "number"
+            },
+            "currency": {
+              "type": "string",
+              "enum": [
+                "USD",
+                "EUR",
+                "TRY",
+                "RUB"
+              ]
+            }
+          }
+        },
+        "refundedAmount": {
+          "description": "Kümülatif iade tutarı (bu iade dahil).",
+          "type": "object",
+          "required": [
+            "amount",
+            "currency"
+          ],
+          "properties": {
+            "amount": {
+              "type": "number"
+            },
+            "currency": {
+              "type": "string",
+              "enum": [
+                "USD",
+                "EUR",
+                "TRY",
+                "RUB"
+              ]
+            }
+          }
+        },
+        "remainingAmount": {
+          "description": "İade sonrası kalan bakiye.",
           "type": "object",
           "required": [
             "amount",

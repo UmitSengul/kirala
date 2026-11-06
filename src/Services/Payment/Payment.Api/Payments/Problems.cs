@@ -13,12 +13,13 @@ public static class Problems
         PaymentErrors.RequestInvalid
             or PaymentErrors.AmountInvalid
             or PaymentErrors.CurrencyUnsupported
-            or PaymentErrors.RefundExceedsAmount
             or PaymentErrors.RefundPartialNotAllowed
             or PaymentErrors.SimulationNotAllowed => StatusCodes.Status400BadRequest,
         PaymentErrors.PaymentDeclined => StatusCodes.Status402PaymentRequired,
         PaymentErrors.PaymentNotFound => StatusCodes.Status404NotFound,
-        PaymentErrors.IdempotencyConflict
+        // D-P17-4: kalan bakiyeyi aşan iade (ve yarışın kaybedeni) 409.
+        PaymentErrors.RefundExceedsAmount
+            or PaymentErrors.IdempotencyConflict
             or PaymentErrors.InvalidTransition => StatusCodes.Status409Conflict,
         PaymentErrors.PaymentUnavailable => StatusCodes.Status503ServiceUnavailable,
         AuthErrors.Unauthenticated
