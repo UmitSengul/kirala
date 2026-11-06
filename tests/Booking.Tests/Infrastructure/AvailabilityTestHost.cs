@@ -55,13 +55,16 @@ public sealed class AvailabilityTestHost : IAsyncDisposable
     public static string CreateServiceToken()
         => TestTokens.CreateWithAudience(Audience, "booking-availability", "service");
 
-    /// <summary>Üretimdeki <see cref="AvailabilityGrpcChannel"/> yolunu kullanan token'lı test kanalı.</summary>
+    /// <summary>
+    /// P8-A: test kanalı in-process TestServer'a bağlanır (TLS yok); üretim TLS yolu
+    /// <c>AvailabilityGrpcChannel.Create</c>'tir ve testler onu kullanmaz.
+    /// </summary>
     public GrpcChannel CreateChannel()
         => CreateChannel(new BookingApiFactoryPaymentExtensions.FixedServiceTokenProvider(CreateServiceToken()));
 
     /// <summary>AC-33: test, token sağlayıcısını ve handler'ı gözlemlemek için kendi bileşenlerini verir.</summary>
     public GrpcChannel CreateChannel(IServiceTokenProvider tokenProvider, HttpMessageHandler? httpHandler = null)
-        => AvailabilityGrpcChannel.Create(
+        => AvailabilityGrpcChannel.CreateInsecureForTests(
             Server.BaseAddress.ToString(),
             tokenProvider,
             httpHandler ?? Server.CreateHandler());

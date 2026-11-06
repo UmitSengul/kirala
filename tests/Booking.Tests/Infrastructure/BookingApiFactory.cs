@@ -28,7 +28,10 @@ public sealed class BookingApiFactory(string connectionString) : WebApplicationF
                 ["Reaper:Enabled"] = "false",
                 // Testlerde portlar değiştirilir; bu adresler yalnız yanlışlıkla gerçek çağrı olursa görünür.
                 ["Catalog:BaseUrl"] = "http://catalog.invalid",
-                ["Availability:GrpcAddress"] = "http://availability.invalid",
+                // P8-A: üretim kanalı TLS ister (secure credentials http şemasıyla kurulamaz); testler
+                // gerçek gateway'i kullanmaz, portlar fake ile değiştirilir. Gerçek TLS yolu canlı smoke'ta.
+                ["Availability:GrpcAddress"] = "https://availability.invalid",
+                ["Availability:Grpc:CaPath"] = "/certs/ca.crt",
                 // P6-A (D-P6-3): test issuer + test public anahtarı; gerçek RS256 yolu koşar.
                 ["Auth:Issuer"] = TestTokens.Issuer,
                 ["Auth:Audience"] = TestTokens.Audience,
