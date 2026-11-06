@@ -3,9 +3,39 @@ using Availability.Api.Data;
 using Availability.Api.Grpc;
 using Kirala.Auth;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Server.Kestrel.Https;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography.X509Certificates;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// P13 (D-P13-2/4): iç hatlarda mTLS yalnız `Mtls:Enabled=true` iken etkin. Bayrak yoksa (test
+// host'ları, laptop dev) hiçbir Kestrel ayarı değişmez: davranış bugünküyle birebir aynıdır.
+// Yalnız HTTPS endpoint'leri etkilenir; Availability HTTP 8080 (/health) istemci sertifikası istemez.
+ILoggerFactory? mtlsLoggerFactory = null;
+if (builder.Configuration.GetValue<bool>("Mtls:Enabled"))
+{
+    var mtlsCaPath = builder.Configuration["Mtls:CaPath"] ?? "/certs/ca.crt";
+
+    // CA ilk el sıkışmada bir kez yüklenir. Dosya yok/bozuk/yanlışsa `null` kalır; callback her
+    // istemciyi reddeder (fail-closed), startup çökmez. Log'da yalnız CA yolu/olay adı bulunur.
+    var mtlsRoots = new Lazy<X509Certificate2Collection?>(() =>
+        DevCaTrust.LoadRootCa(
+            mtlsCaPath,
+            mtlsLoggerFactory?.CreateLogger("Kirala.Auth.MtlsServer")));
+
+    builder.WebHost.ConfigureKestrel(options => options.ConfigureHttpsDefaults(https =>
+    {
+        https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
+        https.ClientCertificateValidation = (certificate, _, errors) =>
+            MtlsServer.ValidateClientCertificate(
+                mtlsRoots.Value,
+                certificate,
+                errors,
+                mtlsCaPath,
+                mtlsLoggerFactory?.CreateLogger("Kirala.Auth.MtlsServer"));
+    }));
+}
 
 // Bağlantı dizesi ilk istekte okunur; böylece testler host'u kendi veritabanına yönlendirebilir.
 builder.Services.AddDbContext<AvailabilityDbContext>((services, options) =>
@@ -53,6 +83,9 @@ builder.Services
         options.Interceptors.Add<DeadlineInterceptor>());
 
 var app = builder.Build();
+
+// mTLS callback'leri ilk el sıkışmada çalışır; logger factory host kurulduktan sonra atanır.
+mtlsLoggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
 
 // P6-C2: issuer/audience zorunlu; test imza anahtarı üretimde host'u durdurur.
 AuthSetup.ValidateConfiguration(app.Configuration, app.Environment);

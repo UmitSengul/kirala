@@ -1,5 +1,6 @@
 using Kirala.Auth;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Server.Kestrel.Https;
 using Microsoft.EntityFrameworkCore;
 using Payment.Api.Data;
 using Payment.Api.Outbox;
@@ -8,8 +9,38 @@ using Kirala.Messaging.Outbox;
 using PaymentOutboxMetrics = Payment.Api.Outbox.OutboxMetrics;
 using SharedOutboxMetrics = Kirala.Messaging.Outbox.OutboxMetrics;
 using Payment.Api.Providers;
+using System.Security.Cryptography.X509Certificates;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// P13 (D-P13-2/4): iç hatlarda mTLS yalnız `Mtls:Enabled=true` iken etkin. Bayrak yoksa (test
+// host'ları, laptop dev) hiçbir Kestrel ayarı değişmez: davranış bugünküyle birebir aynıdır.
+// Payment'ın tek HTTPS endpoint'i (host 5083 → konteyner 8080); healthcheck bash /dev/tcp olduğu
+// için TLS'ten bağımsızdır.
+ILoggerFactory? mtlsLoggerFactory = null;
+if (builder.Configuration.GetValue<bool>("Mtls:Enabled"))
+{
+    var mtlsCaPath = builder.Configuration["Mtls:CaPath"] ?? "/certs/ca.crt";
+
+    // CA ilk el sıkışmada bir kez yüklenir. Dosya yok/bozuk/yanlışsa `null` kalır; callback her
+    // istemciyi reddeder (fail-closed), startup çökmez. Log'da yalnız CA yolu/olay adı bulunur.
+    var mtlsRoots = new Lazy<X509Certificate2Collection?>(() =>
+        DevCaTrust.LoadRootCa(
+            mtlsCaPath,
+            mtlsLoggerFactory?.CreateLogger("Kirala.Auth.MtlsServer")));
+
+    builder.WebHost.ConfigureKestrel(options => options.ConfigureHttpsDefaults(https =>
+    {
+        https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
+        https.ClientCertificateValidation = (certificate, _, errors) =>
+            MtlsServer.ValidateClientCertificate(
+                mtlsRoots.Value,
+                certificate,
+                errors,
+                mtlsCaPath,
+                mtlsLoggerFactory?.CreateLogger("Kirala.Auth.MtlsServer"));
+    }));
+}
 
 // Bağlantı dizesi ilk istekte okunur; böylece testler host'u kendi veritabanına yönlendirebilir.
 builder.Services.AddDbContext<PaymentDbContext>((services, options) =>
@@ -71,6 +102,9 @@ builder.Services.AddSingleton<IPaymentProvider>(services => PaymentProviderFacto
     services.GetRequiredService<IHostEnvironment>()));
 
 var app = builder.Build();
+
+// mTLS callback'leri ilk el sıkışmada çalışır; logger factory host kurulduktan sonra atanır.
+mtlsLoggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
 
 // P6-C1: issuer/audience zorunlu; test imza anahtarı üretimde host'u durdurur.
 AuthSetup.ValidateConfiguration(app.Configuration, app.Environment);

@@ -11,6 +11,9 @@
 #                                    SAN: DNS:keycloak,DNS:localhost,IP:10.200.0.2
 #   web.key / .crt                 — nginx edge TLS PEM seti (PFX **yok**; sertifika dosyası yalnız leaf)
 #                                    SAN: DNS:web,DNS:localhost,IP:10.200.0.2
+#   booking-client.key / .crt/.pfx — iç hat mTLS **istemci** seti (P13): Booking → Availability/Payment.
+#                                    EKU clientAuth (1.3.6.1.5.5.7.3.2), CN booking, SAN yok; PFX parolası
+#                                    GRPC_CERT_PASSWORD (sunucu sertifikası değildir, serverAuth yok).
 #
 # Kullanım:
 #   GRPC_CERT_PASSWORD='...' scripts/gen-dev-certs.sh
@@ -25,15 +28,17 @@
 #
 # Davranış:
 #   - Argümansız: eksik setleri aynı CA ile tamamlar; hepsi varsa dokunmaz (idempotent).
-#   - --status: salt okunur; CA + dört sunucu seti (availability, payment, keycloak, web) için CN,
-#     notAfter, kalan gün yazar. Eksik dosya → yok/eksik, bozuk dosya → bozuk; çıkış kodu 0.
-#     Keycloak ve web setlerinde PFX aranmaz (key + crt yeterli).
-#   - --renew-before DAYS (varsayılan 30): yalnız kalan günü eşiğe eşit/altındaki sunucu setlerini
-#     yeniler (atomik key+crt[+pfx], SAN korunur). CA'ya dokunmaz; CA da eşiğin altındaysa uyarır ve
-#     --force önerir. Yenileme yoksa "yenileme gerekmiyor" der, çıkış 0. Yenileme olduysa son satır
-#     restart komutudur (Kestrel PFX'i, Keycloak PEM'i, nginx TLS'i açılışta yükler).
-#   - --force: CA + dört sunucu setini yeniden üretir; CA da değiştiği için tüm taraflar
-#     (booking/payment/availability/keycloak/web + nginx) için restart hatırlatması basar.
+#   - --status: salt okunur; CA + dört sunucu seti (availability, payment, keycloak, web) + istemci
+#     seti (booking-client) için CN, notAfter, kalan gün yazar (altı satır). Eksik dosya →
+#     yok/eksik, bozuk dosya → bozuk; çıkış kodu 0. Keycloak ve web setlerinde PFX aranmaz
+#     (key + crt yeterli); booking-client'ta PFX aranır (Booking PFX okur).
+#   - --renew-before DAYS (varsayılan 30): yalnız kalan günü eşiğe eşit/altındaki setleri
+#     yeniler (atomik key+crt[+pfx], SAN/EKU korunur). CA'ya dokunmaz; CA da eşiğin altındaysa
+#     uyarır ve --force önerir. Yenileme yoksa "yenileme gerekmiyor" der, çıkış 0. Yenileme olduysa
+#     son satır restart komutudur (Kestrel PFX'i, Booking istemci PFX'ini, Keycloak PEM'ini,
+#     nginx TLS'ini açılışta yükler).
+#   - --force: CA + dört sunucu seti + booking-client setini yeniden üretir; CA da değiştiği için
+#     tüm taraflar (booking/payment/availability/keycloak/web + nginx) için restart hatırlatması basar.
 #
 # Kalan gün `openssl x509 -checkend <saniye>` ile hesaplanır (date -d yok; BSD/macOS uyumlu).
 # Anahtar/parola/PFX içeriği ekrana yazılmaz; yalnız dosya adı, CN, tarih ve gün yazılır.
@@ -116,7 +121,9 @@ availability_outputs=("$certs_dir/availability.key" "$certs_dir/availability.crt
 payment_outputs=("$certs_dir/payment.key" "$certs_dir/payment.crt" "$certs_dir/payment.pfx")
 keycloak_outputs=("$certs_dir/keycloak.key" "$certs_dir/keycloak.crt")
 web_outputs=("$certs_dir/web.key" "$certs_dir/web.crt")
-outputs=("$ca_key" "$ca_crt" "${availability_outputs[@]}" "${payment_outputs[@]}" "${keycloak_outputs[@]}" "${web_outputs[@]}")
+# P13: iç hat mTLS istemcisi (Booking). Sunucu seti değil; kendi üretim fonksiyonu vardır.
+booking_client_outputs=("$certs_dir/booking-client.key" "$certs_dir/booking-client.crt" "$certs_dir/booking-client.pfx")
+outputs=("$ca_key" "$ca_crt" "${availability_outputs[@]}" "${payment_outputs[@]}" "${keycloak_outputs[@]}" "${web_outputs[@]}" "${booking_client_outputs[@]}")
 
 all_present() {
   local file
@@ -209,15 +216,15 @@ set_state() {
 status_line() {
   local label="$1" state="$2" crt="$3"
   if [[ "$state" != ok ]]; then
-    printf '%-13s %s\n' "$label" "$state"
+    printf '%-14s %s\n' "$label" "$state"
     return 0
   fi
-  printf '%-13s CN=%s notAfter=%s kalan=%s gün\n' \
+  printf '%-14s CN=%s notAfter=%s kalan=%s gün\n' \
     "$label" "$(cert_cn "$crt")" "$(cert_not_after "$crt")" "$(days_left "$crt")"
 }
 
 print_status() {
-  local ca_state availability_state payment_state keycloak_state web_state
+  local ca_state availability_state payment_state keycloak_state web_state booking_client_state
   ca_state=ok
   if [[ ! -s "$ca_key" && ! -s "$ca_crt" ]]; then
     ca_state=yok
@@ -230,6 +237,7 @@ print_status() {
   payment_state="$(set_state payment)"
   keycloak_state="$(set_state keycloak nopfx)"
   web_state="$(set_state web nopfx)"
+  booking_client_state="$(set_state booking-client)"
 
   echo "gen-dev-certs: durum (CERTS_DIR=$certs_dir)"
   status_line CA "$ca_state" "$ca_crt"
@@ -237,6 +245,7 @@ print_status() {
   status_line payment "$payment_state" "$certs_dir/payment.crt"
   status_line keycloak "$keycloak_state" "$certs_dir/keycloak.crt"
   status_line web "$web_state" "$certs_dir/web.crt"
+  status_line booking-client "$booking_client_state" "$certs_dir/booking-client.crt"
 }
 
 ca_warning() {
@@ -247,7 +256,7 @@ ca_warning() {
   else
     echo "UYARI: CA sertifikasının kalan günü ($ca_days) eşiğe ($renew_before gün) eşit/altında; CA otomatik yenilenmez."
   fi
-  echo "       Bilinçli CA yenilemesi için --force kullanın (CA + dört sunucu seti yeniden üretilir)."
+  echo "       Bilinçli CA yenilemesi için --force kullanın (CA + sunucu ve istemci setleri yeniden üretilir)."
 }
 
 run_quiet() {
@@ -325,7 +334,7 @@ CNF
     -out "$crt"
 
   if [[ "$with_pfx" != "nopfx" ]]; then
-    # Kestrel için PFX (CA zinciri dahil). Parola yalnız env'den okunur; tek parola iki PFX.
+    # Kestrel için PFX (CA zinciri dahil). Parola yalnız env'den okunur; tek parola üç PFX.
     run_quiet openssl pkcs12 -export \
       -out "$pfx" \
       -inkey "$key" -in "$crt" \
@@ -338,6 +347,58 @@ CNF
     # P12-A: Keycloak PEM anahtarı (PKCS#8) ve leaf sertifika; PFX yok.
     chmod 600 "$key"
   fi
+  chmod 644 "$crt"
+}
+
+# P13 (D-P13-3): iç hat mTLS **istemci** sertifikası. Sunucu setinden farkı: EKU yalnız
+# clientAuth (1.3.6.1.5.5.7.3.2), SAN yok ve CN sabittir (`booking`); PFX parolası yine
+# GRPC_CERT_PASSWORD. Çıktılar $stage'e yazılır; `install_server_set` atomik taşır.
+issue_client_cert() {
+  local name="$1"
+  local cn="$2"
+  local key="$stage/$name.key"
+  local crt="$stage/$name.crt"
+  local pfx="$stage/$name.pfx"
+
+  cat > "$tmpdir/$name.ext" <<EXT
+basicConstraints = critical, CA:FALSE
+keyUsage = critical, digitalSignature, keyEncipherment
+extendedKeyUsage = clientAuth
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid, issuer
+EXT
+
+  # CN `booking`; SAN **yok** (istemci kimliği EKU + CA zinciriyle doğrulanır, host adıyla değil).
+  # CSR'ye uzantı konmaz; nihai uzantılar imza adımındaki extfile'dan gelir.
+  cat > "$tmpdir/$name.cnf" <<CNF
+[req]
+distinguished_name = client_dn
+prompt = no
+
+[client_dn]
+CN = $cn
+CNF
+
+  run_quiet openssl req -new -nodes -newkey rsa:2048 -sha256 \
+    -keyout "$key" -out "$tmpdir/$name.csr" \
+    -config "$tmpdir/$name.cnf"
+
+  run_quiet openssl x509 -req -sha256 -days "$cert_days" \
+    -in "$tmpdir/$name.csr" \
+    -CA "$ca_crt" -CAkey "$ca_key" \
+    -CAserial "$tmpdir/ca.srl" -CAcreateserial \
+    -extfile "$tmpdir/$name.ext" \
+    -out "$crt"
+
+  # PFX: istemci sertifikası + anahtar + CA zinciri (sunucu tarafı CustomRootTrust için).
+  run_quiet openssl pkcs12 -export \
+    -out "$pfx" \
+    -inkey "$key" -in "$crt" \
+    -certfile "$ca_crt" \
+    -name "$name" \
+    -passout env:GRPC_CERT_PASSWORD
+
+  chmod 600 "$key" "$pfx"
   chmod 644 "$crt"
 }
 
@@ -377,6 +438,7 @@ if [[ "$mode" == renew ]]; then
   renew_payment=0
   renew_keycloak=0
   renew_web=0
+  renew_booking_client=0
   if [[ "$(set_state availability)" != ok ]]; then
     renew_availability=1
   elif (( $(days_left "$certs_dir/availability.crt") <= renew_before )); then
@@ -397,8 +459,13 @@ if [[ "$mode" == renew ]]; then
   elif (( $(days_left "$certs_dir/web.crt") <= renew_before )); then
     renew_web=1
   fi
+  if [[ "$(set_state booking-client)" != ok ]]; then
+    renew_booking_client=1
+  elif (( $(days_left "$certs_dir/booking-client.crt") <= renew_before )); then
+    renew_booking_client=1
+  fi
 
-  if (( renew_availability == 0 && renew_payment == 0 && renew_keycloak == 0 && renew_web == 0 )); then
+  if (( renew_availability == 0 && renew_payment == 0 && renew_keycloak == 0 && renew_web == 0 && renew_booking_client == 0 )); then
     if (( ca_short == 1 )); then ca_warning; fi
     echo "gen-dev-certs: yenileme gerekmiyor (eşik: $renew_before gün)."
     exit 0
@@ -429,8 +496,13 @@ if [[ "$mode" == renew ]]; then
     issue_server_cert web "DNS:web, DNS:localhost, IP:10.200.0.2" nopfx
     install_server_set web nopfx
   fi
+  if (( renew_booking_client == 1 )); then
+    # P13: istemci seti; CN booking, EKU clientAuth, SAN yok. Booking PFX'i açılışta okur.
+    issue_client_cert booking-client booking
+    install_server_set booking-client
+  fi
 
-  echo "gen-dev-certs: yenilenen sunucu sertifikaları ($certs_dir):"
+  echo "gen-dev-certs: yenilenen setler ($certs_dir):"
   restart_services=()
   if (( renew_availability == 1 )); then
     status_line availability ok "$certs_dir/availability.crt"
@@ -448,7 +520,11 @@ if [[ "$mode" == renew ]]; then
     status_line web ok "$certs_dir/web.crt"
     restart_services+=(nginx)
   fi
-  echo "Restart gerekli (Kestrel PFX'i, Keycloak PEM'i, nginx TLS'i açılışta yükler):"
+  if (( renew_booking_client == 1 )); then
+    status_line booking-client ok "$certs_dir/booking-client.crt"
+    restart_services+=(booking)
+  fi
+  echo "Restart gerekli (Kestrel PFX'i, Booking istemci PFX'ini, Keycloak PEM'ini, nginx TLS'i açılışta yükler):"
   echo "docker compose -f deploy/compose/compose.yaml --profile single up -d --force-recreate ${restart_services[*]}"
   exit 0
 fi
@@ -470,7 +546,10 @@ if all_present "${keycloak_outputs[@]}"; then keycloak_ready=1; fi
 web_ready=0
 if all_present "${web_outputs[@]}"; then web_ready=1; fi
 
-if [[ "$force" -eq 0 && "$ca_ready" -eq 1 && "$availability_ready" -eq 1 && "$payment_ready" -eq 1 && "$keycloak_ready" -eq 1 && "$web_ready" -eq 1 ]]; then
+booking_client_ready=0
+if all_present "${booking_client_outputs[@]}"; then booking_client_ready=1; fi
+
+if [[ "$force" -eq 0 && "$ca_ready" -eq 1 && "$availability_ready" -eq 1 && "$payment_ready" -eq 1 && "$keycloak_ready" -eq 1 && "$web_ready" -eq 1 && "$booking_client_ready" -eq 1 ]]; then
   echo "gen-dev-certs: sertifikalar zaten var; --force ile yeniden üretilebilir."
   printf '  %s\n' "${outputs[@]}"
   exit 0
@@ -478,8 +557,8 @@ fi
 
 mkdir -p "$certs_dir"
 
-# CA yoksa veya --force verildiyse CA yenilenir; o zaman dört sunucu seti de yeniden imzalanır
-# (eski sunucu sertifikaları yeni CA ile doğrulanamaz).
+# CA yoksa veya --force verildiyse CA yenilenir; o zaman sunucu ve istemci setleri de yeniden
+# imzalanır (eski sertifikalar yeni CA ile doğrulanamaz).
 generate_ca=0
 if [[ "$force" -eq 1 || "$ca_ready" -eq 0 ]]; then generate_ca=1; fi
 
@@ -501,6 +580,11 @@ fi
 generate_web=0
 if [[ "$force" -eq 1 || "$generate_ca" -eq 1 || "$web_ready" -eq 0 ]]; then
   generate_web=1
+fi
+
+generate_booking_client=0
+if [[ "$force" -eq 1 || "$generate_ca" -eq 1 || "$booking_client_ready" -eq 0 ]]; then
+  generate_booking_client=1
 fi
 
 tmpdir="$(mktemp -d)"
@@ -544,12 +628,19 @@ if [[ "$generate_web" -eq 1 ]]; then
   install_server_set web nopfx
 fi
 
+if [[ "$generate_booking_client" -eq 1 ]]; then
+  # P13: iç hat mTLS istemcisi (Booking → Availability/Payment). CN booking, SAN yok,
+  # EKU clientAuth; PFX parolası GRPC_CERT_PASSWORD.
+  issue_client_cert booking-client booking
+  install_server_set booking-client
+fi
+
 # Parola/anahtar içeriği yazdırılmaz; yalnız dosya adları.
 echo "gen-dev-certs: sertifikalar hazır ($certs_dir/):"
 printf '  %s\n' "${outputs[@]}"
-echo "Not: PFX parolasını .env içindeki GRPC_CERT_PASSWORD ile aynı tutun (iki PFX: availability + payment)."
+echo "Not: PFX parolasını .env içindeki GRPC_CERT_PASSWORD ile aynı tutun (üç PFX: availability + payment + booking-client)."
 if [[ "$force" -eq 1 ]]; then
-  # P12-A/P12-B: --force CA'yı da yeniler; PFX/PEM/CA açılışta okunduğu için tüm taraflar restart ister.
+  # P12-A/P12-B/P13: --force CA'yı da yeniler; PFX/PEM/CA açılışta okunduğu için tüm taraflar restart ister.
   echo "Restart gerekli (CA + sertifika/CA'yı açılışta yükleyen tüm taraflar):"
   echo "docker compose -f deploy/compose/compose.yaml --profile single up -d --force-recreate booking payment availability keycloak web nginx"
 fi

@@ -1,7 +1,9 @@
+using System.Security.Cryptography.X509Certificates;
 using Booking.Api.Auth.Client;
 using Booking.Api.Transport;
 using Grpc.Core;
 using Grpc.Net.Client;
+using Kirala.Auth;
 using Microsoft.Extensions.Logging;
 
 namespace Booking.Api.Booking.Clients;
@@ -17,6 +19,13 @@ namespace Booking.Api.Booking.Clients;
 /// zincir yalnız dev CA'ya (<see cref="X509ChainTrustMode.CustomRootTrust"/>) dayanır, sistem köklerine
 /// güvenilmez ve name-mismatch reddedilir. <c>SslCredentials()</c> yalnız güvenli kanalı ve
 /// <see cref="CallCredentials"/> taşıyıcısını kurar; güvensiz kanal bayrağı üretim yolunda kullanılmaz.
+/// </para>
+/// <para>
+/// P13 (D-P13-3/5): istemci sertifikası <c>Mtls__ClientCertPath</c>/<c>Mtls__ClientCertPassword</c>
+/// (compose'da <c>Mtls:ClientCertPath</c>) verildiğinde aynı handler'ın
+/// <see cref="SocketsHttpHandler.SslOptions"/>'una eklenir. Sertifika yüklenemezse kanal yine kurulur;
+/// istemci sertifikasız el sıkışma Availability'de reddedilir ve çağrı mevcut
+/// <c>availability.unavailable</c> eşlemesine düşer. Insecure fallback yoktur.
 /// </para>
 /// <para>
 /// Testler gerçek TLS taşımayan in-process TestServer'a bağlandığı için ayrı ve açıkça işaretli
@@ -50,6 +59,18 @@ public static class AvailabilityGrpcChannel
         var roots = CustomCaTrust.LoadRootCa(caPath, CaMissingEvent, CaInvalidEvent, logger);
 
         var handler = new SocketsHttpHandler();
+
+        // P13: istemci sertifikası yalnız yapılandırıldıysa yüklenir (laptop dev/test'te anahtar
+        // yoktur; bu yol hiç çalışmaz). Yüklenemezse null kalır: insecure yok.
+        var clientCertificate = MtlsClientCertificate.LoadFromEnvironment(logger);
+        if (clientCertificate is not null)
+        {
+            handler.SslOptions.ClientCertificates = new X509CertificateCollection
+            {
+                clientCertificate,
+            };
+        }
+
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
             roots is not null && CustomCaTrust.ValidateCertificate(roots, certificate, errors);
 

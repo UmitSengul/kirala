@@ -9,6 +9,11 @@
 # deploy/certs/ca.crt); tüm Payment ve Keycloak çağrıları --cacert ile doğrulanır. -k/insecure yasaktır.
 # CA_FILE varsayılanı <repo>/deploy/certs/ca.crt; eksikse net hata.
 #
+# P13 (D-P13-7): Payment iç hattı mTLS ister. Bu betik doğrudan Payment'a gittiği için istemci
+# sertifikası **CLIENT_CERT** (varsayılan deploy/certs/booking-client.crt) ve **CLIENT_KEY**
+# (deploy/certs/booking-client.key) ile sunulur; tüm Payment çağrıları --cert/--key taşır.
+# Sertifika/anahtar yoksa net hata; -k yok. Keycloak çağrıları etkilenmez (yalnız --cacert).
+#
 # P6-C1: Payment iş uçları servis token'ı ister (aud=payment-api, rol=service). Betik
 # `booking-payment` istemcisiyle client_credentials token'ı alır; secret repoda yoktur,
 # `BOOKING_PAYMENT_SECRET` verilirse o kullanılır, yoksa Keycloak admin API'sinden okunur.
@@ -24,6 +29,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BASE_URL="${BASE_URL:-https://localhost:5083}"
 CA_FILE="${CA_FILE:-$ROOT/deploy/certs/ca.crt}"
+# P13: Payment mTLS istemcisi (bkz. scripts/gen-dev-certs.sh → booking-client seti).
+CLIENT_CERT="${CLIENT_CERT:-$ROOT/deploy/certs/booking-client.crt}"
+CLIENT_KEY="${CLIENT_KEY:-$ROOT/deploy/certs/booking-client.key}"
 KC_URL="${KC_URL:-https://10.200.0.2:8443}"
 KC_REALM="${KC_REALM:-kirala}"
 KC_CLIENT_ID="${KC_CLIENT_ID:-booking-payment}"
@@ -40,11 +48,20 @@ command -v jq >/dev/null 2>&1 || { echo "FAIL: jq gerekli" >&2; exit 1; }
 }
 
 # P8-B: https'te CA doğrulaması zorunlu; `-k` yok. http:// yalnız negatif test/geri uyum içindir.
+# P13: https'te ayrıca istemci sertifikası zorunlu (Payment mTLS); yoksa net hata.
 use_ca=0
 case "$BASE_URL" in
   https://*)
     [[ -n "$CA_FILE" ]] || { echo "FAIL: CA_FILE gerekli: https ($BASE_URL)" >&2; exit 1; }
     [[ -r "$CA_FILE" ]] || { echo "FAIL: CA_FILE okunamıyor: $CA_FILE" >&2; exit 1; }
+    [[ -n "$CLIENT_CERT" && -r "$CLIENT_CERT" ]] || {
+      echo "FAIL: CLIENT_CERT gerekli/okunamıyor: ${CLIENT_CERT:-<boş>} (P13 mTLS; scripts/gen-dev-certs.sh)" >&2
+      exit 1
+    }
+    [[ -n "$CLIENT_KEY" && -r "$CLIENT_KEY" ]] || {
+      echo "FAIL: CLIENT_KEY gerekli/okunamıyor: ${CLIENT_KEY:-<boş>} (P13 mTLS; scripts/gen-dev-certs.sh)" >&2
+      exit 1
+    }
     use_ca=1
     ;;
   http://*)
@@ -56,10 +73,10 @@ case "$BASE_URL" in
 esac
 
 # Payment çağrıları TLS doğrulamalıdır. Dizi yerine bayrak: eski bash sürümlerinde
-# boş dizi + `set -u` sorun çıkarmasın.
+# boş dizi + `set -u` sorun çıkarmasın. P13: istemci sertifikası (--cert/--key) her çağrıda.
 payment_curl() {
   if [[ "$use_ca" -eq 1 ]]; then
-    curl -sS --cacert "$CA_FILE" "$@"
+    curl -sS --cacert "$CA_FILE" --cert "$CLIENT_CERT" --key "$CLIENT_KEY" "$@"
   else
     curl -sS "$@"
   fi
