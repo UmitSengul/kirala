@@ -15,6 +15,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\Contracts\Kirala.Contracts.Availability\Kirala.Contracts.Availability.csproj" />
+    <!-- P6-C2: paylaşılan JWT doğrulaması (D-P6C-1/13); Booking/Payment ile aynı kod. -->
+    <ProjectReference Include="..\..\..\Shared\Kirala.Auth\Kirala.Auth.csproj" />
   </ItemGroup>
 
 </Project>

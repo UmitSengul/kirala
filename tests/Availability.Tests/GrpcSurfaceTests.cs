@@ -20,10 +20,10 @@ public sealed class GrpcSurfaceTests(AvailabilityFixture fixture) : IAsyncLifeti
     public Task InitializeAsync()
     {
         _factory = new AvailabilityApiFactory(fixture.Database.ConnectionString);
-        _channel = GrpcChannel.ForAddress(_factory.Server.BaseAddress, new GrpcChannelOptions
-        {
-            HttpHandler = _factory.Server.CreateHandler(),
-        });
+        // P6-C2: gRPC yüzeyi servis kimliği ister; test gövdeleri değişmez, yalnız kanal token taşır.
+        _channel = ServiceTokenChannel.Create(
+            _factory,
+            TestServiceTokens.Create("booking-availability"));
         _client = new AvailabilityService.AvailabilityServiceClient(_channel);
 
         return Task.CompletedTask;
