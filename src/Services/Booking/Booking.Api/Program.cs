@@ -1,4 +1,5 @@
-using Booking.Api.Auth;
+using Kirala.Auth;
+using Booking.Api.Auth.Client;
 using Booking.Api.Booking;
 using Booking.Api.Booking.Clients;
 using Booking.Api.Booking.Payments;
@@ -32,7 +33,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<BookingService>();
 
 // P6-A (D-P6-1/3/4): Bearer JWT doğrulaması; kimlik yalnız token sub'ından gelir.
-builder.Services.AddBookingAuth();
+builder.Services.AddKiralaAuth();
 
 // P3b outbox yayıncısı (D-P3b-6): Outbox:Enabled=false iken arka plan döngüsü çalışmaz.
 // Test host'ları bunu kullanır; testler OutboxDispatcher.RunOnceAsync'i doğrudan çağırır.
@@ -45,24 +46,34 @@ builder.Services.AddSingleton<IOutboxTransport, RabbitMqOutboxTransport>();
 builder.Services.AddScoped<IOutboxSource, BookingOutboxSource>();
 builder.Services.AddHostedService<OutboxDispatcher>();
 
+// P6-C1 (D-P6C-4/5): servis token'ı. Token endpoint 2 sn bütçeli ayrı istemci; token
+// her Payment isteğinde DelegatingHandler ile eklenir. Sağlayıcı secret'ı yalnız env'den okur.
+builder.Services.AddSingleton<IServiceTokenProvider, KeycloakServiceTokenProvider>();
+builder.Services.AddHttpClient(
+    KeycloakServiceTokenProvider.HttpClientName,
+    client => client.Timeout = TimeSpan.FromSeconds(2));
+
 // D-P5-4/D-P5-8: Payment HTTP istemcisi. Mod, test yapılandırması da görülsün diye
 // Build sonrası (ilk çözümlemede) okunur; gerçek modda bu istemci seçilir.
 builder.Services.AddHttpClient<IPaymentGateway, PaymentHttpClient>(
-    PaymentHttpClient.HttpClientName,
-    (services, client) =>
-    {
-        var configuration = services.GetRequiredService<IConfiguration>();
-        var baseUrl = configuration["Payment:BaseUrl"];
-
-        if (string.IsNullOrWhiteSpace(baseUrl))
+        PaymentHttpClient.HttpClientName,
+        (services, client) =>
         {
-            throw new InvalidOperationException("Payment:BaseUrl tanımlı değil.");
-        }
+            var configuration = services.GetRequiredService<IConfiguration>();
+            var baseUrl = configuration["Payment:BaseUrl"];
 
-        client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
-        // D-P5-4: iç çağrı zaman aşımı 5 sn; 5xx/timeout → payment.unavailable.
-        client.Timeout = TimeSpan.FromSeconds(5);
-    });
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                throw new InvalidOperationException("Payment:BaseUrl tanımlı değil.");
+            }
+
+            client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
+            // D-P5-4: iç çağrı zaman aşımı 5 sn; 5xx/timeout → payment.unavailable.
+            client.Timeout = TimeSpan.FromSeconds(5);
+        })
+    // P6-C1 (D-P6C-5): token'ı yalnız bu istemciye ekle; iş kodu ve 5 sn bütçe değişmez.
+    .AddHttpMessageHandler(services => new ServiceTokenHandler(
+        services.GetRequiredService<IServiceTokenProvider>()));
 
 builder.Services.AddSingleton<IPaymentGateway>(services =>
 {
@@ -110,6 +121,12 @@ var app = builder.Build();
 
 // P6-A: Auth yapılandırması da startup'ta doğrulanır; test imza anahtarı üretimde host'u durdurur.
 AuthSetup.ValidateConfiguration(app.Configuration, app.Environment);
+
+// P6-C1 (D-P6C-4): gerçek modda servis istemcisi ayarları eksikse host açılmaz (secret env'den).
+if (PaymentGatewayFactory.ResolveMode(app.Configuration, app.Environment) == PaymentGatewayFactory.RealMode)
+{
+    ServiceClientOptions.ReadRequired(app.Configuration, ServiceTokenHandler.DefaultClientName);
+}
 
 // Validation must run before the server starts; invalid mode fails startup, not the first request.
 app.Services.GetRequiredService<IPaymentGateway>();

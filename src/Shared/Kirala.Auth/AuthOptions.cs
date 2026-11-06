@@ -1,4 +1,7 @@
-namespace Booking.Api.Auth;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+
+namespace Kirala.Auth;
 
 /// <summary>D-P6-1/3: Keycloak JWT doğrulama ayarları (<c>Auth</c> bölümü).</summary>
 public sealed class AuthOptions

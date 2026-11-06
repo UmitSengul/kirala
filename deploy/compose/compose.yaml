@@ -148,6 +148,11 @@ services:
       Auth__Issuers__0: http://keycloak:8081/realms/kirala
       Auth__Issuers__1: http://10.200.0.2:8081/realms/kirala
       Auth__Audience: kirala-api
+      # P6-C1 (D-P6C-4/7): Booking -> Payment client-credentials. Secret yalnız .env'den
+      # (KEYCLOAK_BOOKING_PAYMENT_SECRET); repoda secret yok, keycloak-smoke sıfırlar.
+      Auth__ServiceClients__Payment__ClientId: booking-payment
+      Auth__ServiceClients__Payment__ClientSecret: ${KEYCLOAK_BOOKING_PAYMENT_SECRET:-change_me_service}
+      Auth__ServiceClients__Payment__TokenUrl: http://keycloak:8081/realms/kirala/protocol/openid-connect/token
       # P3b outbox yayıncısı: olaylar durable topic exchange'e yayınlanır (D-P3b-1/2).
       RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
     # Smoke host'tan koşabilsin diye; nginx yönlendirmesi P3 kapsamı dışında (lead).
@@ -177,6 +182,11 @@ services:
       Payment__Provider__Mode: simulated
       # P5: kendi outbox yayıncısı; olaylar durable topic exchange'e yayınlanır (D-P5-7).
       RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
+      # P6-C1 (D-P6C-2/8): yalnız aud=payment-api + role=service. İç adres JWKS/discovery,
+      # dış adres iss doğrulaması içindir (INC-46/47). Secret gerekmez (yalnız doğrulama).
+      Auth__Issuers__0: http://keycloak:8081/realms/kirala
+      Auth__Issuers__1: http://10.200.0.2:8081/realms/kirala
+      Auth__Audience: payment-api
     # Smoke host'tan koşabilsin diye (scripts/payment-smoke.sh).
     ports: ["5083:8080"]
     depends_on:

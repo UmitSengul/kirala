@@ -30,6 +30,11 @@ public sealed class PaymentTestHost : IAsyncDisposable
                     ["ConnectionStrings:Payment"] = database.ConnectionString,
                     ["Payment:Provider:Mode"] = "simulated",
                     ["Outbox:Enabled"] = "false",
+                    // P6-C1: Booking'in gönderdiği servis token'ı gerçek RS256 yoluyla doğrulanır;
+                    // test anahtarı/imza anahtarı Booking testleriyle ortaktır.
+                    ["Auth:Issuer"] = TestTokens.Issuer,
+                    ["Auth:Audience"] = BookingApiFactoryPaymentExtensions.PaymentAudience,
+                    ["Auth:TestSigningKeyPem"] = TestTokens.PublicKeyPem,
                 }));
         });
     }

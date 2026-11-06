@@ -12,6 +12,12 @@ public static class TestAuth
         {
             ["Auth:Issuer"] = TestTokens.Issuer,
             ["Auth:Audience"] = TestTokens.Audience,
+            // P6-C1 (D-P6C-4): Payments:Mode=real host'ları servis istemcisi ister; testler
+            // gerçek token endpoint'ine çıkmaz (sağlayıcı WithRealPayment'ta stub'lanır).
+            ["Auth:ServiceClients:Payment:ClientId"] = "booking-payment",
+            ["Auth:ServiceClients:Payment:ClientSecret"] = "test-service-secret",
+            ["Auth:ServiceClients:Payment:TokenUrl"] =
+                "http://keycloak.invalid/realms/kirala/protocol/openid-connect/token",
         };
 
         if (withTestSigningKey)

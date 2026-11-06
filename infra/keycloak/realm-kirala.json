@@ -7,7 +7,12 @@
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "internationalizationEnabled": true,
-  "supportedLocales": ["en", "de", "tr", "ru"],
+  "supportedLocales": [
+    "en",
+    "de",
+    "tr",
+    "ru"
+  ],
   "defaultLocale": "en",
   "roles": {
     "realm": [
@@ -24,6 +29,11 @@
       {
         "name": "admin",
         "description": "Platform yöneticisi",
+        "composite": false
+      },
+      {
+        "name": "service",
+        "description": "Servis hesabı (client-credentials); iç API çağrıları",
         "composite": false
       }
     ]
@@ -110,6 +120,35 @@
       "implicitFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false
+    },
+    {
+      "clientId": "booking-payment",
+      "name": "Booking -> Payment (service account)",
+      "description": "Booking servisinin Payment API çağrıları için client-credentials istemcisi; yalnız aud=payment-api taşır. Secret JSON'da tutulmaz; keycloak-smoke.sh env'den sıfırlar veya Keycloak üretir.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "webOrigins": [],
+      "protocolMappers": [
+        {
+          "name": "payment-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "payment-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -120,7 +159,9 @@
       "firstName": "Demo",
       "lastName": "Customer",
       "enabled": true,
-      "realmRoles": ["customer"]
+      "realmRoles": [
+        "customer"
+      ]
     },
     {
       "username": "support@kirala.test",
@@ -129,7 +170,9 @@
       "firstName": "Support",
       "lastName": "Agent",
       "enabled": true,
-      "realmRoles": ["support"]
+      "realmRoles": [
+        "support"
+      ]
     },
     {
       "username": "admin@kirala.test",
@@ -138,7 +181,9 @@
       "firstName": "Admin",
       "lastName": "User",
       "enabled": true,
-      "realmRoles": ["admin"]
+      "realmRoles": [
+        "admin"
+      ]
     }
   ]
 }

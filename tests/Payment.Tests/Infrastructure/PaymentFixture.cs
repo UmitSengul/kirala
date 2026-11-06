@@ -32,8 +32,9 @@ public sealed class PaymentFixture : IAsyncLifetime
     public PaymentApiFactory CreateFactory(
         string environment = "Development",
         string mode = "simulated",
-        IPaymentProvider? provider = null)
-        => new(Database.ConnectionString, environment, mode, provider);
+        IPaymentProvider? provider = null,
+        bool anonymous = false)
+        => new(Database.ConnectionString, environment, mode, provider, anonymous);
 
     /// <summary>AC-12 için: her göreve ayrı DI scope'u ve ayrı <see cref="PaymentDbContext"/>.</summary>
     public ServiceProvider BuildServiceProvider(TimeProvider timeProvider, IPaymentProvider provider)

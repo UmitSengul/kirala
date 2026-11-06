@@ -1,21 +1,30 @@
 using System.Security.Cryptography;
-using Booking.Api.Booking;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 
-namespace Booking.Api.Auth;
+namespace Kirala.Auth;
 
 /// <summary>
-/// D-P6-1/3/4: JwtBearer + Keycloak JWKS, RS256, kimlik <c>sub</c>. Test host'u
+/// D-P6C-1: JwtBearer + Keycloak JWKS, RS256, kimlik <c>sub</c>. Test host'u
 /// <c>Auth:TestSigningKeyPem</c> ile kendi public anahtarını verir; üretimde bu anahtar yasaktır.
+/// Booking (<c>customer</c>) ve Payment (<c>service</c>) aynı doğrulama yolunu kullanır.
 /// </summary>
 public static class AuthSetup
 {
     /// <summary>Test token'larının <c>kid</c> değeri; <see cref="AuthOptions.TestSigningKeyPem"/> ile eşleşir.</summary>
     public const string TestKeyId = "kirala-test";
 
-    public static IServiceCollection AddBookingAuth(this IServiceCollection services)
+    /// <summary>
+    /// Ortak JWT doğrulamasını kaydeder. Varsayılan <c>customer</c> politikası her zaman eklenir;
+    /// çağıran servis kendi politikalarını (<c>service</c>) <paramref name="policies"/> ile ekler.
+    /// </summary>
+    public static IServiceCollection AddKiralaAuth(
+        this IServiceCollection services,
+        Action<AuthorizationOptions>? policies = null)
     {
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 
@@ -25,11 +34,15 @@ public static class AuthSetup
             .Configure<IConfiguration, IHostEnvironment>(ConfigureJwtBearer);
 
         services.AddAuthorization(options =>
+        {
             options.AddPolicy(
                 AuthPolicies.Customer,
                 policy => policy
                     .RequireAuthenticatedUser()
-                    .RequireAssertion(context => AuthClaims.HasCustomerRole(context.User))));
+                    .RequireAssertion(context => AuthClaims.HasRole(context.User, AuthRoles.Customer)));
+
+            policies?.Invoke(options);
+        });
 
         return services;
     }
@@ -94,10 +107,4 @@ public static class AuthSetup
 
         return new RsaSecurityKey(rsa) { KeyId = TestKeyId };
     }
-}
-
-/// <summary>AC-4: yalnız <c>POST /api/bookings</c> için <c>customer</c> rolü istenir.</summary>
-public static class AuthPolicies
-{
-    public const string Customer = "customer";
 }

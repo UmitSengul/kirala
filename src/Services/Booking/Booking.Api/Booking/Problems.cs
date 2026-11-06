@@ -1,4 +1,4 @@
-using Booking.Api.Auth;
+using Kirala.Auth;
 
 namespace Booking.Api.Booking;
 
