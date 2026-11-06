@@ -210,7 +210,15 @@ services:
       Auth__Issuers__0: http://keycloak:8081/realms/kirala
       Auth__Issuers__1: http://10.200.0.2:8081/realms/kirala
       Auth__Audience: payment-api
-    # Smoke host'tan koşabilsin diye (scripts/payment-smoke.sh).
+      # P8-B (D-P8B-2): Payment 8080 yalnız HTTPS. Kestrel PFX'i mount edilen /certs'ten yükler;
+      # parola yalnız .env'den gelir. Dockerfile'daki healthcheck (bash /dev/tcp) TLS'ten bağımsız.
+      ASPNETCORE_URLS: https://+:8080
+      Kestrel__Certificates__Default__Path: /certs/payment.pfx
+      Kestrel__Certificates__Default__Password: ${GRPC_CERT_PASSWORD:-change_me_cert}
+    volumes:
+      # P8-B: dev CA + payment PFX salt okunur; sertifikalar repoda değil (deploy/certs gitignore).
+      - ../../deploy/certs:/certs:ro,Z
+    # Smoke host'tan koşabilsin diye (scripts/payment-smoke.sh); port eşlemesi değişmedi.
     ports: ["5083:8080"]
     depends_on:
       postgres:
