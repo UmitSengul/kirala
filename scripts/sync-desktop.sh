@@ -25,6 +25,7 @@ EXCLUDES=(
   --exclude '.dotnet-home'
   --exclude '.npm-cache'
   --exclude 'volumes'
+  --exclude 'deploy/certs'
   --exclude '.env'
   --exclude '*.log'
 )
