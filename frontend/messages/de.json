@@ -122,6 +122,7 @@
     "submit": "Suchen",
     "hint": "Gib ein Stichwort ein oder durchstöbere unten alles.",
     "noResults": "Keine Ausrüstung zu deiner Suche gefunden.",
+    "noResultsText": "Versuche ein anderes Stichwort.",
     "tooLong": "Deine Suche ist zu lang. Verwende höchstens 100 Zeichen.",
     "error": "Die Suche ist vorübergehend nicht verfügbar.",
     "retry": "Erneut versuchen",

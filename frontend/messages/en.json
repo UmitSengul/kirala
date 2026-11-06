@@ -122,6 +122,7 @@
     "submit": "Search",
     "hint": "Type a keyword to search, or browse everything below.",
     "noResults": "No gear matched your search.",
+    "noResultsText": "Try a different keyword.",
     "tooLong": "Your search is too long. Use at most 100 characters.",
     "error": "Search is temporarily unavailable.",
     "retry": "Try again",

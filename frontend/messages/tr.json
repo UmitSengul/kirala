@@ -122,6 +122,7 @@
     "submit": "Ara",
     "hint": "Aramak için bir anahtar kelime yaz ya da aşağıdaki tüm ekipmanlara göz at.",
     "noResults": "Aramanla eşleşen ekipman yok.",
+    "noResultsText": "Farklı bir anahtar kelime dene.",
     "tooLong": "Araman çok uzun. En fazla 100 karakter kullan.",
     "error": "Arama geçici olarak kullanılamıyor.",
     "retry": "Tekrar dene",

@@ -142,7 +142,7 @@ export default async function SearchPage({
     } else if (q && data.totalCount === 0) {
       body = (
         <div data-search-state="no-results" className="mt-6">
-          <EmptyState title={t("noResults")} text={states("emptyText")} />
+          <EmptyState title={t("noResults")} text={t("noResultsText")} />
         </div>
       );
     } else if (outOfRange) {
@@ -159,7 +159,7 @@ export default async function SearchPage({
     } else if (q) {
       body = (
         <div data-search-state="no-results" className="mt-6">
-          <EmptyState title={t("noResults")} text={states("emptyText")} />
+          <EmptyState title={t("noResults")} text={t("noResultsText")} />
         </div>
       );
     } else {
