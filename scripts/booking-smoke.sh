@@ -3,22 +3,28 @@
 #
 #   docker compose -f deploy/compose/compose.yaml --profile single up -d --build
 #   scripts/keycloak-smoke.sh                      # realm + kullanıcılar + client secret hazır
-#   KC_URL=http://10.200.0.2:8081 KC_ADMIN_PASSWORD=change_me \
-#     BASE_URL=http://localhost:5082 ./scripts/booking-smoke.sh
+#   KC_URL=https://10.200.0.2:8443 KC_ADMIN_PASSWORD=change_me \
+#     CA_FILE=deploy/certs/ca.crt BASE_URL=http://localhost:5082 ./scripts/booking-smoke.sh
+#
+# P12-A: Keycloak çağrıları HTTPS + dev CA (`--cacert`); `-k` yok. CA_FILE varsayılanı
+# <repo>/deploy/certs/ca.crt; eksikse net hata.
 #
 # Beklenen: token'sız 401 auth.unauthenticated → create 201 Confirmed → replay 200 (aynı id) →
 #           çakışan aralık 409 availability.conflict → yabancı token GET/cancel 404 →
 #           sahip cancel 200 Cancelled → sahip GET 200 Cancelled.
 #
 # Token: `kirala-smoke` password grant (D-P6-10). Client secret repoda yoktur; Keycloak admin
-# API'sinden çalışma anında okunur (keycloak-smoke.sh deseni). KC_HOSTNAME sayesinde token'daki
-# iss=http://keycloak:8081/... olur; bu script iss'i iddia etmez (yalnız aud/roller Keycloak smoke'ta).
+# API'sinden çalışma anında okunur (keycloak-smoke.sh deseni). P12-A'da token `iss`'i dış HTTPS
+# adresidir (https://10.200.0.2:8443/realms/kirala); bu script iss'i iddia etmez
+# (yalnız aud/roller Keycloak smoke'ta).
 #
 # NOT: docker sandbox'ta yok; bu betik lead tarafından desktop'ta koşulacak.
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BASE_URL="${BASE_URL:-http://localhost:5082}"
-KC_URL="${KC_URL:-http://10.200.0.2:8081}"
+KC_URL="${KC_URL:-https://10.200.0.2:8443}"
+CA_FILE="${CA_FILE:-$ROOT/deploy/certs/ca.crt}"
 KC_REALM="${KC_REALM:-kirala}"
 KC_CLIENT_ID="${KC_CLIENT_ID:-kirala-smoke}"
 KC_ADMIN_USER="${KC_ADMIN_USER:-admin}"
@@ -35,6 +41,18 @@ KC_BASE="${KC_URL%/}"
 ITEM_ID="${ITEM_ID:-11111111-1111-1111-1111-111111111101}"
 
 command -v jq >/dev/null 2>&1 || { echo "FAIL: jq gerekli" >&2; exit 1; }
+
+# P12-A (D-P12A-5): Keycloak HTTPS; dev CA zorunlu, `-k` yok.
+if [[ ! -r "$CA_FILE" ]]; then
+  echo "FAIL: CA dosyası okunamıyor: $CA_FILE" >&2
+  echo "      CA_FILE ile dev CA'yı verin (örn. deploy/certs/ca.crt); -k/insecure kullanılmaz." >&2
+  exit 1
+fi
+
+# Tüm Keycloak çağrıları aynı CA ile doğrulanır (P12-A); Booking çağrıları değişmez.
+kc_curl() {
+  curl -sS --cacert "$CA_FILE" "$@"
+}
 
 new_uuid() {
   if command -v uuidgen >/dev/null 2>&1; then
@@ -91,7 +109,7 @@ json_status() {
 }
 
 # --- Keycloak: admin token + kirala-smoke client secret (repoda sır yok) ---
-admin_token="$(curl -sS -X POST "$KC_BASE/realms/master/protocol/openid-connect/token" \
+admin_token="$(kc_curl -X POST "$KC_BASE/realms/master/protocol/openid-connect/token" \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   --data-urlencode 'grant_type=password' \
   --data-urlencode 'client_id=admin-cli' \
@@ -99,22 +117,22 @@ admin_token="$(curl -sS -X POST "$KC_BASE/realms/master/protocol/openid-connect/
   --data-urlencode "password=$KC_ADMIN_PASSWORD" | jq -r '.access_token // empty')"
 [[ -n "$admin_token" ]] || fail "Keycloak admin token alınamadı ($KC_BASE, kullanıcı: $KC_ADMIN_USER)"
 
-client_uuid="$(curl -sS -H "Authorization: Bearer $admin_token" \
+client_uuid="$(kc_curl -H "Authorization: Bearer $admin_token" \
   "$KC_BASE/admin/realms/$KC_REALM/clients?clientId=$KC_CLIENT_ID" | jq -r '.[0].id // empty')"
 [[ -n "$client_uuid" ]] || fail "Keycloak istemcisi bulunamadı: $KC_CLIENT_ID (önce keycloak-smoke.sh)"
 
-client_secret="$(curl -sS -H "Authorization: Bearer $admin_token" \
+client_secret="$(kc_curl -H "Authorization: Bearer $admin_token" \
   "$KC_BASE/admin/realms/$KC_REALM/clients/$client_uuid/client-secret" | jq -r '.value // empty')"
 
 if [[ -z "$client_secret" ]]; then
-  client_secret="$(curl -sS -X POST -H "Authorization: Bearer $admin_token" \
+  client_secret="$(kc_curl -X POST -H "Authorization: Bearer $admin_token" \
     "$KC_BASE/admin/realms/$KC_REALM/clients/$client_uuid/client-secret" | jq -r '.value // empty')"
 fi
 [[ -n "$client_secret" ]] || fail "kirala-smoke client secret okunamadı"
 
 get_token() {
   local username="$1" password="$2" response token
-  response="$(curl -sS -X POST "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
+  response="$(kc_curl -X POST "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
     -H 'Content-Type: application/x-www-form-urlencoded' \
     --data-urlencode 'grant_type=password' \
     --data-urlencode "client_id=$KC_CLIENT_ID" \

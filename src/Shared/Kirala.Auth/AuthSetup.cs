@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
@@ -31,7 +32,7 @@ public static class AuthSetup
         // Yapılandırma host kurulurken değil, options çözülürken okunur: WebApplicationFactory
         // in-memory kaynakları ancak host build edildikten sonra görünür (ConnectionStrings ile aynı desen).
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-            .Configure<IConfiguration, IHostEnvironment>(ConfigureJwtBearer);
+            .Configure<IConfiguration, IHostEnvironment, ILoggerFactory>(ConfigureJwtBearer);
 
         services.AddAuthorization(options =>
         {
@@ -54,7 +55,8 @@ public static class AuthSetup
     private static void ConfigureJwtBearer(
         JwtBearerOptions options,
         IConfiguration configuration,
-        IHostEnvironment environment)
+        IHostEnvironment environment,
+        ILoggerFactory loggerFactory)
     {
         var auth = AuthOptions.Read(configuration, environment);
 
@@ -90,6 +92,16 @@ public static class AuthSetup
         {
             // Üretim: discovery + JWKS; anahtarlar 5 dk'da bir yenilenir (D-P6-1).
             options.Authority = auth.Issuer;
+
+            // P12-A (D-P12A-3): `Auth:CaPath` verildiyse discovery/JWKS hattı yalnız dev CA'ya
+            // güvenir; sistem kökleri ve insecure fallback yoktur. CA yok/bozuksa handler yine
+            // kurulur, istek başarısız olur (401) ve olay bir kez loglanır.
+            if (!string.IsNullOrWhiteSpace(auth.CaPath))
+            {
+                options.BackchannelHttpHandler = DevCaTrust.CreateHandler(
+                    auth.CaPath,
+                    loggerFactory.CreateLogger("Kirala.Auth.DevCaTrust"));
+            }
         }
 
         options.TokenValidationParameters = parameters;

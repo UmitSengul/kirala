@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # P6-B — BFF oturumu uçtan uca smoke (gerçek Keycloak login formu).
 #
-# Kullanım (laptop dev; Keycloak desktop'ta):
+# Kullanım (laptop dev; Keycloak desktop'ta, HTTPS + dev CA):
 #   WEB_URL=http://localhost:3000 BOOKING_URL=http://10.200.0.2:5082 \
-#   KC_ADMIN_PASSWORD=change_me ./scripts/auth-smoke.sh
+#   KC_ADMIN_PASSWORD=change_me CA_FILE=deploy/certs/ca.crt ./scripts/auth-smoke.sh
 #
 # Ortam değişkenleri:
 #   WEB_URL              varsayılan http://localhost:3000
 #   BOOKING_URL          varsayılan http://localhost:5082
-#   KC_URL               varsayılan http://10.200.0.2:8081
+#   KC_URL               varsayılan https://10.200.0.2:8443 (P12-A)
+#   CA_FILE              varsayılan <repo>/deploy/certs/ca.crt; zorunlu, tüm Keycloak
+#                        çağrıları --cacert ile doğrulanır (`-k` yasak); BFF tarafı değişmez
 #   KC_ADMIN_USER        varsayılan admin
 #   KC_ADMIN_PASSWORD    varsayılan admin (canlıda env ile geçin)
 #   KC_USER              varsayılan demo@kirala.test
@@ -34,9 +36,11 @@
 # doğrulanır. `kirala-smoke` secret'ı repoda yoktur, çalışma anında okunur.
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WEB_URL="${WEB_URL:-http://localhost:3000}"
 BOOKING_URL="${BOOKING_URL:-http://localhost:5082}"
-KC_URL="${KC_URL:-http://10.200.0.2:8081}"
+KC_URL="${KC_URL:-https://10.200.0.2:8443}"
+CA_FILE="${CA_FILE:-$ROOT/deploy/certs/ca.crt}"
 KC_REALM="${KC_REALM:-kirala}"
 KC_CLIENT_ID="${KC_CLIENT_ID:-kirala-smoke}"
 KC_ADMIN_USER="${KC_ADMIN_USER:-admin}"
@@ -45,6 +49,18 @@ KC_USER="${KC_USER:-demo@kirala.test}"
 KC_USER_PASSWORD="${KC_USER_PASSWORD:-kirala_dev}"
 KC_STRANGER="${KC_STRANGER:-support@kirala.test}"
 KC_STRANGER_PASSWORD="${KC_STRANGER_PASSWORD:-$KC_USER_PASSWORD}"
+
+# P12-A (D-P12A-5): Keycloak HTTPS; dev CA zorunlu, `-k` yasak.
+if [[ ! -r "$CA_FILE" ]]; then
+  echo "FAIL: CA dosyası okunamıyor: $CA_FILE" >&2
+  echo "      CA_FILE ile dev CA'yı verin (örn. deploy/certs/ca.crt); -k/insecure kullanılmaz." >&2
+  exit 1
+fi
+
+# Tüm Keycloak çağrıları aynı CA ile doğrulanır (P12-A); BFF/Booking çağrıları değişmez.
+kc_curl() {
+  curl -sS --cacert "$CA_FILE" "$@"
+}
 
 WEB_BASE="${WEB_URL%/}"
 BOOKING_BASE="${BOOKING_URL%/}"
@@ -222,7 +238,7 @@ PAR_A_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$SMOK
 PAR_B_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$SMOKE_ITEM_ID" "$PAR_B_START" "$PAR_B_END")"
 
 # --- 1) Keycloak: admin token + kirala-smoke secret (repoda sır yok) ---
-admin_token="$(curl -sS -X POST "$KC_BASE/realms/master/protocol/openid-connect/token" \
+admin_token="$(kc_curl -X POST "$KC_BASE/realms/master/protocol/openid-connect/token" \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   --data-urlencode 'grant_type=password' \
   --data-urlencode 'client_id=admin-cli' \
@@ -231,20 +247,20 @@ admin_token="$(curl -sS -X POST "$KC_BASE/realms/master/protocol/openid-connect/
 [[ -n "$admin_token" ]] || fail "Keycloak admin token alınamadı ($KC_BASE, kullanıcı: $KC_ADMIN_USER)"
 ok "Keycloak admin token"
 
-client_uuid="$(curl -sS -H "Authorization: Bearer $admin_token" \
+client_uuid="$(kc_curl -H "Authorization: Bearer $admin_token" \
   "$KC_BASE/admin/realms/$KC_REALM/clients?clientId=$KC_CLIENT_ID" | jq -r '.[0].id // empty')"
 [[ -n "$client_uuid" ]] || fail "Keycloak istemcisi bulunamadı: $KC_CLIENT_ID (önce keycloak-smoke.sh)"
-client_secret="$(curl -sS -H "Authorization: Bearer $admin_token" \
+client_secret="$(kc_curl -H "Authorization: Bearer $admin_token" \
   "$KC_BASE/admin/realms/$KC_REALM/clients/$client_uuid/client-secret" | jq -r '.value // empty')"
 if [[ -z "$client_secret" ]]; then
-  client_secret="$(curl -sS -X POST -H "Authorization: Bearer $admin_token" \
+  client_secret="$(kc_curl -X POST -H "Authorization: Bearer $admin_token" \
     "$KC_BASE/admin/realms/$KC_REALM/clients/$client_uuid/client-secret" | jq -r '.value // empty')"
 fi
 [[ -n "$client_secret" ]] || fail "kirala-smoke client secret okunamadı"
 ok "kirala-smoke secret (admin API)"
 
 # --- 1b) P11/AC-1: realm token/oturum ayarları canlıda explicit mi? ---
-REALM_STATUS="$(curl -sS -H "Authorization: Bearer $admin_token" \
+REALM_STATUS="$(kc_curl -H "Authorization: Bearer $admin_token" \
   -o "$TMP_DIR/realm.json" -w '%{http_code}' "$KC_BASE/admin/realms/$KC_REALM")"
 assert_status 200 "$REALM_STATUS" "AC-1 realm GET" "$TMP_DIR/realm.json"
 jq -e '.accessTokenLifespan == 300
@@ -259,7 +275,7 @@ ok "AC-1 realm: access=300s code=60s revoke=true maxReuse=0 idle=1800s max=36000
 # P11/AC-3: refresh_token grant; yalnız HTTP kodu ve hata kodu raporlanır.
 refresh_grant() {
   local rt="$1" out="$2"
-  curl -sS -o "$out" -w '%{http_code}' -X POST \
+  kc_curl -o "$out" -w '%{http_code}' -X POST \
     "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
     -H 'Content-Type: application/x-www-form-urlencoded' \
     --data-urlencode 'grant_type=refresh_token' \
@@ -270,7 +286,7 @@ refresh_grant() {
 
 get_token() {
   local username="$1" password="$2" response token
-  response="$(curl -sS -X POST "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
+  response="$(kc_curl -X POST "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
     -H 'Content-Type: application/x-www-form-urlencoded' \
     --data-urlencode 'grant_type=password' \
     --data-urlencode "client_id=$KC_CLIENT_ID" \
@@ -288,7 +304,7 @@ TOKEN_B="$(get_token "$KC_STRANGER" "$KC_STRANGER_PASSWORD")"
 ok "direct grant: $KC_USER + $KC_STRANGER"
 
 # --- 1c) P11/AC-3: rotasyon + reuse iptali (ayrı direct-grant oturumu) ---
-AC3_GRANT="$(curl -sS -X POST "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
+AC3_GRANT="$(kc_curl -X POST "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   --data-urlencode 'grant_type=password' \
   --data-urlencode "client_id=$KC_CLIENT_ID" \
@@ -435,7 +451,7 @@ ok "BFF callback bozuk kod           401 auth.login_failed"
 
 # --- 3b) Gerçek Keycloak login formu → callback → oturum çerezi (AC-11/12) ---
 LOGIN_PAGE="$TMP_DIR/login.html"
-page_status="$(curl -sS -c "$JAR" -b "$JAR" -o "$LOGIN_PAGE" -w '%{http_code}' "$location")"
+page_status="$(kc_curl -c "$JAR" -b "$JAR" -o "$LOGIN_PAGE" -w '%{http_code}' "$location")"
 assert_status 200 "$page_status" "Keycloak login sayfası"
 if ! ACTION="$(python3 - "$LOGIN_PAGE" <<'PY'
 import html
@@ -470,7 +486,7 @@ ACTION_URL="$KC_BASE$ACTION_PATH"
 ok "Keycloak login formu             action ayrıştırıldı"
 
 POST_HEADERS="$TMP_DIR/keycloak-post.headers"
-post_status="$(curl -sS -c "$JAR" -b "$JAR" -D "$POST_HEADERS" \
+post_status="$(kc_curl -c "$JAR" -b "$JAR" -D "$POST_HEADERS" \
   -o "$TMP_DIR/keycloak-post.body" -w '%{http_code}' \
   --data-urlencode "username=$KC_USER" \
   --data-urlencode "password=$KC_USER_PASSWORD" \

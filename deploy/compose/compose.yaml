@@ -60,31 +60,46 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
     # --import-realm: infra/keycloak altındaki realm tanımını ilk açılışta içe aktarır.
+    # P12-A: HTTPS 8443 (PEM seti mount edilen dev CA ile imzalı); HTTP 8081 yalnız konteyner
+    # içi backchannel (INC-46/47) ve sağlık uçları için açık kalır, host'a yayınlanmaz.
     command: ["start-dev", "--http-port=8081", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
-      # Health uçları management portunda (9000) açılır; imajda curl yok.
+      # Health uçları: HTTPS ana arayüzde açıkken Keycloak 26.0 management arayüzünü de
+      # HTTPS'e (9000) çeviriyor; imajda curl/openssl yok, bash /dev/tcp TLS yapamaz.
+      # 26.0'da `http-management-scheme` yok; legacy observability health'i ana HTTP portuna
+      # (8081, yalnız konteyner içi) taşır ve healthcheck gerçek 200 durum satırını okur.
       KC_HEALTH_ENABLED: "true"
+      KC_LEGACY_OBSERVABILITY_INTERFACE: "true"
+      # P12-A: Keycloak HTTPS'i kendi sunar (nginx beklemez). PEM okur; PFX yok.
+      # Sertifika scripts/gen-dev-certs.sh'ın üçüncü setidir (deploy/certs, repoda değil).
+      KC_HTTPS_CERTIFICATE_FILE: /certs/keycloak.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /certs/keycloak.key
+      KC_HTTPS_PORT: "8443"
       # Tarayıcının gördüğü adres: `iss`, login formu ve redirect'ler bu host'u kullanır.
-      # Konteynerler token/JWKS'i `keycloak:8081` iç adresinden çağırır; Keycloak
-      # host eşleşmese de sunar, ürettiği URL'ler dış adrestir (INC-46/47).
-      KC_HOSTNAME: http://10.200.0.2:8081
+      # Konteynerler token/JWKS'i `keycloak:8443` iç adresinden (aynı sertifika, CA ile) çağırır;
+      # Keycloak host eşleşmese de sunar, ürettiği URL'ler dış adrestir (INC-46/47).
+      KC_HOSTNAME: https://10.200.0.2:8443
       KC_HOSTNAME_STRICT: "false"
       # Backchannel (token/JWKS) çağrıları konteyner içi adı kullanır: `iss` ve
       # keşif belgesi iç çağrıda iç adresi, tarayıcıda dış adresi gösterir (INC-47).
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
-    ports: ["8081:8081"]
+    # P12-A: yalnız 8443 host'a yayınlanır; 8081 cleartext dışarıdan erişilemez.
+    ports: ["8443:8443"]
     volumes:
       - ../../infra/keycloak:/opt/keycloak/data/import:ro,Z
+      # Keycloak PEM seti (keycloak.crt/keycloak.key) salt okunur; repoya girmez.
+      - ../../deploy/certs:/certs:ro,Z
     healthcheck:
-      # curl yerine bash /dev/tcp: /health/ready durum satırında 200 aranır.
+      # curl/openssl yok; bash /dev/tcp ile /health/ready durum satırında 200 aranır.
+      # P12-A: health legacy observability ile ana HTTP portundadır (8081; host'a yayınlanmaz).
       # $$line: compose interpolasyonunu atlatır; "$line" yazılırsa değişken boşalır ve healthcheck hiç geçmez.
       test:
         - CMD
         - bash
         - -c
-        - 'exec 3<>/dev/tcp/127.0.0.1/9000 && printf "HEAD /health/ready HTTP/1.0\r\n\r\n" >&3 && IFS= read -r line <&3 && [[ "$$line" == *" 200 "* ]]'
+        - 'exec 3<>/dev/tcp/127.0.0.1/8081 && printf "HEAD /health/ready HTTP/1.0\r\n\r\n" >&3 && IFS= read -r line <&3 && [[ "$$line" == *" 200 "* ]]'
       interval: 10s
       timeout: 5s
       retries: 12
@@ -128,9 +143,11 @@ services:
       Kestrel__Endpoints__Grpc__Certificate__Path: /certs/availability.pfx
       Kestrel__Endpoints__Grpc__Certificate__Password: ${GRPC_CERT_PASSWORD:-change_me_cert}
       # P6-C2 (D-P6C-13): gRPC yüzeyi aud=availability-api + role=service ister; /health anonim.
-      # İç adres JWKS/discovery, dış adres iss doğrulaması içindir (INC-46/47).
-      Auth__Issuers__0: http://keycloak:8081/realms/kirala
-      Auth__Issuers__1: http://10.200.0.2:8081/realms/kirala
+      # P12-A (D-P12A-3): JWKS/discovery HTTPS + yalnız dev CA; iç/dış issuer https (INC-46/47).
+      Auth__Issuer: https://keycloak:8443/realms/kirala
+      Auth__Issuers__0: https://keycloak:8443/realms/kirala
+      Auth__Issuers__1: https://10.200.0.2:8443/realms/kirala
+      Auth__CaPath: /certs/ca.crt
       Auth__Audience: availability-api
     volumes:
       # P8-A: dev CA + sunucu PFX salt okunur; sertifikalar repoda değil (deploy/certs gitignore).
@@ -161,8 +178,11 @@ services:
       Availability__Grpc__CaPath: /certs/ca.crt
       # P6-A/P6-A2: JWT doğrulaması. İç issuer JWKS/discovery için, dış issuer tarayıcı/smoke
       # token'ları içindir (aynı realm, ortak imza anahtarları; D-P6-6 rev 3).
-      Auth__Issuers__0: http://keycloak:8081/realms/kirala
-      Auth__Issuers__1: http://10.200.0.2:8081/realms/kirala
+      # P12-A (D-P12A-3): JWKS/discovery HTTPS + yalnız dev CA (insecure fallback yok).
+      Auth__Issuer: https://keycloak:8443/realms/kirala
+      Auth__Issuers__0: https://keycloak:8443/realms/kirala
+      Auth__Issuers__1: https://10.200.0.2:8443/realms/kirala
+      Auth__CaPath: /certs/ca.crt
       Auth__Audience: kirala-api
       # P6-C1 (D-P6C-4/7): Booking -> Payment client-credentials. Secret yalnız .env'den
       # (KEYCLOAK_BOOKING_PAYMENT_SECRET); repoda secret yok, keycloak-smoke sıfırlar.
@@ -210,8 +230,11 @@ services:
       RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
       # P6-C1 (D-P6C-2/8): yalnız aud=payment-api + role=service. İç adres JWKS/discovery,
       # dış adres iss doğrulaması içindir (INC-46/47). Secret gerekmez (yalnız doğrulama).
-      Auth__Issuers__0: http://keycloak:8081/realms/kirala
-      Auth__Issuers__1: http://10.200.0.2:8081/realms/kirala
+      # P12-A (D-P12A-3): JWKS/discovery HTTPS + yalnız dev CA (insecure fallback yok).
+      Auth__Issuer: https://keycloak:8443/realms/kirala
+      Auth__Issuers__0: https://keycloak:8443/realms/kirala
+      Auth__Issuers__1: https://10.200.0.2:8443/realms/kirala
+      Auth__CaPath: /certs/ca.crt
       Auth__Audience: payment-api
       # P8-B (D-P8B-2): Payment 8080 yalnız HTTPS. Kestrel PFX'i mount edilen /certs'ten yükler;
       # parola yalnız .env'den gelir. Dockerfile'daki healthcheck (bash /dev/tcp) TLS'ten bağımsız.
@@ -265,16 +288,23 @@ services:
       # P7 (D-P7-7): arama read model'i; web iç ağdan çağırır.
       SEARCH_API_URL: http://search:8080
       # P6-B BFF: tarayıcı origin'i ve dış taşıma adresleri (D-P6-6).
+      # P12-A (D-P12A-4): AUTH_URL bilinçli olarak http kalır (edge/nginx :443 + redirect URI P12-B).
       AUTH_URL: http://10.200.0.2:8080
+      # P12-A: dış adresler 8443 HTTPS (tarayıcı), iç token/JWKS 8443 HTTPS (`keycloak` SAN'lı).
       # ID token `iss` authorize isteğinin host'undan gelir (tarayıcı dış adresi);
       # token/JWKS iç adresten çekilse de beklenen issuer dış adrestir (INC-46).
-      AUTH_KEYCLOAK_ISSUER: http://10.200.0.2:8081/realms/kirala
+      AUTH_KEYCLOAK_ISSUER: https://10.200.0.2:8443/realms/kirala
       AUTH_CLIENT_ID: kirala-web
-      AUTH_AUTHORIZE_URL: http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/auth
-      AUTH_TOKEN_URL: http://keycloak:8081/realms/kirala/protocol/openid-connect/token
-      AUTH_JWKS_URL: http://keycloak:8081/realms/kirala/protocol/openid-connect/certs
-      AUTH_END_SESSION_URL: http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/logout
+      AUTH_AUTHORIZE_URL: https://10.200.0.2:8443/realms/kirala/protocol/openid-connect/auth
+      AUTH_TOKEN_URL: https://keycloak:8443/realms/kirala/protocol/openid-connect/token
+      AUTH_JWKS_URL: https://keycloak:8443/realms/kirala/protocol/openid-connect/certs
+      AUTH_END_SESSION_URL: https://10.200.0.2:8443/realms/kirala/protocol/openid-connect/logout
+      # P12-A: Node fetch/undici bu dosyadaki dev CA'ya güvenir (sistem kökleri + bu CA).
+      NODE_EXTRA_CA_CERTS: /certs/ca.crt
       BOOKING_API_URL: http://booking:8080
+    volumes:
+      # P12-A: dev CA salt okunur (NODE_EXTRA_CA_CERTS); sertifikalar repoda değil.
+      - ../../deploy/certs:/certs:ro,Z
     depends_on:
       catalog:
         condition: service_healthy

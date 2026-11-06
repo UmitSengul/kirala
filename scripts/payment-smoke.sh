@@ -5,9 +5,9 @@
 #   docker compose -f deploy/compose/compose.yaml ps          # payment healthy olmalı
 #   KC_ADMIN_PASSWORD=change_me CA_FILE=deploy/certs/ca.crt scripts/payment-smoke.sh
 #
-# P8-B: Payment 8080 yalnız HTTPS. BASE_URL https ise CA_FILE **zorunludur** (public dev CA'sı;
-# deploy/certs/ca.crt); tüm Payment çağrıları --cacert ile doğrulanır. -k / insecure yasaktır.
-# Keycloak çağrıları P8-C'ye kadar HTTP kalır; CA_FILE onlara uygulanmaz.
+# P8-B/P12-A: Payment 8080 ve Keycloak 8443 yalnız HTTPS. CA_FILE **zorunludur** (public dev CA'sı;
+# deploy/certs/ca.crt); tüm Payment ve Keycloak çağrıları --cacert ile doğrulanır. -k/insecure yasaktır.
+# CA_FILE varsayılanı <repo>/deploy/certs/ca.crt; eksikse net hata.
 #
 # P6-C1: Payment iş uçları servis token'ı ister (aud=payment-api, rol=service). Betik
 # `booking-payment` istemcisiyle client_credentials token'ı alır; secret repoda yoktur,
@@ -21,9 +21,10 @@
 # NOT: docker sandbox'ta yok; bu betik lead tarafından desktop'ta koşulacak.
 set -euo pipefail
 
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BASE_URL="${BASE_URL:-https://localhost:5083}"
-CA_FILE="${CA_FILE:-}"
-KC_URL="${KC_URL:-http://10.200.0.2:8081}"
+CA_FILE="${CA_FILE:-$ROOT/deploy/certs/ca.crt}"
+KC_URL="${KC_URL:-https://10.200.0.2:8443}"
 KC_REALM="${KC_REALM:-kirala}"
 KC_CLIENT_ID="${KC_CLIENT_ID:-booking-payment}"
 KC_ADMIN_USER="${KC_ADMIN_USER:-admin}"
@@ -31,6 +32,12 @@ KC_ADMIN_PASSWORD="${KC_ADMIN_PASSWORD:-admin}"
 BOOKING_PAYMENT_SECRET="${BOOKING_PAYMENT_SECRET:-}"
 
 command -v jq >/dev/null 2>&1 || { echo "FAIL: jq gerekli" >&2; exit 1; }
+
+# P12-A (D-P12A-5): Keycloak 8443 HTTPS; dev CA her iki hedef için de zorunlu, `-k` yok.
+[[ -n "$CA_FILE" && -r "$CA_FILE" ]] || {
+  echo "FAIL: CA_FILE gerekli/okunamıyor: ${CA_FILE:-<boş>} (örn. deploy/certs/ca.crt)" >&2
+  exit 1
+}
 
 # P8-B: https'te CA doğrulaması zorunlu; `-k` yok. http:// yalnız negatif test/geri uyum içindir.
 use_ca=0
@@ -48,14 +55,19 @@ case "$BASE_URL" in
     ;;
 esac
 
-# Yalnız Payment çağrıları TLS doğrulamalıdır; Keycloak (P8-C'ye kadar HTTP) curl ile kalır.
-# Dizi yerine bayrak: eski bash sürümlerinde boş dizi + `set -u` sorun çıkarmasın.
+# Payment çağrıları TLS doğrulamalıdır. Dizi yerine bayrak: eski bash sürümlerinde
+# boş dizi + `set -u` sorun çıkarmasın.
 payment_curl() {
   if [[ "$use_ca" -eq 1 ]]; then
     curl -sS --cacert "$CA_FILE" "$@"
   else
     curl -sS "$@"
   fi
+}
+
+# P12-A: Keycloak çağrıları da dev CA ile doğrulanır (8443 HTTPS). `-k` yok.
+kc_curl() {
+  curl -sS --cacert "$CA_FILE" "$@"
 }
 
 new_uuid() {
@@ -119,7 +131,7 @@ authorize_body() {
 
 # --- Keycloak: admin token + booking-payment secret + client_credentials token (repoda sır yok) ---
 KC_BASE="${KC_URL%/}"
-admin_token="$(curl -sS -X POST "$KC_BASE/realms/master/protocol/openid-connect/token" \
+admin_token="$(kc_curl -X POST "$KC_BASE/realms/master/protocol/openid-connect/token" \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   --data-urlencode 'grant_type=password' \
   --data-urlencode 'client_id=admin-cli' \
@@ -127,24 +139,24 @@ admin_token="$(curl -sS -X POST "$KC_BASE/realms/master/protocol/openid-connect/
   --data-urlencode "password=$KC_ADMIN_PASSWORD" | jq -r '.access_token // empty')"
 [[ -n "$admin_token" ]] || fail "Keycloak admin token alınamadı ($KC_BASE, kullanıcı: $KC_ADMIN_USER)"
 
-client_uuid="$(curl -sS -H "Authorization: Bearer $admin_token" \
+client_uuid="$(kc_curl -H "Authorization: Bearer $admin_token" \
   "$KC_BASE/admin/realms/$KC_REALM/clients?clientId=$KC_CLIENT_ID" | jq -r '.[0].id // empty')"
 [[ -n "$client_uuid" ]] || fail "Keycloak istemcisi bulunamadı: $KC_CLIENT_ID (önce keycloak-smoke.sh)"
 
 if [[ -n "$BOOKING_PAYMENT_SECRET" ]]; then
   client_secret="$BOOKING_PAYMENT_SECRET"
 else
-  client_secret="$(curl -sS -H "Authorization: Bearer $admin_token" \
+  client_secret="$(kc_curl -H "Authorization: Bearer $admin_token" \
     "$KC_BASE/admin/realms/$KC_REALM/clients/$client_uuid/client-secret" | jq -r '.value // empty')"
 
   if [[ -z "$client_secret" ]]; then
-    client_secret="$(curl -sS -X POST -H "Authorization: Bearer $admin_token" \
+    client_secret="$(kc_curl -X POST -H "Authorization: Bearer $admin_token" \
       "$KC_BASE/admin/realms/$KC_REALM/clients/$client_uuid/client-secret" | jq -r '.value // empty')"
   fi
 fi
 [[ -n "$client_secret" ]] || fail "$KC_CLIENT_ID client secret okunamadı"
 
-token_resp="$(curl -sS -X POST "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
+token_resp="$(kc_curl -X POST "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   --data-urlencode 'grant_type=client_credentials' \
   --data-urlencode "client_id=$KC_CLIENT_ID" \
