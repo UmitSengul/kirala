@@ -79,21 +79,46 @@ subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid, issuer
 EXT
 
+# Sistem openssl.cnf'undaki varsayılan uzantılar (v3_ca) ile çakışmamak için kendi
+# konfigürasyonumuzu kullanırız; -addext ile v3_ca birleşimi "duplicate extension" verebilir.
+cat > "$tmpdir/ca.cnf" <<'CNF'
+[req]
+distinguished_name = ca_dn
+prompt = no
+x509_extensions = ca_ext
+
+[ca_dn]
+CN = kirala-dev-ca
+
+[ca_ext]
+basicConstraints = critical, CA:TRUE
+keyUsage = critical, keyCertSign, cRLSign
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid:always, issuer:always
+CNF
+
+cat > "$tmpdir/server.cnf" <<'CNF'
+[req]
+distinguished_name = server_dn
+prompt = no
+req_extensions = server_ext
+
+[server_dn]
+CN = availability
+
+[server_ext]
+subjectAltName = DNS:availability, DNS:localhost
+CNF
+
 # 1) Yerel CA (10 yıl). SKI, sunucu sertifikasının AKID'i için gerekir.
 openssl req -x509 -new -nodes -newkey rsa:2048 -sha256 \
   -keyout "$ca_key" -out "$ca_crt" -days 3650 \
-  -subj "/CN=kirala-dev-ca" \
-  -addext "basicConstraints=critical,CA:TRUE" \
-  -addext "keyUsage=critical,keyCertSign,cRLSign" \
-  -addext "subjectKeyIdentifier=hash" \
-  >/dev/null 2>&1
+  -config "$tmpdir/ca.cnf" -extensions ca_ext
 
 # 2) Sunucu anahtarı + CSR (SAN istemde de taşınır; imzada extfile kesin kaynaktır).
 openssl req -new -nodes -newkey rsa:2048 -sha256 \
   -keyout "$server_key" -out "$tmpdir/availability.csr" \
-  -subj "/CN=availability" \
-  -addext "subjectAltName=DNS:availability,DNS:localhost" \
-  >/dev/null 2>&1
+  -config "$tmpdir/server.cnf" -extensions server_ext
 
 # 3) Sunucu sertifikası (397 gün, CA ile imzalı).
 openssl x509 -req -sha256 -days 397 \
@@ -101,8 +126,7 @@ openssl x509 -req -sha256 -days 397 \
   -CA "$ca_crt" -CAkey "$ca_key" \
   -CAserial "$tmpdir/ca.srl" -CAcreateserial \
   -extfile "$tmpdir/availability.ext" \
-  -out "$server_crt" \
-  >/dev/null 2>&1
+  -out "$server_crt"
 
 # 4) Kestrel için PFX (CA zinciri dahil). Parola yalnız env'den okunur.
 openssl pkcs12 -export \
