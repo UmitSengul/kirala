@@ -34,6 +34,7 @@
 | P6 | Servis kimliği: Booking → Availability gRPC (aud=availability-api, rol service) (P6-C2) | ✅ merge `62763b0`, tag `p6c2`; 297/297 + canlı 401/403 kanıtı |
 | P7 | Arama arayüzü: `/search` sayfası, gerçek form, sayfalama, 4 dil (P7) | ✅ merge `632ddf0`, tag `p7`; canlı 8/8 AC (arama, sayfalama, boş/hata/uzun) |
 | P8 | İç TLS: Booking → Availability gRPC (borç #39) (P8-A) | ✅ merge `e277b63`, tag `p8a`; 297/297, TLS + yanlış-CA/cleartext negatif kanıtları |
+| P8 | İç TLS: Booking → Payment HTTP (borç #41) (P8-B) | 📝 spec 0013 + plan + paket yazıldı; onay bekliyor |
 | P6 | A2 fix: KC_HOSTNAME kaldırıldı, çift issuer (D-P6-6 rev 3) | ✅ merge `8cae8b8`, tag `p6a2`; 268/268 + canlı smoke PASS |
 | P7–P8 | Arama UI'ı, Notification, Gateway, TLS | ⬜ |
 
