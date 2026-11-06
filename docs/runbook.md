@@ -322,6 +322,40 @@ curl --cacert deploy/certs/ca.crt --cert deploy/certs/booking-client.crt --key d
 - **Smoke:** `KC_ADMIN_PASSWORD=change_me CA_FILE=deploy/certs/ca.crt ./scripts/payment-smoke.sh`
   (kısmi → kalan → replay → 409 akışı).
 
+### P18: dayanıklı iade kuyruğu (Booking)
+
+İptal edilen onaylı rezervasyonun iade niyeti artık **kalıcı**: `booking` DB'sinde `refund_requests`
+satırı (`pending`) iptal commit'iyle **aynı transaction'da** yazılır. Senkron iade başarılıysa satır `done`
+olur; hata/çökme olursa `pending` kalır ve **RefundReaper** aynı idempotency anahtarıyla tamamlar
+(çift iade imkânsız — Payment anahtarı deterministik: `PaymentIdempotency.Refund(bookingId)`).
+
+```bash
+# kuyruk durumu
+docker exec kirala-postgres-1 psql -U kirala -d booking -c \
+  "select status, attempts, last_error, count(*) from refund_requests group by 1,2,3"
+# bekleyen/başarısız iadeler (dikkat: failed otomatik denenmez)
+docker exec kirala-postgres-1 psql -U kirala -d booking -c \
+  "select booking_id, status, attempts, last_error, next_attempt_at from refund_requests where status<>'done' order by updated_at"
+# reaper ayarları (env ile ezilir)
+#   Refunds__Reaper__Enabled=true  IntervalSeconds=60  BatchSize=20
+#   MaxAttempts=10  BaseDelaySeconds=30  MaxDelaySeconds=3600
+```
+
+- **Akış:** `Confirmed` + `payment_reference` iptali → satır `pending` → senkron iade: 200 →
+  `done`; 409 `payment.invalid_transition` → `done` (para zaten iade edilmiş); diğer hata →
+  `pending` (`attempts=0`, `last_error`, `next_attempt_at=now`) ve iptal yanıtı **502
+  `payment.refund_failed`** (booking yine de `Cancelled`).
+- **Reaper:** her turda `pending` + `next_attempt_at <= now` satırları işler; başarısızlıkta
+  `attempts++` ve `next_attempt_at = now + min(2^attempts × base, cap)`; `attempts >= MaxAttempts` →
+  `failed` + `refund.queue_exhausted` log. `failed` satırlar **elle** incelenir (otomatik denenmez).
+- **Loglar:** `refund.completed ... attempts=N via=refund`, `refund.reaper.round count=N`,
+  `refund.queue_exhausted ...`.
+- **Canlı doğrulama (örnek):** Payment'ı durdur → rezervasyonu iptal et (502 + `pending`) → Payment'ı
+  başlat → ≤60 sn içinde satır `done`, Payment'ta `refunded`; `refund_requests`'te booking başına tek satır.
+- **PendingPayment iptali:** ödeme yok → kuyruk satırı **yok** (iade de yok).
+- **Testler:** `tests/Booking.Tests/RefundQueueTests.cs` (AC-1…AC-5); canlı `booking-smoke` iptal+iade
+  yolunu kapsar.
+
 ## Sağlık
 ```bash
 docker compose -f compose.yaml ps                       # tümü "healthy" olmalı
@@ -436,6 +470,7 @@ curl -s -H 'Host: de.kirala.test' http://localhost:8080/de/items | grep -o '45,0
 | Keycloak açılmıyor, logda `Unrecognized field "_comment"` / `Failed to run import` | `realm-kirala.json`'a Keycloak'un tanımadığı alan eklendi (strict JSON; INC-56) | O alanı kaldır (uyarıları JSON yerine runbook/security'de tut), `up -d --force-recreate keycloak` |
 | Giriş çalışıyor ama API istekleri **ilk denemede 401**, tekrarında 200 | Realm yeniden import edildi (imza anahtarı döndü); servis JWKS önbelleği bayat (INC-57) | İsteği tekrarla veya `docker compose restart booking payment availability` |
 | `/api/bookings` **503 `auth.unavailable`**, sayfada "could not be loaded" | Redis (BFF oturum deposu) kapalı/erişilemez (P16; fail-closed) | `docker compose ... up -d redis`; oturumlar Redis'te olduğu için **yeniden giriş** gerekir |
+| İptal **502 `payment.refund_failed`** dönüyor, rezervasyon yine `Cancelled` | İade anlık başarısız (Payment kapalı/erişilemez); P18 kuyruğa `pending` yazdı | Bekleyin: reaper ≤60 sn içinde dener; `refund_requests` satırını izleyin (yukarıdaki sorgu). Kalıcı hata → `last_error`/`failed` |
 | P16 sonrası herkes "çıkış yapmış" görünüyor | Eski `kirala.at/rt/id` çerezleri artık geçersiz (token'lar tarayıcıda tutulmuyor) | Beklenen: bir kez yeniden giriş; eski çerezler ilk istekte silinir |
 | Migration uygulanmadı | `MigrateOnStartup` kapalı | Env'i `true` yap veya `dotnet ef database update` |
 | Giriş "Invalid username or password" **ve/veya** rezervasyon oluşturma `503 availability.unavailable` (`auth.token_endpoint_status … 401`) | Keycloak konteyneri **yeniden oluşturuldu** (`up`/`--force-recreate`, `restart` değil): dev-file deposu sıfırlandı, realm yeniden içe aktarıldı → parolalar ve istemci secret'ları değişti (INC-54) | `.env`'deki `KEYCLOAK_BOOKING_*_SECRET` ile `./scripts/keycloak-smoke.sh` koş (parolaları `kirala_dev`'e sıfırlar, secret'ları eşitler). Kalıcı çözüm: borç #53 (`KC_DB=postgres`) |

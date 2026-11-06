@@ -1,6 +1,6 @@
 # 0024 — Booking'de dayanıklı iade kuyruğu — P18
 
-> Durum: **TASLAK — onay bekliyor** (2026-11-06). Plan: `specs/plans/0024-plan.md` (D-P18-*).
+> Durum: **KAPANDI (2026-11-06 23:20)** — merge `626f3c8`, tag `p18`. Plan: `specs/plans/0024-plan.md` (D-P18-*).
 > Borç: #26. Önceki: `0005-booking.md`, P3b reaper deseni (`PendingBookingReaper`). P17: kısmi iade
 > (kalan bakiye) — bu iş o semantiğe dayanır.
 
@@ -71,3 +71,35 @@ idempotency anahtarıyla tekrar dener. Böylece "iptal edildi ama iade unutuldu"
 - Aynı booking iki kez iptal → tek satır (unique), tek iade.
 - `MaxAttempts = 1` ile 503 → hemen `failed`; `MaxAttempts = 3` ile 2 hata + 1 başarı → `done`.
 - Reaper iki instance paralel koşarsa → tek iade (koşullu güncelleme + Payment idempotency).
+
+## Verification Evidence (2026-11-06 22:20–23:20)
+- **Testler:** `Booking.Tests` **121/121** (107 → 121; +14, `RefundQueueTests`). Tam süit **323/323**
+  (Booking 121, Payment 52, Availability 66, Catalog 64, Search 16, Messaging 4); build 0 warning.
+- **Migration:** `20261106212203_AddRefundRequests` canlı `booking` DB'sine `MigrateOnStartup` ile uygulandı;
+  `refund_requests` tablosu, `booking_id` unique ve `(status,next_attempt_at)` indeksi mevcut.
+- **Canlı mutlu yol:** `booking-smoke` PASS (create → cancel → iade); `refund_requests` satırı **done**,
+  amount 45.00 EUR.
+- **Canlı arıza yolu (AC-1/AC-2/AC-4):** Payment konteyneri durduruldu → rezervasyon iptali **502
+  `payment.refund_failed`**, booking `cancelled`, kuyruk satırı **pending** (`last_error=unavailable`);
+  Payment başlatıldı → ≤60 sn içinde reaper turf: satır **done**, log
+  `refund.completed booking=… refund=… attempts=0 via=refund` + `refund.reaper.round count=1`;
+  Payment tarafında `refunded`, `refunded_amount=45.00`. Booking başına **tek** refund satırı ve **tek**
+  iade (`refunds` count=1) — çift iade yok.
+- **AC-5:** booking yanıtı/iş kuralı değişmedi; `booking-smoke` + canlı create/cancel aynı.
+
+### DoD
+- [x] Kuyruk satırı iptal transaction'ında yazılıyor; PendingPayment'de yok (AC-1)
+- [x] Reaper pending'i tamamlıyor, 409 invalid_transition → done (AC-2)
+- [x] İdempotency: tek anahtar, iki tur → tek iade (AC-3)
+- [x] Backoff + MaxAttempts → failed + log (AC-4, test)
+- [x] Mutlu yol/yanıt değişmedi; regresyon 323/323 + smoke (AC-5, AC-6)
+
+### Sapmalar / bilinçli sınırlar
+- Idempotency anahtarı **deterministik** (`PaymentIdempotency.Refund(bookingId)`); paketteki "taze UUID"
+  ifadesi yanlıştı — mevcut `BookingPaymentTests.AC_15` ve spec §1/§4 ile uyumlu olan budur.
+- `PaymentHttpClient` 409 ayrımı için `RefundOutcome.AlreadyRefunded` eklendi (yalnız
+  `payment.invalid_transition` done sayılır; `refund.exceeds_amount`/`idempotency.conflict` hata kalır).
+- Canlı testte "süreç tam iade öncesi öldü" varyantı **konteyner durdurma** ile taklit edildi (aynı
+  kod yolu: iade başarısız → pending); gerçek kill varyantı AC-1 birim testinde.
+- Testler paylaşımlı Postgres'te `refund_requests`'i başta temizliyor (determinizm; üretim kodu değil).
+- `failed` satırlar için otomatik retry/ops ucu yok — elle müdahale; ileri iş.
