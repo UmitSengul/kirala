@@ -4,6 +4,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY Directory.Build.props Directory.Packages.props ./
+COPY src/Shared/Kirala.Auth/Kirala.Auth.csproj src/Shared/Kirala.Auth/
 COPY src/Shared/Kirala.Messaging/Kirala.Messaging.csproj src/Shared/Kirala.Messaging/
 COPY src/Services/Payment/Payment.Api/Payment.Api.csproj src/Services/Payment/Payment.Api/
 RUN dotnet restore src/Services/Payment/Payment.Api/Payment.Api.csproj

@@ -27,37 +27,40 @@ public static class AuthClaims
     /// (her rol ayrı claim) veya tek JSON nesnesi/boşluklu string olarak gelebilir; üç biçim de kabul edilir.
     /// </summary>
     public static bool HasRole(ClaimsPrincipal principal, string role)
+        => HasClaimValue(principal, role, RealmRoles, Roles, RealmAccess);
+
+    /// <summary>
+    /// AC-22/D-P6C-2: <c>aud</c> claim'i verilen audience'ı taşıyor mu? Audience, JWT katmanında
+    /// değil politikada doğrulanır; böylece imzası/issuer'ı geçerli kullanıcı token'ı 401 yerine
+    /// 403 alır ve audience izolasyonu yine korunur.
+    /// </summary>
+    public static bool HasAudience(ClaimsPrincipal principal, string audience)
+        => HasClaimValue(principal, audience, "aud");
+
+    private static bool HasClaimValue(ClaimsPrincipal principal, string value, params string[] claimTypes)
     {
-        foreach (var claimType in new[] { RealmRoles, Roles })
+        foreach (var claimType in claimTypes)
         {
             foreach (var claim in principal.FindAll(claimType))
             {
-                if (ContainsRole(claim.Value, role))
+                if (ContainsValue(claim.Value, value))
                 {
                     return true;
                 }
             }
         }
 
-        foreach (var claim in principal.FindAll(RealmAccess))
-        {
-            if (ContainsRole(claim.Value, role))
-            {
-                return true;
-            }
-        }
-
         return false;
     }
 
-    private static bool ContainsRole(string? value, string role)
+    private static bool ContainsValue(string? value, string expected)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
             return false;
         }
 
-        if (string.Equals(value, role, StringComparison.Ordinal))
+        if (string.Equals(value, expected, StringComparison.Ordinal))
         {
             return true;
         }
@@ -65,7 +68,7 @@ public static class AuthClaims
         // Keycloak bazı mapper'larda rolleri tek boşluklu string olarak da üretir.
         foreach (var candidate in value.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            if (string.Equals(candidate, role, StringComparison.Ordinal))
+            if (string.Equals(candidate, expected, StringComparison.Ordinal))
             {
                 return true;
             }
@@ -80,7 +83,7 @@ public static class AuthClaims
             {
                 using var document = JsonDocument.Parse(value);
 
-                return JsonContainsRole(document.RootElement, role);
+                return JsonContainsValue(document.RootElement, expected);
             }
             catch (JsonException)
             {
@@ -91,23 +94,27 @@ public static class AuthClaims
         return false;
     }
 
-    private static bool JsonContainsRole(JsonElement element, string role)
+    private static bool JsonContainsValue(JsonElement element, string expected)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.Array:
-                return element.EnumerateArray().Any(item => JsonContainsRole(item, role));
+                return element.EnumerateArray().Any(item => JsonContainsValue(item, expected));
 
             case JsonValueKind.Object:
                 if (element.TryGetProperty("roles", out var roles))
                 {
-                    return JsonContainsRole(roles, role);
+                    return JsonContainsValue(roles, expected);
                 }
 
-                return element.EnumerateObject().Any(property => JsonContainsRole(property.Value, role));
+                return element.EnumerateObject().Any(property => JsonContainsValue(property.Value, expected));
 
             case JsonValueKind.String:
-                return string.Equals(element.GetString(), role, StringComparison.Ordinal);
+                var text = element.GetString();
+
+                return text is not null
+                    && text.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Any(candidate => string.Equals(candidate, expected, StringComparison.Ordinal));
 
             default:
                 return false;

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Kirala.Auth;
 using Payment.Api.Providers;
 
 namespace Payment.Api.Payments;
@@ -20,11 +21,14 @@ public static class PaymentEndpoints
 
     public static IEndpointRouteBuilder MapPaymentEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/payments/authorize", Authorize);
-        app.MapGet("/api/payments/{id}", Get);
-        app.MapPost("/api/payments/{id}/capture", Capture);
-        app.MapPost("/api/payments/{id}/void", Void);
-        app.MapPost("/api/payments/{id}/refund", Refund);
+        // P6-C1 (AC-20): beş iş ucu servis token'ı ister; /health Program'da anonim kalır.
+        var api = app.MapGroup("/api/payments").RequireAuthorization(AuthPolicies.Service);
+
+        api.MapPost("/authorize", Authorize);
+        api.MapGet("/{id}", Get);
+        api.MapPost("/{id}/capture", Capture);
+        api.MapPost("/{id}/void", Void);
+        api.MapPost("/{id}/refund", Refund);
         return app;
     }
 

@@ -1,3 +1,5 @@
+using Kirala.Auth;
+
 namespace Payment.Api.Payments;
 
 /// <summary>
@@ -19,6 +21,10 @@ public static class Problems
         PaymentErrors.IdempotencyConflict
             or PaymentErrors.InvalidTransition => StatusCodes.Status409Conflict,
         PaymentErrors.PaymentUnavailable => StatusCodes.Status503ServiceUnavailable,
+        AuthErrors.Unauthenticated
+            or AuthErrors.InvalidToken
+            or AuthErrors.InvalidPrincipal => StatusCodes.Status401Unauthorized,
+        AuthErrors.Forbidden => StatusCodes.Status403Forbidden,
         _ => StatusCodes.Status500InternalServerError,
     };
 
