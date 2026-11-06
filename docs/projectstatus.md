@@ -32,7 +32,7 @@
 | P6 | BFF oturumu + minimal rezervasyon UI'ı (P6-B) | ✅ merge `dbcf745`+`553c3ae`, tag `p6b`; `auth-smoke` PASS (dev + compose), 3 mutasyon kırmızı |
 | P6 | Servis kimliği: Booking → Payment client-credentials + audience/rol (P6-C1) | ✅ merge `3e66520`, tag `p6c1`; 285/285 + canlı 3 smoke PASS |
 | P6 | Servis kimliği: Booking → Availability gRPC (aud=availability-api, rol service) (P6-C2) | ✅ merge `62763b0`, tag `p6c2`; 297/297 + canlı 401/403 kanıtı |
-| P7 | Arama arayüzü: `/search` sayfası, gerçek form, sayfalama, 4 dil (P7) | 🟡 onaylandı; ajan `feature/0011-search-ui` üzerinde çalışıyor |
+| P7 | Arama arayüzü: `/search` sayfası, gerçek form, sayfalama, 4 dil (P7) | 🟡 kod+build hazır (`feature/0011-search-ui`, 6 commit); canlı doğrulama desktop bekliyor (INC-49) |
 | P6 | A2 fix: KC_HOSTNAME kaldırıldı, çift issuer (D-P6-6 rev 3) | ✅ merge `8cae8b8`, tag `p6a2`; 268/268 + canlı smoke PASS |
 | P7–P8 | Arama UI'ı, Notification, Gateway, TLS | ⬜ |
 
@@ -351,6 +351,12 @@
 - **Kök neden:** Keycloak 26'da `PUT /admin/realms/{realm}/clients/{id}/client-secret` diye bir uç **yok**: `GET` ve `POST` var (POST rastgele secret **üretir**), belirli bir değeri yazmak için istemci temsili `PUT /clients/{id}` gövdesinde `secret` alanı gönderilir. Testte/admin API'de sınanmadan yazılan yol canlıda 404 verdi.
 - **Çözüm:** `keycloak-smoke` secret adımı `PUT /clients/{id}` + `{"secret": ...}` olarak düzeltildi (commit `4f884e8`); canlıda secret yazıldı, client_credentials token'ında `aud ⊇ payment-api` + `roles ⊇ service` doğrulandı. `payment-smoke` ve `booking-smoke` PASS.
 - **Ders:** Keycloak admin API'sinin "yazma" uçları canlıda sınanmadan script'e konmamalı; `GET`/`POST`'un varlığı `PUT`'un varlığını kanıtlamaz.
+
+### INC-49 — Desktop yine erişilemez: P7 canlı doğrulaması yapılamadı (2026-11-06 09:30)
+- **Belirti:** `sync-desktop.sh` → `ssh: connect to host 10.200.0.2 port 22: Connection timed out`; ping `10.200.0.2` %100 kayıp, VPN gateway `10.200.0.1` sağlıklı.
+- **Kök neden:** Desktop makine kapalı/uykuda (INC-45 tekrarı); istemci tarafı ve VPN sağlam.
+- **Çözüm:** P7 kodu `feature/0011-search-ui` dalında duruyor; yerel kapılar yeşil (`tsc` 0, `next build` başarılı, 4 dil JSON, `grep 'İstanbul'` boş). Canlı doğrulama (imaj derleme + `10.200.0.2:8080` curl) ve merge, desktop dönünce yapılacak. Kod değişikliği yok; merge edilmedi.
+- **Ders:** Merge kapısı canlı kanıt istiyorsa ağ durumu işi bloke eder; dalı hazır tutup beklemek, kanıtsız merge'den doğrudur.
 
 ---
 
