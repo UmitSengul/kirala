@@ -19,6 +19,7 @@ export async function SiteHeader({ locale }: { locale: string }) {
         </Link>
         <nav className="hidden gap-6 text-sm text-[var(--muted)] md:flex" aria-label="Main">
           <Link href="/">{t("discover")}</Link>
+          <Link href="/search">{t("search")}</Link>
           <Link href="/#how">{t("how")}</Link>
           <Link href="/#vendor">{t("vendor")}</Link>
         </nav>

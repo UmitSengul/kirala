@@ -238,6 +238,8 @@ services:
     environment:
       # Sunucu tarafı fetch: tarayıcıya sızmaz.
       CATALOG_API_URL: http://catalog:8080
+      # P7 (D-P7-7): arama read model'i; web iç ağdan çağırır.
+      SEARCH_API_URL: http://search:8080
       # P6-B BFF: tarayıcı origin'i ve dış taşıma adresleri (D-P6-6).
       AUTH_URL: http://10.200.0.2:8080
       # ID token `iss` authorize isteğinin host'undan gelir (tarayıcı dış adresi);

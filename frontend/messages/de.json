@@ -2,6 +2,7 @@
   "brand": "kirala.",
   "nav": {
     "discover": "Entdecken",
+    "search": "Suchen",
     "how": "So funktioniert's",
     "vendor": "Anbieter werden",
     "login": "Anmelden"
@@ -113,5 +114,21 @@
     "emptyTitle": "Keine Ausrüstung auf dieser Seite",
     "emptyText": "Diese Seite liegt außerhalb des Bereichs.",
     "firstPage": "Zurück zu Seite 1"
+  },
+  "search": {
+    "title": "Ausrüstung suchen",
+    "subtitle": "Finde Ausrüstung nach Stichwort in deinem Markt.",
+    "placeholder": "Kamera, Zelt, Drohne…",
+    "submit": "Suchen",
+    "hint": "Gib ein Stichwort ein oder durchstöbere unten alles.",
+    "noResults": "Keine Ausrüstung zu deiner Suche gefunden.",
+    "noResultsText": "Versuche ein anderes Stichwort.",
+    "tooLong": "Deine Suche ist zu lang. Verwende höchstens 100 Zeichen.",
+    "error": "Die Suche ist vorübergehend nicht verfügbar.",
+    "retry": "Erneut versuchen",
+    "resultsCount": "{count, plural, =1 {# Ergebnis} other {# Ergebnisse}}",
+    "page": "Seite {page} von {total}",
+    "prev": "Zurück",
+    "next": "Weiter"
   }
 }

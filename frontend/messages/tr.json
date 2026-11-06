@@ -2,6 +2,7 @@
   "brand": "kirala.",
   "nav": {
     "discover": "Keşfet",
+    "search": "Ara",
     "how": "Nasıl çalışır",
     "vendor": "Satıcı ol",
     "login": "Giriş yap"
@@ -113,5 +114,21 @@
     "emptyTitle": "Bu sayfada ekipman yok",
     "emptyText": "Bu sayfa aralığın dışında.",
     "firstPage": "1. sayfaya dön"
+  },
+  "search": {
+    "title": "Ekipman ara",
+    "subtitle": "Pazarındaki ekipmanı anahtar kelimeyle bul.",
+    "placeholder": "Kamera, çadır, drone…",
+    "submit": "Ara",
+    "hint": "Aramak için bir anahtar kelime yaz ya da aşağıdaki tüm ekipmanlara göz at.",
+    "noResults": "Aramanla eşleşen ekipman yok.",
+    "noResultsText": "Farklı bir anahtar kelime dene.",
+    "tooLong": "Araman çok uzun. En fazla 100 karakter kullan.",
+    "error": "Arama geçici olarak kullanılamıyor.",
+    "retry": "Tekrar dene",
+    "resultsCount": "{count, plural, =1 {# sonuç} other {# sonuç}}",
+    "page": "Sayfa {page} / {total}",
+    "prev": "Önceki",
+    "next": "Sonraki"
   }
 }

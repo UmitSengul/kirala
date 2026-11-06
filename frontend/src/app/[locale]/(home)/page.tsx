@@ -10,6 +10,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
   setRequestLocale(locale);
 
   const hero = await getTranslations({ locale, namespace: "hero" });
+  const search = await getTranslations({ locale, namespace: "search" });
   const trust = await getTranslations({ locale, namespace: "trust" });
   const featured = await getTranslations({ locale, namespace: "featured" });
   const how = await getTranslations({ locale, namespace: "how" });
@@ -32,26 +33,24 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
           </h1>
           <p className="mt-4 max-w-xl text-lg text-[var(--muted)]">{hero("subtitle")}</p>
 
-          <form className="mt-8 grid max-w-3xl gap-2 rounded-2xl border border-[var(--line)] bg-white p-2 shadow-sm md:grid-cols-[1.4fr,0.8fr,0.9fr,auto]">
-            <label className="flex flex-col px-4 py-2">
+          <form
+            action={`/${locale}/search`}
+            method="get"
+            className="mt-8 flex max-w-3xl gap-2 rounded-2xl border border-[var(--line)] bg-white p-2 shadow-sm"
+          >
+            <label className="flex flex-1 flex-col px-4 py-2">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">{hero("searchWhat")}</span>
-              <input className="bg-transparent py-1 text-sm outline-none" placeholder="Kamera, çadır, drone…" />
+              <input
+                name="q"
+                className="bg-transparent py-1 text-sm outline-none"
+                placeholder={search("placeholder")}
+              />
             </label>
-            <label className="flex flex-col border-t border-[var(--line)] px-4 py-2 md:border-l md:border-t-0">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">{hero("searchWhere")}</span>
-              <select className="bg-transparent py-1 text-sm outline-none">
-                <option>İstanbul</option>
-                <option>Berlin</option>
-                <option>Moscow</option>
-                <option>New York</option>
-              </select>
-            </label>
-            <label className="flex flex-col border-t border-[var(--line)] px-4 py-2 md:border-l md:border-t-0">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">{hero("searchWhen")}</span>
-              <input className="bg-transparent py-1 text-sm outline-none" placeholder="12 – 15 Nov" />
-            </label>
-            <button className="m-1 rounded-xl bg-[var(--brand)] px-6 py-3 text-sm font-semibold text-white hover:bg-[var(--brand-dark)]">
-              {hero("searchButton")}
+            <button
+              type="submit"
+              className="m-1 rounded-xl bg-[var(--brand)] px-6 py-3 text-sm font-semibold text-white hover:bg-[var(--brand-dark)]"
+            >
+              {search("submit")}
             </button>
           </form>
         </div>
