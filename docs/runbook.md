@@ -33,6 +33,11 @@ GRPC_CERT_PASSWORD='<parola>' ./scripts/gen-dev-certs.sh      # deploy/certs/{ca
   olur ve insecure'e düşmez. Log: `availability.tls.ca_missing` / TLS el sıkışma hatası.
 - Doğrulama: `booking-smoke` PASS; 8081'e cleartext gRPC yanıtsız kapanır; TLS'te kimliksiz istek `401`.
 
+### Script uyarıları (P9)
+- `sync-desktop.sh` `SSH_OPTS` boşsa `ssh config` modunu **uyararak** kullanır; bağlantı 255 ile biterse
+  son satırda ipucu verir (`SSH_OPTS='-F /dev/null'`). Exit kodu rsync'in kodudur (otomasyon bozulmaz).
+- `keycloak-smoke.sh` secret kaynağını satırda söyler: `(kaynak: env)` veya `(kaynak: compose.env)`.
+
 ### P8-B: Payment HTTP TLS
 - `gen-dev-certs.sh` ayrıca `payment.crt/.key/.pfx` üretir (SAN `DNS:payment, DNS:localhost, IP:10.200.0.2`);
   `GRPC_CERT_PASSWORD` iki PFX için de aynı olmalı (`.env`).
@@ -115,7 +120,10 @@ authorize 201 → replay 200 (aynı id) → decline 402 → capture 200 → capt
 refund replay 200 (aynı refundId) → overpay refund 400 → get 200 Refunded`.
 
 `booking-payment` ve `booking-availability` istemcilerinin secret'ları compose `.env` ile **aynı** olmalı
-(`KEYCLOAK_BOOKING_PAYMENT_SECRET`, `KEYCLOAK_BOOKING_AVAILABILITY_SECRET`):
+(`KEYCLOAK_BOOKING_PAYMENT_SECRET`, `KEYCLOAK_BOOKING_AVAILABILITY_SECRET`). P9'dan beri
+`keycloak-smoke` secret'ı **env → `deploy/compose/.env` → yok** sırasıyla çözer; ikisi farklıysa
+`uyarı: ... env ile compose.env'de farklı; env kullanılıyor` basar (değer yazdırılmaz). Farkı görürsen
+`.env`'i düzeltip script'i `env` olmadan tekrar koş — asıl kaynak `.env` olmalı:
 compose booking bu değeri kullanır, `keycloak-smoke` aynı env ile Keycloak'a yazar. Uyuşmazsa Booking log'unda
 `auth.token_unavailable`, müşteride `503 payment.unavailable` görülür (borç #37).
 Konteyner `ASPNETCORE_ENVIRONMENT=Development` + `Payment__Provider__Mode=simulated` ile çalışır; simülasyon sonucu

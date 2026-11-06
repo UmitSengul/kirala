@@ -29,6 +29,7 @@
 | P7 | Arama arayüzü: `/search`, gerçek form, sayfalama, 4 dil | ✅ canlı 8/8 AC |
 | P8 | İç TLS: Booking → Availability gRPC (P8-A) | ✅ 297 test + canlı TLS/negatif kanıt |
 | P8 | İç TLS: Booking → Payment HTTP (P8-B) | ✅ `payment-smoke` HTTPS/CA + yanlış-CA 503 |
+| P9 | Küçük borçlar: sync uyarısı, secret kaynağı, test dokümanı | ✅ canlı iki secret kaynağı PASS |
 
 **Kanıt:** `dotnet test Kirala.slnx` → **297/297** (Catalog 64 + Availability 66 + Payment 44 + Booking 103 + Messaging 4 + Search 16);
 Booking, Payment (servis token'lı), Search ve `auth-smoke` (BFF, gerçek Keycloak formu) smoke'ları PASS; arama UI'ı canlıda doğrulandı (P7); outbox'lar canlıda RabbitMQ'ya yayınlanıyor, reaper eski `pending_payment` kayıtlarını topluyor. Ayrıntılı kayıt ve
