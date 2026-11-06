@@ -100,6 +100,43 @@ public sealed class BookingFixture : IAsyncLifetime
 
         return services.BuildServiceProvider();
     }
+
+    /// <summary>
+    /// P18 (AC-2/3/4): iade kuyruğu reaper'ı için gerçek DB + fake Payment + <c>Enabled=false</c>.
+    /// Testler <see cref="RefundReaper.RunOnceAsync"/>'i doğrudan çağırır; log gerekirse provider verilir.
+    /// </summary>
+    public ServiceProvider BuildRefundReaperServiceProvider(
+        TimeProvider timeProvider,
+        IPaymentGateway payment,
+        RefundReaperOptions? options = null,
+        ILoggerProvider? loggerProvider = null)
+    {
+        var services = new ServiceCollection();
+
+        services.AddLogging(logging =>
+        {
+            logging.SetMinimumLevel(LogLevel.Trace);
+
+            if (loggerProvider is not null)
+            {
+                logging.AddProvider(loggerProvider);
+            }
+        });
+        services.AddDbContext<BookingDbContext>(db => db.UseNpgsql(Database.ConnectionString));
+        services.AddSingleton(timeProvider);
+        services.AddSingleton(payment);
+        services.AddSingleton<IOptions<RefundReaperOptions>>(Options.Create(options ?? new RefundReaperOptions
+        {
+            Enabled = false,
+            BatchSize = 20,
+            MaxAttempts = 10,
+            BaseDelaySeconds = 30,
+            MaxDelaySeconds = 3600,
+        }));
+        services.AddSingleton<RefundReaper>();
+
+        return services.BuildServiceProvider();
+    }
 }
 
 /// <summary>Koleksiyon fixture'ı: test sınıfları paralel değil, tek veritabanı üzerinde sırayla koşar.</summary>

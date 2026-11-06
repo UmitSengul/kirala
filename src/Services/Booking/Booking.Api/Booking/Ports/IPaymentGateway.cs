@@ -28,6 +28,12 @@ public abstract record RefundOutcome
 {
     public sealed record Refunded(string RefundId) : RefundOutcome;
 
+    /// <summary>
+    /// D-P18-6: Payment 409 <c>payment.invalid_transition</c> döndürdü — ödeme zaten iade edilmiş
+    /// sayılır. Reaper bu durumu <c>done</c> yapar; Booking'in senkron yolu davranışı değişmez.
+    /// </summary>
+    public sealed record AlreadyRefunded : RefundOutcome;
+
     public sealed record InvalidTransition : RefundOutcome;
 
     public sealed record Unavailable : RefundOutcome;

@@ -1,4 +1,3 @@
-using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
 using Microsoft.EntityFrameworkCore;
@@ -92,6 +91,11 @@ public sealed class BookingService(
         var wasConfirmed = booking.Status == BookingStatus.Confirmed;
         var paymentReference = booking.PaymentReference;
 
+        // P18 (D-P18-1/5): iade niyeti iptal transaction'ına girer; anahtar iptal başına tek üretim.
+        var refundRequest = wasConfirmed && !string.IsNullOrWhiteSpace(paymentReference)
+            ? RefundRequest.Pending(booking, paymentReference, now)
+            : null;
+
         var traceId = TraceId.New();
         var committed = await _store.CommitCancellationAsync(
             booking,
@@ -99,7 +103,8 @@ public sealed class BookingService(
             [BookingStatus.PendingPayment, BookingStatus.Confirmed],
             now,
             traceId,
-            cancellationToken);
+            cancellationToken,
+            refundRequest);
 
         if (!committed)
         {
@@ -115,24 +120,66 @@ public sealed class BookingService(
         var failures = new List<CompensationFailure>();
         var refundFailed = false;
 
-        // P5-B: onaylı rezervasyonda para iadesi envanter bırakılmadan önce yapılır.
-        // İade hatası olsa bile iptal tamamlanır; para iadesi manuel kuyruğa düşer.
-        if (wasConfirmed && !string.IsNullOrWhiteSpace(paymentReference))
+        // P5-B + P18 (D-P18-2): onaylı rezervasyonda iade commit sonrası hemen denenir; mutlu yolda
+        // ekstra tur yoktur. Başarısızlıkta satır pending kalır ve reaper aynı anahtarla toplar.
+        if (refundRequest is not null)
         {
-            var refund = await RefundAsync(bookingId, paymentReference, cancellationToken);
+            logger.LogInformation(
+                "refund.enqueued booking={BookingId} refund={RefundRequestId} amount={Amount} currency={Currency}",
+                bookingId,
+                refundRequest.Id,
+                refundRequest.Amount,
+                refundRequest.Currency);
 
-            if (refund is not RefundOutcome.Refunded)
+            var refund = await RefundAsync(
+                paymentReference!,
+                refundRequest.IdempotencyKey,
+                cancellationToken);
+            var errorCode = refund is RefundOutcome.Refunded ? null : RefundErrorCode(refund);
+            var markedAt = timeProvider.GetUtcNow();
+
+            try
+            {
+                if (errorCode is null)
+                {
+                    await _store.MarkRefundDoneAsync(refundRequest.Id, markedAt, cancellationToken);
+                }
+                else
+                {
+                    await _store.MarkRefundPendingAsync(
+                        refundRequest.Id, errorCode, markedAt, cancellationToken);
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // Commit sonrası kuyruk güncellemesi düşse bile satır pending kalır; reaper toplar.
+                logger.LogError(
+                    exception,
+                    "refund.queue_update_failed booking={BookingId} refund={RefundRequestId}",
+                    bookingId,
+                    refundRequest.Id);
+            }
+
+            if (errorCode is not null)
             {
                 refundFailed = true;
-                var detail = refund is RefundOutcome.InvalidTransition
-                    ? "invalid_transition"
-                    : "unavailable";
-
-                failures.Add(new CompensationFailure("refund_payment", detail));
+                failures.Add(new CompensationFailure("refund_payment", errorCode));
                 logger.LogError(
                     "refund_payment {Detail}: booking={BookingId}",
-                    detail,
+                    errorCode,
                     bookingId);
+                logger.LogWarning(
+                    "refund.retry booking={BookingId} refund={RefundRequestId} error={Error}",
+                    bookingId,
+                    refundRequest.Id,
+                    errorCode);
+            }
+            else
+            {
+                logger.LogInformation(
+                    "refund.completed booking={BookingId} refund={RefundRequestId}",
+                    bookingId,
+                    refundRequest.Id);
             }
         }
 
@@ -154,21 +201,28 @@ public sealed class BookingService(
     }
 
     private async Task<RefundOutcome> RefundAsync(
-        Guid bookingId,
         string paymentReference,
+        Guid idempotencyKey,
         CancellationToken cancellationToken)
     {
         try
         {
             return await payments.RefundAsync(
                 paymentReference,
-                PaymentIdempotency.Refund(bookingId).ToString(),
+                idempotencyKey.ToString(),
                 cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            logger.LogError(exception, "Refund hata verdi: booking={BookingId}", bookingId);
+            logger.LogError(exception, "Refund hata verdi: payment={PaymentReference}", paymentReference);
             return new RefundOutcome.Unavailable();
         }
     }
+
+    private static string RefundErrorCode(RefundOutcome refund) => refund switch
+    {
+        RefundOutcome.InvalidTransition => "invalid_transition",
+        RefundOutcome.AlreadyRefunded => "invalid_transition",
+        _ => "unavailable",
+    };
 }

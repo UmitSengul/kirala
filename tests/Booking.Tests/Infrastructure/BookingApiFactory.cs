@@ -26,6 +26,8 @@ public sealed class BookingApiFactory(string connectionString) : WebApplicationF
                 // D-P3b-6: test host'larında arka plan işleri çalışmaz; testler RunOnceAsync çağırır.
                 ["Outbox:Enabled"] = "false",
                 ["Reaper:Enabled"] = "false",
+                // P18: iade reaper'ı testlerde arka planda çalışmaz; RefundReaper.RunOnceAsync çağrılır.
+                ["Refunds:Reaper:Enabled"] = "false",
                 // Testlerde portlar değiştirilir; bu adresler yalnız yanlışlıkla gerçek çağrı olursa görünür.
                 ["Catalog:BaseUrl"] = "http://catalog.invalid",
                 // P8-A: üretim kanalı TLS ister (secure credentials http şemasıyla kurulamaz); testler
