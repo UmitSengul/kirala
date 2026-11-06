@@ -4,7 +4,7 @@ import { ItemCard } from "@/components/item-card";
 import { Pagination } from "@/components/pagination";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
-import { searchItems } from "@/lib/search";
+import { searchItems, SEARCH_PAGE_SIZE } from "@/lib/search";
 import { resolveMarket } from "@/lib/market";
 
 /** Arama sonucu cache'lenmesin (D-P7-1); sayfa her durumda 200 döner (AC-6). */
@@ -108,8 +108,7 @@ export default async function SearchPage({
       );
   } else {
     const data = result.data;
-    const pageSize = data.pageSize > 0 ? data.pageSize : 1;
-    const totalPages = Math.max(1, Math.ceil(data.totalCount / pageSize));
+    const totalPages = Math.max(1, Math.ceil(data.totalCount / SEARCH_PAGE_SIZE));
     const pageLabel = t("page", { page, total: totalPages });
     const outOfRange = data.items.length === 0 && page > totalPages;
 

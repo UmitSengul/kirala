@@ -24,6 +24,8 @@ export type SearchResult =
 const baseUrl = process.env.SEARCH_API_URL ?? "http://localhost:5086";
 const timeoutMs = 3000;
 export const SEARCH_QUERY_MAX_LENGTH = 100;
+/** `/items` grid'iyle aynı sayfa boyutu (6); AC-4'ün ikinci sayfası seed verisiyle üretilebilsin. */
+export const SEARCH_PAGE_SIZE = 6;
 
 /**
  * Sözleşme `q` için `maxLength: 100`; sessiz kesme yok (D-P7-3).
@@ -46,6 +48,7 @@ export async function searchItems(
     params.set("q", query);
   }
   params.set("page", String(page));
+  params.set("pageSize", String(SEARCH_PAGE_SIZE));
 
   try {
     const response = await fetch(`${baseUrl}/api/search/items?${params.toString()}`, {
