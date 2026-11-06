@@ -44,6 +44,12 @@ public static class AvailabilityGrpcChannel
         return GrpcChannel.ForAddress(address, new GrpcChannelOptions
         {
             Credentials = credentials,
+            // h2c zorunluluğu; P8 TLS/mTLS ile kaldırılacak (borç #39).
+            // Ölçüm: bu bayrak olmadan Grpc.Net.Client güvensiz kanalda CallCredentials'ı reddeder
+            // ve kanal kurulurken InvalidOperationException fırlatır ("CallCredentials can't be
+            // composed with InsecureCredentials"). İç ağ h2c olduğu için (D-P6C-13) zorunludur;
+            // güvenlik duruşu P6-C1'deki cleartext HTTP bearer ile aynıdır.
+            UnsafeUseInsecureChannelCallCredentials = true,
             HttpHandler = httpHandler,
         });
     }
