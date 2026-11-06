@@ -2,9 +2,11 @@
 
 ## Kimlik
 - Kullanıcı: OIDC Authorization Code + PKCE (Keycloak). Token BFF'te kalır; tarayıcıya inmez.
-- Servisler: client-credentials (Keycloak `booking-payment`); çağrılan servis kendi **audience**'ını (`payment-api`)
-  ve `service` rolünü doğrular. Kullanıcı token'ı (`aud=kirala-api`) iç API'de **403** alır (P6-C1).
+- Servisler: client-credentials (`booking-payment` → `payment-api`, `booking-availability` → `availability-api`);
+  çağrılan servis kendi **audience**'ını ve `service` rolünü doğrular. HTTP ve gRPC aynı desen. Kullanıcı token'ı (`aud=kirala-api`) iç API'de **403** alır (P6-C1).
   Token yalnız bellekte cache'lenir (exp-60 sn'de yenilenir); log'a yazılmaz.
+  **Not (borç #39):** gRPC h2c kanalda `CallCredentials` için `UnsafeUseInsecureChannelCallCredentials` açık;
+  servis token'ı iç ağda cleartext akar. P8'de TLS/mTLS ile kapatılacak.
 - Claim: `sub`, `role` (customer/vendor/admin), `vendor_id`, `market_id`.
 
 ## Yetki matrisi (özet)

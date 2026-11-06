@@ -8,7 +8,8 @@ docker compose -f compose.yaml --profile single up -d     # tek Postgres + uygul
 
 # Keycloak NOT: dev'de kalıcı DB yok (H2, volume yok). `docker compose up --force-recreate keycloak`
 # realm'i yeniden içe aktarır → kullanıcı parolaları ve imza anahtarları yenilenir. Sonrasında:
-#   1) KEYCLOAK_BOOKING_PAYMENT_SECRET=change_me_service KC_URL=http://10.200.0.2:8081 \
+#   1) KEYCLOAK_BOOKING_PAYMENT_SECRET=change_me_service \
+#      KEYCLOAK_BOOKING_AVAILABILITY_SECRET=change_me_service KC_URL=http://10.200.0.2:8081 \
 #      KC_ADMIN_PASSWORD=change_me ./scripts/keycloak-smoke.sh
 #   2) booking'i yeniden başlat (JWKS/keşif önbelleği): docker compose --profile single up -d --force-recreate booking
 # Kimlik adresleri: KC_HOSTNAME=http://10.200.0.2:8081 (tarayıcı), KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true
@@ -89,7 +90,8 @@ Beklenen: `token (client_credentials) → token'sız authorize 401 auth.unauthen
 authorize 201 → replay 200 (aynı id) → decline 402 → capture 200 → capture replay 200 → refund 200 →
 refund replay 200 (aynı refundId) → overpay refund 400 → get 200 Refunded`.
 
-`booking-payment` istemcisinin secret'ı compose `.env` ile **aynı** olmalı (`KEYCLOAK_BOOKING_PAYMENT_SECRET`):
+`booking-payment` ve `booking-availability` istemcilerinin secret'ları compose `.env` ile **aynı** olmalı
+(`KEYCLOAK_BOOKING_PAYMENT_SECRET`, `KEYCLOAK_BOOKING_AVAILABILITY_SECRET`):
 compose booking bu değeri kullanır, `keycloak-smoke` aynı env ile Keycloak'a yazar. Uyuşmazsa Booking log'unda
 `auth.token_unavailable`, müşteride `503 payment.unavailable` görülür (borç #37).
 Konteyner `ASPNETCORE_ENVIRONMENT=Development` + `Payment__Provider__Mode=simulated` ile çalışır; simülasyon sonucu
@@ -145,3 +147,17 @@ Yerel geliştirme **HTTP** ile yapılır; mkcert gerekmez. TLS yalnızca desktop
 
 ## Log / trace
 P6'da Jaeger + OTel eklenecek; şimdilik `docker compose logs -f <servis>`.
+
+## Availability gRPC kimliği (P6-C2)
+Availability kompozda host'a port publish etmez; gRPC yalnız iç ağda. Tokensız çağrının reddedildiğini
+görmek için compose ağında ham HTTP/2 isteği:
+```bash
+ssh -F /dev/null umit@10.200.0.2 'docker exec kirala-web-1 node -e "
+const http2=require(\"http2\");
+const c=http2.connect(\"http://availability:8081\");
+const r=c.request({\":method\":\"POST\",\":path\":\"/kirala.availability.v1.AvailabilityService/CheckAvailability\",\"content-type\":\"application/grpc\",\"te\":\"trailers\"});
+r.on(\"response\",h=>console.log(\"HTTP\",h[\":status\"],h[\"www-authenticate\"]||\"-\"));
+r.end(Buffer.from([0,0,0,0,0]));"'
+```
+Beklenen: `HTTP 401` + `www-authenticate: Bearer` (kullanıcı token'ı ile `403`). `booking-smoke` PASS ise
+Booking→Availability gerçek gRPC yolu token'la çalışıyor demektir.

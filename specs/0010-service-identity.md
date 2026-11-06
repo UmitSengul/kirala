@@ -1,6 +1,6 @@
 # 0010 — Servis kimliği: client-credentials, audience, rol (P6-C)
 
-> Durum: **P6-C1 uygulandı** (tag `p6c1`); **P6-C2 (Availability gRPC) spec rev 2 — onay bekliyor**.
+> Durum: **P6-C1 + P6-C2 uygulandı** (tag `p6c1`, `p6c2`); iç yazma yolları (Payment, Availability) artık kimlikli. Catalog/Search okuma bilinçli anonim.
 > Plan: `specs/plans/0010-plan.md` (D-P6C-*).
 > Bu dilim, P5'te bilerek bırakılan kimlik borcunu (#35) kapatır: iç çağrılar bugün kimliksiz.
 
@@ -118,11 +118,21 @@ yanlış kişinin capture/refund çağırması en pahalı senaryodur.
 - Log denetimi: Booking/Payment log'larında `Bearer`/`access_token`/`client_secret` eşleşmesi yok.
 - Bulgu: INC-48 — `PUT /clients/{id}/client-secret` Keycloak'ta yok (404); secret `PUT /clients/{id}` + `secret` ile yazılır. `keycloak-smoke` düzeltildi ve canlıda doğrulandı.
 
+### P6-C2 (Availability gRPC)
+- Build 0/0; `dotnet test Kirala.slnx` → **297/297** (Availability 66, Booking 103); lead bağımsız koştu.
+- Mutasyon (lead): `MapGrpcService<...>().RequireAuthorization` kaldırıldı → 6 kırmızı; `HasAudience` kaldırıldı → yalnız `AC_31_Service_rolu_ama_yanlis_aud` kırmızı. Geri alındı, yeniden yeşil.
+- Canlı: `keycloak-smoke` iki servis istemcisini de doğruladı (`booking-payment`/`payment-api`, `booking-availability`/`availability-api`, rol `service`).
+- Canlı: `booking-smoke` **değişmeden** PASS — Booking gerçek gRPC'ye token'la gidiyor, hold oluşuyor (AC-34 pozitif).
+- Canlı negatif (AC-34): web konteynerinden ham HTTP/2 gRPC isteği (tokensız) → **HTTP 401 + `www-authenticate: Bearer`**.
+- Canlı AC-31: kullanıcı token'ı (`aud=kirala-api`) ile aynı istek → **HTTP 403** (`PermissionDenied`).
+- Log denetimi: token/secret sızıntısı yok (yalnız yetkilendirme reddi satırı).
+- Sapma (lead onaylı): h2c kanalda `CallCredentials` için `UnsafeUseInsecureChannelCallCredentials = true` zorunlu; borç #39 (P8 TLS/mTLS ile kalkacak).
+
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon sayısı | 1 (rev 1 uygulandı) |
-| Düzeltme turu sayısı | 0 (ajan) + 1 canlı script düzeltmesi (INC-48) |
+| Spec revizyon sayısı | 2 (rev 1 C1, rev 2 C2) |
+| Düzeltme turu sayısı | 0 (ajan) + 1 canlı script düzeltmesi (INC-48) + 1 plan sapması (h2c bayrağı) |
 | Bulgu gerçek/gürültü | 1 / 0 |
 | Regresyon | 0 |
 | Kaçan hata | 0 (AC-22 canlıda ayrıca doğrulandı) |

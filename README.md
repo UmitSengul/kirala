@@ -25,8 +25,9 @@
 | P6 | Booking JWT kimliği: `sub`, roller, sahiplik, token'lı smoke (P6-A) + çift issuer (P6-A2) | ✅ 94 test |
 | P6 | BFF oturumu (Auth Code + PKCE), proxy, rezervasyon UI'ı (P6-B) | ✅ `auth-smoke` dev + compose |
 | P6 | Servis kimliği: Booking → Payment client-credentials, `aud=payment-api`, rol `service` (P6-C1) | ✅ 44 Payment + 100 Booking testi |
+| P6 | Servis kimliği: Booking → Availability gRPC, `aud=availability-api` (P6-C2) | ✅ 66 Availability + 103 Booking testi |
 
-**Kanıt:** `dotnet test Kirala.slnx` → **285/285** (Catalog 64 + Availability 57 + Payment 44 + Booking 100 + Messaging 4 + Search 16);
+**Kanıt:** `dotnet test Kirala.slnx` → **297/297** (Catalog 64 + Availability 66 + Payment 44 + Booking 103 + Messaging 4 + Search 16);
 Booking, Payment (servis token'lı), Search ve `auth-smoke` (BFF, gerçek Keycloak formu) smoke'ları PASS; outbox'lar canlıda RabbitMQ'ya yayınlanıyor, reaper eski `pending_payment` kayıtlarını topluyor. Ayrıntılı kayıt ve
 olay günlüğü: `docs/projectstatus.md`.
 

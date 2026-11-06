@@ -7,6 +7,9 @@ import "google/protobuf/timestamp.proto";
 option csharp_namespace = "Kirala.Contracts.Availability.V1";
 
 // Yalnızca iç ağ. Her çağrıda deadline zorunlu; hata google.rpc.Status ile.
+// P6-C2: tüm RPC'ler servis kimliği ister — metadata'da `authorization: Bearer <token>`,
+// aud=availability-api, realm_access.roles içinde service. Kimliksiz çağrı Unauthenticated,
+// yanlış audience PermissionDenied döner (gRPC üzerinde HTTP 401/403 + www-authenticate).
 service AvailabilityService {
   rpc CheckAvailability (CheckAvailabilityRequest) returns (CheckAvailabilityResponse);
   rpc CreateHold (CreateHoldRequest) returns (CreateHoldResponse);
