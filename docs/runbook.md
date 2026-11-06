@@ -221,6 +221,47 @@ curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" \
   'http://10.200.0.2:5082/api/bookings?limit=101'                                          # 400
 ```
 
+### P15: Keycloak kalıcılığı (Postgres deposu)
+
+Keycloak verisi artık **Postgres**'te: `KC_DB=postgres`, `KC_DB_URL=jdbc:postgresql://postgres:5432/keycloak`,
+rol/DB `keycloak` / `keycloak_dev` (bkz. `infra/postgres/init-single.sql`). Eski davranış — container yeniden
+oluşturulunca gömülü dev-file H2 deposunun sıfırlanması — bitti (INC-54 / borç #53).
+
+```bash
+cd deploy/compose
+docker compose -f compose.yaml --profile single up -d --force-recreate keycloak   # artık zararsız
+docker compose -f compose.yaml --profile single logs --tail 20 keycloak | grep -i import
+#   beklenen: "Realm 'kirala' already exists. Import skipped"
+
+# kalıcılık doğrulaması (ID'ler sabit mi + demo listesi)
+CA_FILE=certs/ca.crt KC_ADMIN_PASSWORD=change_me ./scripts/keycloak-persistence-check.sh
+CA_FILE=certs/ca.crt KC_ADMIN_PASSWORD=change_me EXPECTED_BOOKINGS=7 ./scripts/keycloak-persistence-check.sh
+```
+
+- `realm-kirala.json` üç dev kullanıcıyı **sabit `id`** ve `kirala_dev` parolasıyla tanımlar
+  (`demo@` `e7d94632-…`, `support@` `b426c399-…`, `admin@` `2ae8bdbf-…`). Böylece DB sıfırlansa bile
+  aynı `sub`'lar üretilir; rezervasyon sahipliği korunur. **Dev-only**: dosya üretimde kullanılmaz,
+  parola repoda bilinçli duruyor (`docs/security.md`).
+- **JSON'a yorum alanı eklemeyin** (`_comment` vb.): Keycloak `RealmRepresentation` bilinmeyen alanı
+  reddeder ve `--import-realm` çöker (INC-56). Uyarılar bu runbook'ta ve `docs/security.md`'de tutulur.
+- İstemci secret'ları JSON'da yoktur; `keycloak-smoke.sh` `.env`'den okur/senkronlar (P9/#37).
+  Bu yüzden **yalnız** DB tamamen sıfırlanırsa (`down -v` veya elle `DROP DATABASE`) bir kez
+  `keycloak-smoke.sh` gerekir; container recreate/down-up'ta gerekmez.
+
+**DB sıfırlama (realm'i JSON'dan yeniden kurma):**
+```bash
+docker compose -f compose.yaml --profile single stop keycloak
+docker exec kirala-postgres-1 psql -U kirala -d postgres -c 'DROP DATABASE keycloak'
+docker exec kirala-postgres-1 psql -U kirala -d postgres -c 'CREATE DATABASE keycloak OWNER keycloak'
+docker compose -f compose.yaml --profile single up -d keycloak
+# ilk açılış: Liquibase 148 change-set + realm import; healthcheck start_period 60s
+./scripts/keycloak-smoke.sh        # istemci secret'larını .env ile eşitle
+```
+- **İlk istek 401 (INC-57):** imza anahtarları yenilendiği için servislerin JWKS önbelleği bayat olabilir;
+  aynı isteği tekrarlamak ya da `docker compose restart booking payment availability` yeterlidir.
+- `down -v` **Postgres volume'ünü siler** (tüm rezervasyonlar + Keycloak). `init-single.sql` yeniden çalışır;
+  istemci secret'ları yeniden üretilir → `keycloak-smoke` + `gen-dev-certs.sh --status` kontrolü önerilir.
+
 ## Sağlık
 ```bash
 docker compose -f compose.yaml ps                       # tümü "healthy" olmalı
@@ -332,6 +373,8 @@ curl -s -H 'Host: de.kirala.test' http://localhost:8080/de/items | grep -o '45,0
 | Keycloak açılmıyor | 8081 dolu | `KEYCLOAK_PORT` ile değiştir |
 | Healthcheck hiç geçmiyor | Compose `$` interpolasyonu | Healthcheck'te `$$` kullan (INC-17) |
 | Postgres init çalışmadı | volume önceden var | `docker compose down -v` (veri kaybı!) |
+| Keycloak açılmıyor, logda `Unrecognized field "_comment"` / `Failed to run import` | `realm-kirala.json`'a Keycloak'un tanımadığı alan eklendi (strict JSON; INC-56) | O alanı kaldır (uyarıları JSON yerine runbook/security'de tut), `up -d --force-recreate keycloak` |
+| Giriş çalışıyor ama API istekleri **ilk denemede 401**, tekrarında 200 | Realm yeniden import edildi (imza anahtarı döndü); servis JWKS önbelleği bayat (INC-57) | İsteği tekrarla veya `docker compose restart booking payment availability` |
 | Migration uygulanmadı | `MigrateOnStartup` kapalı | Env'i `true` yap veya `dotnet ef database update` |
 | Giriş "Invalid username or password" **ve/veya** rezervasyon oluşturma `503 availability.unavailable` (`auth.token_endpoint_status … 401`) | Keycloak konteyneri **yeniden oluşturuldu** (`up`/`--force-recreate`, `restart` değil): dev-file deposu sıfırlandı, realm yeniden içe aktarıldı → parolalar ve istemci secret'ları değişti (INC-54) | `.env`'deki `KEYCLOAK_BOOKING_*_SECRET` ile `./scripts/keycloak-smoke.sh` koş (parolaları `kirala_dev`'e sıfırlar, secret'ları eşitler). Kalıcı çözüm: borç #53 (`KC_DB=postgres`) |
 | Giriş **bazı kullanıcılarda** 502 (aynı tarayıcıda demo kullanıcı girebiliyor); nginx logunda `upstream sent too big header` | BFF callback üç büyük çerez yazar, yanıt başlığı `proxy_buffer_size` sınırına dayanır (INC-55) | `infra/nginx/nginx.conf` tamponlarını 16k'ya çıkar + `restart nginx`; ölçmek için `docker logs kirala-nginx-1 \| grep 'too big header'`. Kök çözüm borç #55 |

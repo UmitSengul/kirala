@@ -64,5 +64,11 @@ Servis istemcisi secret'ı `KEYCLOAK_BOOKING_PAYMENT_SECRET` (compose `.env` ↔
 elle senkron edilir (borç #37). TLS özel anahtarları `deploy/certs/` altında, **repoda yok**; `sync-desktop.sh`
 bu dizini kopyalamaz.
 
+**Bilinçli istisna (dev):** `infra/keycloak/realm-kirala.json` üç dev kullanıcının (`demo@`, `support@`, `admin@`)
+**sabit ID**'lerini ve `kirala_dev` parolasını içerir (P15/#53). Amaç: DB sıfırlansa bile aynı `sub`'ların
+üretilmesi (rezervasyon sahipliği) ve `keycloak-smoke` koşmadan girişin çalışması. Dosya **yalnız geliştirme**
+içindir; üretim realm'i bu dosyadan gelmez ve bu parola hiçbir ortamda kullanılmaz. İstemci secret'ları,
+TLS anahtarları ve `.env` değerleri bu istisnanın dışındadır — repoda durmaz.
+
 ## Geo-IP
 Ham IP loglanmaz; yalnız ülke kodu işlenir. Dil IP'den türetilmez (ADR-0005).
