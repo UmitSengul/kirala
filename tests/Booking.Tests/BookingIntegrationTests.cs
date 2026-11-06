@@ -4,7 +4,6 @@ using Booking.Api.Booking.Clients;
 using Booking.Tests.Infrastructure;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
-using Grpc.Net.Client;
 using Kirala.Contracts.Availability.V1;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -48,9 +47,7 @@ public sealed class BookingIntegrationTests(BookingFixture fixture) : IAsyncLife
         var body = BookingHttp.CreateBody(DeItemId, start, end);
         var payment = new FakePayment();
 
-        using var channel = GrpcChannel.ForAddress(
-            _availability.Server.BaseAddress,
-            new GrpcChannelOptions { HttpHandler = _availability.Server.CreateHandler() });
+        using var channel = _availability.CreateChannel();
 
         var gateway = new AvailabilityGrpcGateway(
             channel, TimeProvider.System, NullLogger<AvailabilityGrpcGateway>.Instance);

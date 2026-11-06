@@ -333,9 +333,7 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
             .WithRealPayment(paymentBaseUrl, primaryHandler, messageHandler);
 
     private GrpcChannel CreateChannel()
-        => GrpcChannel.ForAddress(
-            hosts.Availability.Server.BaseAddress,
-            new GrpcChannelOptions { HttpHandler = hosts.Availability.Server.CreateHandler() });
+        => hosts.Availability.CreateChannel();
 
     private static AvailabilityGrpcGateway CreateAvailabilityGateway(GrpcChannel channel)
         => new(channel, TimeProvider.System, NullLogger<AvailabilityGrpcGateway>.Instance);
