@@ -12,11 +12,14 @@ public sealed class BookingDbContext(DbContextOptions<BookingDbContext> options)
 
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
+    public DbSet<RefundRequest> RefundRequests => Set<RefundRequest>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ConfigureBooking(modelBuilder);
         ConfigureBookingEvent(modelBuilder);
         ConfigureOutbox(modelBuilder);
+        ConfigureRefundRequest(modelBuilder);
     }
 
     private static void ConfigureBooking(ModelBuilder modelBuilder)
@@ -92,6 +95,62 @@ public sealed class BookingDbContext(DbContextOptions<BookingDbContext> options)
         outbox.Property(entity => entity.PublishedAt).HasColumnName("published_at").HasColumnType("timestamptz");
         outbox.Property(entity => entity.Attempts).HasColumnName("attempts").HasDefaultValue(0);
     }
+
+    private static void ConfigureRefundRequest(ModelBuilder modelBuilder)
+    {
+        var refund = modelBuilder.Entity<RefundRequest>();
+
+        refund.ToTable("refund_requests");
+        refund.HasKey(entity => entity.Id);
+        refund.Property(entity => entity.Id).HasColumnName("id").ValueGeneratedNever();
+        refund.Property(entity => entity.BookingId).HasColumnName("booking_id");
+        refund.Property(entity => entity.PaymentReference)
+            .HasColumnName("payment_reference")
+            .HasColumnType("text")
+            .IsRequired();
+        refund.Property(entity => entity.Amount).HasColumnName("amount").HasPrecision(18, 2);
+        refund.Property(entity => entity.Currency).HasColumnName("currency").HasColumnType("text").IsRequired();
+        refund.Property(entity => entity.Status)
+            .HasColumnName("status")
+            .HasColumnType("text")
+            .HasConversion(
+                status => ToDatabaseRefundStatus(status),
+                value => FromDatabaseRefundStatus(value))
+            .IsRequired();
+        refund.Property(entity => entity.Attempts).HasColumnName("attempts").HasDefaultValue(0);
+        refund.Property(entity => entity.IdempotencyKey).HasColumnName("idempotency_key");
+        refund.Property(entity => entity.LastError).HasColumnName("last_error").HasColumnType("text");
+        refund.Property(entity => entity.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
+        refund.Property(entity => entity.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");
+        refund.Property(entity => entity.NextAttemptAt)
+            .HasColumnName("next_attempt_at")
+            .HasColumnType("timestamptz");
+
+        // D-P18-5: aynı booking için ikinci iade satırı oluşmaz.
+        refund.HasIndex(entity => entity.BookingId)
+            .IsUnique()
+            .HasDatabaseName("ux_refund_requests_booking_id");
+
+        // Reaper seçimi: status='pending' AND next_attempt_at <= now.
+        refund.HasIndex(entity => new { entity.Status, entity.NextAttemptAt })
+            .HasDatabaseName("ix_refund_requests_status_next_attempt_at");
+    }
+
+    private static string ToDatabaseRefundStatus(RefundRequestStatus status) => status switch
+    {
+        RefundRequestStatus.Pending => "pending",
+        RefundRequestStatus.Done => "done",
+        RefundRequestStatus.Failed => "failed",
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Bilinmeyen iade durumu."),
+    };
+
+    private static RefundRequestStatus FromDatabaseRefundStatus(string value) => value switch
+    {
+        "pending" => RefundRequestStatus.Pending,
+        "done" => RefundRequestStatus.Done,
+        "failed" => RefundRequestStatus.Failed,
+        _ => throw new ArgumentOutOfRangeException(nameof(value), value, "Bilinmeyen iade durumu."),
+    };
 
     private static string ToDatabase(BookingStatus status) => status switch
     {

@@ -138,6 +138,13 @@ builder.Services.Configure<ReaperOptions>(builder.Configuration.GetSection(Reape
 builder.Services.AddSingleton<PendingBookingReaper>();
 builder.Services.AddHostedService<PendingBookingReaperService>();
 
+// P18 (D-P18-3): dayanıklı iade kuyruğu reaper'ı. Refunds:Reaper:Enabled=false (env
+// Refunds__Reaper__Enabled) iken döngü çalışmaz; testler RefundReaper.RunOnceAsync'i doğrudan çağırır.
+builder.Services.Configure<RefundReaperOptions>(
+    builder.Configuration.GetSection(RefundReaperOptions.SectionName));
+builder.Services.AddSingleton<RefundReaper>();
+builder.Services.AddHostedService<RefundReaperService>();
+
 var app = builder.Build();
 
 // P6-A: Auth yapılandırması da startup'ta doğrulanır; test imza anahtarı üretimde host'u durdurur.

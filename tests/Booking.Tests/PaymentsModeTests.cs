@@ -89,6 +89,8 @@ public sealed class PaymentsModeTests
                     ["ConnectionStrings:Booking"] = ConnectionString,
                     // D-P3b-6: test host'unda outbox arka plan işi kapalı.
                     ["Outbox:Enabled"] = "false",
+                    // P18: iade reaper'ı test host'unda arka planda çalışmaz.
+                    ["Refunds:Reaper:Enabled"] = "false",
                     // P6-A: auth startup doğrulaması için issuer/audience; Production'da test anahtarı yok.
                     ["Auth:Issuer"] = TestTokens.Issuer,
                     ["Auth:Audience"] = TestTokens.Audience,
@@ -114,6 +116,8 @@ public sealed class PaymentsModeTests
                 {
                     ["ConnectionStrings:Booking"] = ConnectionString,
                     ["Outbox:Enabled"] = "false",
+                    // P18: iade reaper'ı test host'unda arka planda çalışmaz.
+                    ["Refunds:Reaper:Enabled"] = "false",
                 };
 
                 foreach (var (key, value) in TestAuth.Configuration())
@@ -145,6 +149,8 @@ public sealed class PaymentsModeTests
                     ["ConnectionStrings:Booking"] = ConnectionString,
                     // D-P3b-6: test host'unda outbox arka plan işi kapalı.
                     ["Outbox:Enabled"] = "false",
+                    // P18: iade reaper'ı test host'unda arka planda çalışmaz.
+                    ["Refunds:Reaper:Enabled"] = "false",
                 };
 
                 foreach (var (key, value) in TestAuth.Configuration(

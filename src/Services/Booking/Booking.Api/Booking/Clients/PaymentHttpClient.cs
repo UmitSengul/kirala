@@ -191,14 +191,23 @@ public sealed class PaymentHttpClient(HttpClient httpClient, ILogger<PaymentHttp
                 return new RefundOutcome.Unavailable();
             }
 
-            // 400/402/404/409: iade gerçekleşmedi. RefundOutcome'da ayrı NotFound/Declined yok;
-            // hepsi "iade edilemedi" olarak invalid transition'a eşlenir (502 payment.refund_failed).
+            // 400/402/404: iade gerçekleşmedi. RefundOutcome'da ayrı NotFound/Declined yok.
             if (response.StatusCode is HttpStatusCode.BadRequest
                 or HttpStatusCode.PaymentRequired
-                or HttpStatusCode.NotFound
-                or HttpStatusCode.Conflict)
+                or HttpStatusCode.NotFound)
             {
                 return new RefundOutcome.InvalidTransition();
+            }
+
+            // P18 (D-P18-6): yalnız 409 `payment.invalid_transition` "zaten iade edilmiş" sayılır;
+            // `refund.exceeds_amount` / `idempotency.conflict` gerçek hatadır (retry edilir).
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                var code = await ReadCodeAsync(response, string.Empty, cancellationToken);
+
+                return code == "payment.invalid_transition"
+                    ? new RefundOutcome.AlreadyRefunded()
+                    : new RefundOutcome.InvalidTransition();
             }
 
             LogUnexpected("refund", paymentId, response);

@@ -69,6 +69,10 @@ internal sealed class BookingSagaStore(BookingDbContext db, ILogger<BookingServi
     /// <paramref name="reason"/> ve izinli kaynak durumları çağırana aittir: müşteri iptali
     /// (<c>customer_cancelled</c>; PendingPayment|Confirmed) veya reaper (<c>pending_timeout</c>; yalnız
     /// PendingPayment, D-P3b-4). Guard 0 satır derse yan etki yoktur.
+    /// <para>
+    /// P18 (D-P18-1): <paramref name="refundRequest"/> verilirse kalıcı iade niyeti de **aynı transaction'da**
+    /// yazılır; commit düşerse booking durumu, olay/outbox ve iade satırı birlikte geri alınır (AC-1).
+    /// </para>
     /// </summary>
     public async Task<bool> CommitCancellationAsync(
         Booking booking,
@@ -76,7 +80,8 @@ internal sealed class BookingSagaStore(BookingDbContext db, ILogger<BookingServi
         BookingStatus[] allowedSourceStatuses,
         DateTimeOffset now,
         string traceId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        RefundRequest? refundRequest = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
@@ -101,6 +106,11 @@ internal sealed class BookingSagaStore(BookingDbContext db, ILogger<BookingServi
         db.BookingEvents.Add(ToEntity(cancelled, booking.Id));
         db.OutboxMessages.Add(ToOutbox(cancelled));
 
+        if (refundRequest is not null)
+        {
+            db.RefundRequests.Add(refundRequest);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -109,6 +119,44 @@ internal sealed class BookingSagaStore(BookingDbContext db, ILogger<BookingServi
         booking.UpdatedAt = now;
         return true;
     }
+
+    /// <summary>
+    /// P18: senkron iade 200 → kuyruk satırı <c>done</c> (D-P18-2). Koşul <c>status='pending'</c>'dir;
+    /// eşzamanlı reaper bitirdiyse 0 satır döner ve yan etki olmaz.
+    /// </summary>
+    public Task<int> MarkRefundDoneAsync(
+        Guid refundRequestId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+        => db.RefundRequests
+            .Where(candidate => candidate.Id == refundRequestId
+                && candidate.Status == RefundRequestStatus.Pending)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(candidate => candidate.Status, RefundRequestStatus.Done)
+                    .SetProperty(candidate => candidate.LastError, (string?)null)
+                    .SetProperty(candidate => candidate.UpdatedAt, now),
+                cancellationToken);
+
+    /// <summary>
+    /// P18: senkron iade başarısız → satır <c>pending</c> kalır, <c>attempts=0</c>, <c>next_attempt_at=now</c>,
+    /// kısa hata kodu (AC-1). Reaper aynı <c>idempotency_key</c> ile toplar.
+    /// </summary>
+    public Task<int> MarkRefundPendingAsync(
+        Guid refundRequestId,
+        string error,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+        => db.RefundRequests
+            .Where(candidate => candidate.Id == refundRequestId
+                && candidate.Status == RefundRequestStatus.Pending)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(candidate => candidate.Attempts, 0)
+                    .SetProperty(candidate => candidate.LastError, error)
+                    .SetProperty(candidate => candidate.UpdatedAt, now)
+                    .SetProperty(candidate => candidate.NextAttemptAt, now),
+                cancellationToken);
 
     /// <summary>tx2 (saga): PendingPayment → Confirmed/Cancelled; event + outbox + telafi hataları birlikte.</summary>
     public async Task<bool> CommitTransitionAsync(
