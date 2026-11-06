@@ -20,6 +20,19 @@ docker compose -f compose.yaml -f compose.db-split.yaml --profile split up -d
 
 Şema boşsa `MigrateOnStartup=true` ile migration uygulanır (yalnız yerel geliştirme; üretimde kapalı).
 
+### P8-A: iç TLS sertifikaları (gRPC)
+```bash
+# Sertifikalar host'ta üretilir; repoya girmez (deploy/certs gitignore, sync dışı).
+GRPC_CERT_PASSWORD='<parola>' ./scripts/gen-dev-certs.sh      # deploy/certs/{ca,availability}.{key,crt,pfx}
+# .env içindeki GRPC_CERT_PASSWORD aynı olmalı (Availability PFX'i bundan yükler).
+```
+- `deploy/certs/availability.pfx` yoksa Availability **unhealthy** olur (Kestrel sertifika yükleyemez).
+- Yenileme: sunucu sertifikası 397 gün; `GRPC_CERT_PASSWORD='<parola>' ./scripts/gen-dev-certs.sh --force`
+  + `docker compose --profile single up -d --force-recreate availability booking` (borç #40: otomasyon yok).
+- Booking yalnız dev CA'ya güvenir; `Availability__Grpc__CaPath` yanlışsa çağrılar **503 `availability.unavailable`**
+  olur ve insecure'e düşmez. Log: `availability.tls.ca_missing` / TLS el sıkışma hatası.
+- Doğrulama: `booking-smoke` PASS; 8081'e cleartext gRPC yanıtsız kapanır; TLS'te kimliksiz istek `401`.
+
 > **İmaj derleme (INC-27/28):** Docker Desktop köprü ağında dış DNS yok; `docker compose build`
 > BuildKit entitlement istediği için çalışmaz. İmajları host ağıyla derleyip etiketleyin:
 > ```bash

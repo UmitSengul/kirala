@@ -1,6 +1,6 @@
 # 0012 — İç TLS: gRPC hattı (P8-A, borç #39)
 
-> Durum: **TASLAK — onay bekliyor** (2026-11-06). Plan: `specs/plans/0012-plan.md` (D-P8-*).
+> Durum: **UYGULANDI** (2026-11-06; merge `e277b63`, tag `p8a`). Plan: `specs/plans/0012-plan.md` (D-P8-*).
 > Bu dilim, P6-C2'de bilerek bırakılan **cleartext gRPC** borcunu (#39) kapatır.
 
 ## Intent
@@ -71,20 +71,34 @@ süresi dolana kadar Availability adına çağrı yapabilir. P8-A bu hattı TLS'
   `SocketsHttpHandler.SslOptions` üzerinden tanımlandı (D-P8-3 rev 2).
 
 ## Definition of Done
-- [ ] AC-1…AC-8 kanıtlı; 297 test korunur; yeni NuGet yok
-- [ ] Sertifika dosyaları/parola repoda yok; `.env.example` yer tutucu; `deploy/certs/` gitignore
-- [ ] Üretim kodunda `UnsafeUseInsecureChannelCallCredentials` yok (grep kanıtı)
-- [ ] Canlı: booking-smoke PASS + yanlış-CA negatif kanıtı + cleartext ret kanıtı
-- [ ] `docs/security.md`, `docs/runbook.md` (sertifika üretimi/rotasyonu) güncel
+- [x] AC-1…AC-8 kanıtlı; 297 test korunur (bir Postgres-timeout flake'i tek başına PASS); yeni NuGet yok
+- [x] Sertifika dosyaları/parola repoda yok (`git ls-files deploy/certs` → yalnız `.gitkeep`); `.env.example` yer tutucu; `deploy/certs/` gitignore
+- [x] Üretim kodunda `UnsafeUseInsecureChannelCallCredentials` yalnız `CreateInsecureForTests` içinde; dangerous validator yok
+- [x] Canlı: booking-smoke PASS (TLS) + yanlış-CA → 503 + cleartext istek yanıtsız kapanıyor + TLS'te kimliksiz 401
+- [x] `docs/security.md`, `docs/runbook.md` (sertifika üretimi/rotasyonu) güncel
 
 ## Verification Evidence
-- (P8-A tamamlanınca doldurulacak)
+- AC-1: desktop'ta `scripts/gen-dev-certs.sh` — SAN `DNS:availability, DNS:localhost`, 397 gün, PFX parolası
+  env ile doğrulandı; ikinci koşu sha256'ları değiştirmedi (idempotent); `git ls-files deploy/certs` yalnız `.gitkeep`.
+- AC-2: `https://+:8081` + HTTP/2; web konteynerinden `http://availability:8080/health` → **200**.
+- AC-3: `grep -rn UnsafeUseInsecureChannelCallCredentials src/` → yalnız `AvailabilityGrpcChannel.cs` (test metodu);
+  `DangerousAcceptAnyServerCertificateValidator` → yok.
+- AC-4: `booking-smoke` **PASS** — Booking TLS üzerinden Availability'ye gidiyor, 201 `Confirmed`.
+- AC-5: yanlış CA (`Availability__Grpc__CaPath=/wrong-ca/ca.crt`) ile recreate → `create` **503
+  `availability.unavailable`**, log'da TLS el sıkışma hatası; doğru CA ile recreate → **PASS**.
+- AC-6a: web konteynerinden cleartext `http2.connect('http://availability:8081')` + gRPC isteği → **yanıtsız kapandı**
+  (TLS zorunlu; plaintext HTTP/2 yok). AC-6b: TLS + kimliksiz istek → **HTTP 401 + `www-authenticate: Bearer`**.
+- AC-7: `dotnet test Kirala.slnx` → **297/297**; ilk koşuda `Payment.Tests.AC_12_20_paralel_tek_odeme`
+  Postgres timeout ile kırmızı, tek başına **PASS** (uzak DB flake'i, kod değil).
+- AC-8: `keycloak-smoke`, `payment-smoke`, `auth-smoke` **PASS**.
+- Not: `SslCredentials(ca)`'nın GrpcChannel'da desteklenmediği ölçüldü (D-P8-3 rev 2); özel CA doğrulaması
+  `SocketsHttpHandler.SslOptions` + `X509Chain` `CustomRootTrust` ile.
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon sayısı | |
-| Düzeltme turu sayısı | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon sayısı | 2 (rev 2: GrpcChannel SslCredentials kısıtı) |
+| Düzeltme turu sayısı | 1 (tasarım sapması, lead onaylı) |
+| Bulgu gerçek/gürültü | 1 gerçek (GrpcChannel kısıtı) / 1 flake (Postgres timeout) |
+| Regresyon | 0 |
+| Kaçan hata | 0 |
