@@ -1,7 +1,9 @@
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { BookingForm } from "@/components/booking-form";
 import { Link } from "@/i18n/navigation";
+import { getSession } from "@/lib/auth/session";
 import { fetchItem } from "@/lib/catalog";
 import { resolveMarket } from "@/lib/market";
 
@@ -21,6 +23,11 @@ export default async function ItemPage({
   }
 
   const t = await getTranslations({ locale, namespace: "item" });
+  const tAuth = await getTranslations({ locale, namespace: "auth" });
+  const session = await getSession();
+  const returnTo = `/${locale}/items/${encodeURIComponent(id)}`;
+  const loginHref = `/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`;
+
   const price = new Intl.NumberFormat(locale, {
     style: "currency",
     currency: item.price.currency,
@@ -64,6 +71,36 @@ export default async function ItemPage({
               </span>
             </p>
             <p className="mt-6 max-w-md text-sm text-[var(--muted)]">{t("detailNote")}</p>
+
+            <div className="mt-6 flex flex-wrap items-center gap-3 text-sm">
+              {session.signedIn ? (
+                <>
+                  <span className="font-semibold text-[var(--brand)]">
+                    {session.name
+                      ? tAuth("signedInAs", { name: session.name })
+                      : tAuth("signedIn")}
+                  </span>
+                  <form action="/api/auth/logout" method="post">
+                    <button
+                      type="submit"
+                      className="rounded-xl border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold"
+                    >
+                      {tAuth("logout")}
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <a
+                  href={loginHref}
+                  className="rounded-xl bg-[var(--brand)] px-3 py-2 text-sm font-semibold text-white"
+                >
+                  {tAuth("signInToBook")}
+                </a>
+              )}
+            </div>
+
+            <BookingForm itemId={item.id} market={market} returnTo={returnTo} />
+
             <p className="mt-6 text-xs text-[var(--muted)]" data-item-id={item.id}>
               {item.id}
             </p>

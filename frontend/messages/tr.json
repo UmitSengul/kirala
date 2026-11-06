@@ -57,6 +57,42 @@
   "language": {
     "label": "Dil"
   },
+  "auth": {
+    "login": "Giriş yap",
+    "logout": "Çıkış yap",
+    "signedIn": "Giriş yapıldı",
+    "signedInAs": "{name} olarak giriş yapıldı",
+    "signInToBook": "Bu ekipmanı kiralamak için giriş yap"
+  },
+  "booking": {
+    "title": "Bu ekipmanı kirala",
+    "start": "Başlangıç tarihi",
+    "end": "Bitiş tarihi",
+    "submit": "Rezervasyon iste",
+    "submitting": "Rezervasyon yapılıyor…",
+    "resultTitle": "Rezervasyon oluşturuldu",
+    "resultId": "Rezervasyon no",
+    "resultStatus": "Durum",
+    "resultTotal": "Toplam",
+    "errors": {
+      "conflict": "Bu tarihler artık müsait değil.",
+      "forbidden": "Bu ekipmanı kiralama yetkiniz yok.",
+      "unauthenticated": "Oturumunuz sona erdi. Lütfen tekrar giriş yapın.",
+      "unavailable": "Rezervasyon geçici olarak kullanılamıyor. Lütfen tekrar deneyin.",
+      "invalid": "Lütfen tarihleri kontrol edip tekrar deneyin.",
+      "default": "Bir şeyler ters gitti. Lütfen tekrar deneyin."
+    },
+    "status": {
+      "pendingPayment": "Ödeme bekliyor",
+      "confirmed": "Onaylandı",
+      "pickedUp": "Teslim alındı",
+      "returned": "İade edildi",
+      "completed": "Tamamlandı",
+      "cancelled": "İptal edildi",
+      "expired": "Süresi doldu",
+      "lateReturned": "Geç iade"
+    }
+  },
   "states": {
     "emptyTitle": "Henüz ekipman yok",
     "emptyText": "Başka bir şehir veya tarih aralığı dene.",
