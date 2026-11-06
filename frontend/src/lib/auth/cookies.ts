@@ -1,10 +1,24 @@
 import type { NextResponse } from "next/server";
 import { cookieSecure } from "./config";
 
-/** Oturum çerezleri (AC-12): token'lar yalnız httpOnly çerezde. */
-export const ACCESS_COOKIE = "kirala.at";
-export const REFRESH_COOKIE = "kirala.rt";
-export const ID_COOKIE = "kirala.id";
+/**
+ * P16/D-P16-2: BFF oturum çerezi yalnız opak `sid` taşır (token yok).
+ */
+export const SID_COOKIE = "kirala.sid";
+
+/**
+ * P15 ve öncesinin token çerezleri. **Yazılmaz**; yalnız AC-7 temizliği için
+ * adları korunur (bkz. `clearLegacyCookies`).
+ */
+export const LEGACY_ACCESS_COOKIE = "kirala.at";
+export const LEGACY_REFRESH_COOKIE = "kirala.rt";
+export const LEGACY_ID_COOKIE = "kirala.id";
+
+export const LEGACY_COOKIE_NAMES = [
+  LEGACY_ACCESS_COOKIE,
+  LEGACY_REFRESH_COOKIE,
+  LEGACY_ID_COOKIE,
+] as const;
 
 /** Geçici OIDC çerezleri (AC-10): 10 dakika ömür. */
 export const STATE_COOKIE = "kirala.state";
@@ -42,29 +56,22 @@ export function tokenMaxAge(tokens: Pick<AuthTokens, "expires_in" | "refresh_exp
   return DEFAULT_REFRESH_MAX_AGE;
 }
 
-/** AC-12: access/refresh/id token httpOnly çerezlerde, refresh ömrü kadar. */
-export function setAuthCookies(response: NextResponse, tokens: AuthTokens): void {
-  const maxAge = tokenMaxAge(tokens);
-
-  response.cookies.set(ACCESS_COOKIE, tokens.access_token, { ...baseOptions, maxAge });
-  response.cookies.set(ID_COOKIE, tokens.id_token, { ...baseOptions, maxAge });
-
-  if (tokens.refresh_token) {
-    response.cookies.set(REFRESH_COOKIE, tokens.refresh_token, { ...baseOptions, maxAge });
-  }
+/**
+ * AC-1/AC-2: yalnız `kirala.sid` yazılır. Değer 32 bayt base64url (43 karakter);
+ * HttpOnly + SameSite=Lax + path=/ (+ https şemasında Secure).
+ */
+export function setSessionCookie(response: NextResponse, sid: string, maxAge: number): void {
+  response.cookies.set(SID_COOKIE, sid, { ...baseOptions, maxAge });
 }
 
-/** Refresh sonrası yalnız access (ve varsa yeni refresh) çerezini tazeler. */
-export function setRefreshedAuthCookies(
-  response: NextResponse,
-  tokens: Pick<AuthTokens, "access_token" | "refresh_token" | "expires_in" | "refresh_expires_in">,
-): void {
-  const maxAge = tokenMaxAge(tokens);
+export function clearSessionCookie(response: NextResponse): void {
+  clearCookie(response, SID_COOKIE);
+}
 
-  response.cookies.set(ACCESS_COOKIE, tokens.access_token, { ...baseOptions, maxAge });
-
-  if (tokens.refresh_token) {
-    response.cookies.set(REFRESH_COOKIE, tokens.refresh_token, { ...baseOptions, maxAge });
+/** AC-7/D-P16-6: eski `kirala.at/rt/id` çerezleri silinir; yazılmaz. */
+export function clearLegacyCookies(response: NextResponse): void {
+  for (const name of LEGACY_COOKIE_NAMES) {
+    clearCookie(response, name);
   }
 }
 
@@ -81,10 +88,4 @@ export function clearTempCookies(response: NextResponse): void {
   clearCookie(response, STATE_COOKIE);
   clearCookie(response, NONCE_COOKIE);
   clearCookie(response, VERIFIER_COOKIE);
-}
-
-export function clearAuthCookies(response: NextResponse): void {
-  clearCookie(response, ACCESS_COOKIE);
-  clearCookie(response, REFRESH_COOKIE);
-  clearCookie(response, ID_COOKIE);
 }

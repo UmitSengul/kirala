@@ -1,10 +1,9 @@
-import { cookies } from "next/headers";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { BookingCancelButton } from "@/components/booking-cancel-button";
 import { Badge } from "@/components/ui/badge";
 import { Link } from "@/i18n/navigation";
-import { ACCESS_COOKIE } from "@/lib/auth/cookies";
-import { getSession } from "@/lib/auth/session";
+import { getSession, type Session } from "@/lib/auth/session";
+import { SessionStoreUnavailable } from "@/lib/auth/session-store";
 import {
   BookingsUnauthorizedError,
   fetchBookings,
@@ -40,12 +39,43 @@ export default async function BookingsPage({
   setRequestLocale(locale);
 
   const t = await getTranslations({ locale, namespace: "bookings" });
-  const session = await getSession();
   const returnTo = `/${locale}/bookings`;
   const signInHref = `/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`;
 
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get(ACCESS_COOKIE)?.value;
+  let session: Session;
+
+  try {
+    session = await getSession({ throwOnUnavailable: true });
+  } catch (error) {
+    // AC-6: Redis yokken sessiz "oturum yok" değil; hata paneli + retry.
+    if (error instanceof SessionStoreUnavailable) {
+      return (
+        <section className="px-6 py-12">
+          <div className="mx-auto max-w-3xl">
+            <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">
+              {t("title")}
+            </h1>
+            <div
+              role="alert"
+              className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-8 text-center"
+            >
+              <p className="text-red-900">{t("error")}</p>
+              <a
+                href={returnTo}
+                className="mt-5 inline-block rounded-xl border border-[var(--line)] bg-white px-4 py-2.5 text-sm font-semibold"
+              >
+                {t("retry")}
+              </a>
+            </div>
+          </div>
+        </section>
+      );
+    }
+
+    throw error;
+  }
+
+  const accessToken = session.accessToken;
 
   if (!session.signedIn || !accessToken) {
     return (
@@ -68,33 +98,42 @@ export default async function BookingsPage({
     );
   }
 
+  const sessionExpiredPanel = (
+    <section className="px-6 py-12">
+      <div className="mx-auto max-w-3xl">
+        <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">
+          {t("title")}
+        </h1>
+        <div
+          role="alert"
+          className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center"
+        >
+          <p className="text-amber-900">{t("sessionExpired")}</p>
+          <a
+            href={signInHref}
+            className="mt-5 inline-block rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-bold text-white"
+          >
+            {t("signIn")}
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+
+  // P16/AC-3: sunucu bileşeni refresh **etmez** (RSC'de yazma yok); access
+  // süresi dolduysa dürüstçe "oturum süresi doldu" paneli gösterilir. Kullanıcı
+  // bir sonraki BFF isteğinde proxy kilidiyle yeniler.
+  if ((session.accessTokenExpiresAt ?? 0) <= Date.now()) {
+    return sessionExpiredPanel;
+  }
+
   let bookings: Booking[];
 
   try {
     bookings = await fetchBookings(accessToken, locale);
   } catch (error) {
     if (error instanceof BookingsUnauthorizedError) {
-      return (
-        <section className="px-6 py-12">
-          <div className="mx-auto max-w-3xl">
-            <h1 className="text-3xl font-extrabold tracking-tight md:text-4xl">
-              {t("title")}
-            </h1>
-            <div
-              role="alert"
-              className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center"
-            >
-              <p className="text-amber-900">{t("sessionExpired")}</p>
-              <a
-                href={signInHref}
-                className="mt-5 inline-block rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-bold text-white"
-              >
-                {t("signIn")}
-              </a>
-            </div>
-          </div>
-        </section>
-      );
+      return sessionExpiredPanel;
     }
 
     return (

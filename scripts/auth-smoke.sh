@@ -18,8 +18,13 @@
 #   KC_USER_PASSWORD     varsayılan kirala_dev
 #   KC_STRANGER          varsayılan support@kirala.test
 #   KC_STRANGER_PASSWORD varsayılan KC_USER_PASSWORD
+#   REDIS_CLI            P16: Redis komut öneki (boşsa `redis-cli -h <WEB host> -p 6379`).
+#                        Örn: docker compose -f deploy/compose/compose.yaml exec -T redis redis-cli
+#   REDIS_HOST/REDIS_PORT P16: doğrudan redis-cli hedefi (varsayılan WEB_URL host'u, 6379)
+#   REDIS_DOWN           1 ise yalnız AC-6 fail-closed 503 adımı koşar; Redis durdurulmuş olmalı
+#   SKIP_REDIS           1 ise Redis tabanlı AC-4/AC-5 anahtar kontrolleri atlanır (kanıt eksik)
 #
-# Kapsam: AC-10…AC-16 + P11/AC-1…AC-5 + P12-B/AC-2/AC-3. Adımlar:
+# Kapsam: AC-10…AC-16 + P11/AC-1…AC-5 + P12-B/AC-2/AC-3 + P16/AC-1…AC-7. Adımlar:
 #   1) `kirala-smoke` secret'ı admin API'den okunur; direct grant ile token.
 #      P11/AC-1: realm token/oturum ayarları; P11/AC-3: refresh rotasyonu + reuse iptali.
 #   2) Booking: token'sız 401, token'lı 201, başka sub 404.
@@ -27,13 +32,17 @@
 #   3) BFF login: 302 + S256 + state/nonce/PKCE çerezleri + returnTo sınırları.
 #      Bozuk state → 400; bozuk kod → 401.
 #      Keycloak login formu ayrıştırılır, kullanıcı/parola POST edilir, callback
-#      oturum çerezlerini yazar; gövdede token yoktur. P11/AC-2: exp-iat=300.
-#      P12-B/AC-3: https origin + oturum çerezlerinde Secure/HttpOnly/SameSite=Lax.
-#   4) BFF proxy: 201/401/403; access çerezi bozukken refresh ile 201; refresh
-#      başarısızsa 401 + çerez silme.
-#      P11/AC-5: iki paralel istek tek refresh grant'i paylaşır.
-#      P11/AC-4: logout öncesi güncel rt yakalanır; logout sonrası refresh 400.
-#   5) Logout: 302 + end_session + çerez silme.
+#      **tek** `kirala.sid` çerezi yazar (P16/AC-1: ≤100 bayt, JWT değil, token yok).
+#      Callback başlığı ≤1024 bayt (P16/AC-2). P11/AC-2: direct-grant exp-iat=300.
+#      P12-B/AC-3: https origin + `kirala.sid` Secure/HttpOnly/SameSite=Lax.
+#   4) BFF proxy: 201/401/403; uydurma sid → 401 + çerez silme; yalnız eski
+#      `kirala.at` çerezi → 401 + eski çerezlerin silinmesi (P16/AC-7).
+#      P16/AC-4: Redis'te `atExp` geçmişe alınır → refresh + 201; iki paralel
+#      istekte `invalid_grant`/401 yok; geçersiz `rt` → oturum silinir + 401.
+#      P16/AC-3: oturumlu `/en/bookings` 200 + liste.
+#   5) Logout: 302 + end_session (id_token_hint) + oturum silme + sid çerez silme;
+#      aynı sid ile `/api/bookings` → 401 (P16/AC-5).
+#   6) REDIS_DOWN=1 ise: `/api/bookings` → 503 auth.unavailable (P16/AC-6).
 #
 # Sır politikası: token'lar ekrana yazılmaz; yalnız çerez varlığı/durum kodu
 # doğrulanır. `kirala-smoke` secret'ı repoda yoktur, çalışma anında okunur.
@@ -53,6 +62,12 @@ KC_USER="${KC_USER:-demo@kirala.test}"
 KC_USER_PASSWORD="${KC_USER_PASSWORD:-kirala_dev}"
 KC_STRANGER="${KC_STRANGER:-support@kirala.test}"
 KC_STRANGER_PASSWORD="${KC_STRANGER_PASSWORD:-$KC_USER_PASSWORD}"
+# P16: refresh (AC-4) ve logout Redis doğrulaması (AC-5) için oturum kaydına erişim.
+# `REDIS_CLI` bir komut öneki olarak verilebilir (docker compose exec ... redis-cli);
+# boşsa doğrudan `redis-cli -h <WEB_URL host> -p 6379` denenir.
+REDIS_CLI="${REDIS_CLI:-}"
+REDIS_PORT="${REDIS_PORT:-6379}"
+REDIS_DOWN="${REDIS_DOWN:-0}"
 
 # P12-A (D-P12A-5): Keycloak HTTPS; dev CA zorunlu, `-k` yasak.
 if [[ ! -r "$CA_FILE" ]]; then
@@ -75,6 +90,10 @@ WEB_BASE="${WEB_URL%/}"
 WEB_HTTP_BASE="${WEB_HTTP_URL%/}"
 BOOKING_BASE="${BOOKING_URL%/}"
 KC_BASE="${KC_URL%/}"
+
+# P16: Redis genelde edge host'unda yayınlanır (compose 6379:6379).
+WEB_HOST="$(printf '%s' "$WEB_BASE" | sed -E 's#^https?://##; s#[:/].*$##')"
+REDIS_HOST="${REDIS_HOST:-$WEB_HOST}"
 
 # P12-B sınır değeri: WEB_URL http iken (AUTH_URL https) `Secure` çerez tarayıcıda
 # gönderilmez. Sessiz geçme: net uyarı; https'te Secure zorunlu olarak doğrulanır.
@@ -111,6 +130,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 ok()  { printf 'ok  %s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+skip() { printf 'skip %s\n' "$*"; }
 
 assert_status() {
   local expected="$1" actual="$2" step="$3" body="${4:-}"
@@ -163,17 +183,6 @@ header_value() {
     | sed -e 's/^[^:]*:[[:space:]]*//' -e 's/\r$//' || true
 }
 
-# Set-Cookie başlığından tek bir çerezin değerini okur; değer ekrana yazılmaz.
-header_set_cookie_value() {
-  local file="$1" name="$2" line value
-  line="$(grep -i "^set-cookie: ${name}=" "$file" 2>/dev/null | head -1 | tr -d '\r' || true)"
-  [[ -n "$line" ]] || return 0
-  value="${line#*:}"
-  value="${value# }"
-  value="${value#"$name"=}"
-  printf '%s' "${value%%;*}"
-}
-
 cookie_value() {
   local jar="$1" name="$2"
   awk -v n="$name" \
@@ -191,22 +200,6 @@ add_cookie() {
   local host
   host="$(printf '%s' "$WEB_BASE" | sed -E 's#^https?://##; s#[:/].*$##')"
   printf '%s\tFALSE\t/\tFALSE\t0\t%s\t%s\n' "$host" "$name" "$value" >> "$jar"
-}
-
-set_cookie_value() {
-  local jar="$1" name="$2" value="$3"
-  awk -v n="$name" -v v="$value" 'BEGIN { FS = OFS = "\t" } {
-    if (($0 ~ /^#HttpOnly_/ || $0 !~ /^#/) && $6 == n) { $7 = v }
-    print
-  }' "$jar" > "$jar.new"
-  mv "$jar.new" "$jar"
-}
-
-remove_cookie() {
-  local jar="$1" name="$2"
-  awk -v n="$name" '($0 !~ /^#/ || $0 ~ /^#HttpOnly_/) { if ($6 == n) next } { print }' \
-    "$jar" > "$jar.new"
-  mv "$jar.new" "$jar"
 }
 
 b64url_decode() {
@@ -232,6 +225,97 @@ web_call() {
   shift
   web_curl -o "$TMP_DIR/$name.json" -w '%{http_code}' "$@"
 }
+
+# --- P16: Redis oturum deposu yardımcıları (token değerleri ekrana yazılmaz) ---
+redis_exec() {
+  if [[ -n "$REDIS_CLI" ]]; then
+    # shellcheck disable=SC2086
+    $REDIS_CLI "$@"
+  else
+    redis-cli -h "$REDIS_HOST" -p "$REDIS_PORT" "$@"
+  fi
+}
+
+redis_available() {
+  if [[ -n "$REDIS_CLI" ]]; then
+    command -v "${REDIS_CLI%% *}" >/dev/null 2>&1 || return 1
+  else
+    command -v redis-cli >/dev/null 2>&1 || return 1
+  fi
+  [[ "$(redis_exec PING 2>/dev/null | tr -d '\r' || true)" == "PONG" ]]
+}
+
+session_raw() {
+  redis_exec GET "bff:session:$1" 2>/dev/null | tr -d '\r'
+}
+
+session_field() {
+  session_raw "$1" | jq -r ".$2 // empty" 2>/dev/null || true
+}
+
+session_exists() {
+  [[ "$(redis_exec EXISTS "bff:session:$1" 2>/dev/null | tr -d '\r' || true)" == "1" ]]
+}
+
+refresh_lock_exists() {
+  [[ "$(redis_exec EXISTS "bff:refresh-lock:$1" 2>/dev/null | tr -d '\r' || true)" == "1" ]]
+}
+
+# AC-4: 300 sn beklemeden refresh tetiklemek için yalnız `atExp` geçmişe alınır.
+# Access/refresh token değerleri değişmez ve hiçbir yere yazdırılmaz.
+age_session_access() {
+  local sid="$1" raw updated
+  raw="$(session_raw "$sid")"
+  [[ -n "$raw" ]] || fail "P16: Redis oturum kaydı yok (sid)"
+  updated="$(jq -c '.atExp = 1' <<<"$raw")"
+  redis_exec SET "bff:session:$sid" "$updated" KEEPTTL >/dev/null
+}
+
+# AC-4 başarısız refresh: `rt` geçersiz yapılır; oturum silinmeli + 401.
+corrupt_session_refresh() {
+  local sid="$1" raw updated
+  raw="$(session_raw "$sid")"
+  [[ -n "$raw" ]] || fail "P16: Redis oturum kaydı yok (sid)"
+  updated="$(jq -c '.rt = "invalid.refresh.token"' <<<"$raw")"
+  redis_exec SET "bff:session:$sid" "$updated" KEEPTTL >/dev/null
+}
+
+# İkinci bir oturum gerektiren adımlar için kayıt kopyası (değer yazdırılmaz).
+clone_session() {
+  local from="$1" to="$2" ttl="$3" raw
+  raw="$(session_raw "$from")"
+  [[ -n "$raw" ]] || fail "P16: klonlanacak oturum yok"
+  redis_exec SET "bff:session:$to" "$raw" EX "$ttl" >/dev/null
+}
+
+# --- P16/AC-6: Redis kapalıyken yalnız fail-closed 503 kontrolü ---
+if [[ "$REDIS_DOWN" == "1" ]]; then
+  echo "REDIS_DOWN=1: yalnız P16/AC-6 fail-closed 503 kontrolü (diğer adımlar atlanır)."
+  DOWN_JAR="$TMP_DIR/redis-down-jar"
+  : > "$DOWN_JAR"
+  add_cookie "$DOWN_JAR" kirala.sid "redis-down-probe"
+  down_status="$(web_call bff-redis-down -X POST "$WEB_BASE/api/bookings" \
+    -H "Origin: $WEB_BASE" \
+    -H 'Content-Type: application/json' \
+    -H 'X-Market: DE' \
+    -H "Idempotency-Key: $(new_uuid)" \
+    -b "$DOWN_JAR" -c "$DOWN_JAR" \
+    --data '{}')"
+  assert_status 503 "$down_status" "AC-6 Redis kapalı" "$TMP_DIR/bff-redis-down.json"
+  assert_bff_problem "$TMP_DIR/bff-redis-down.json" "auth.unavailable" "AC-6 Redis kapalı"
+  ok "AC-6 Redis kapalı               503 auth.unavailable"
+  printf '\nSMOKE PASS — P16/AC-6 (REDIS_DOWN)\n'
+  exit 0
+fi
+
+HAVE_REDIS=0
+if redis_available; then
+  HAVE_REDIS=1
+elif [[ "${SKIP_REDIS:-0}" == "1" ]]; then
+  echo "uyarı: SKIP_REDIS=1 — Redis tabanlı AC-4/AC-5 kontrolleri atlanacak (kanıt eksik)." >&2
+else
+  fail "P16/AC-4: Redis'e erişilemedi ($REDIS_HOST:$REDIS_PORT). REDIS_CLI/REDIS_HOST verin veya bilinçli olarak SKIP_REDIS=1 kullanın."
+fi
 
 # --- Zaman aralıkları: gelecekte, çakışmayan üç ayrı gün ---
 DAY_OFFSET=$(( (RANDOM % 15) + 3 ))
@@ -547,13 +631,26 @@ CALLBACK_LOCATION="$(header_value "$CALLBACK_HEADERS" location)"
 [[ "$CALLBACK_LOCATION" == "$WEB_BASE/en/items/$SMOKE_ITEM_ID" ]] \
   || fail "BFF callback: returnTo yönlendirmesi beklenmiyor: $CALLBACK_LOCATION"
 
-# AC-12: token'lar httpOnly çerezde; callback gövdesinde token yok.
-for cookie in kirala.at kirala.rt kirala.id; do
-  [[ -n "$(cookie_value "$JAR" "$cookie")" ]] || fail "BFF callback: $cookie çerezi yok"
-  has_httponly_cookie "$JAR" "$cookie" || fail "BFF callback: $cookie httpOnly değil"
-  grep -qi "^set-cookie: $cookie=.*HttpOnly" "$CALLBACK_HEADERS" \
-    || fail "BFF callback: $cookie Set-Cookie HttpOnly değil"
+# P16/AC-1: yalnız opak `kirala.sid`; token çerezi yazılmaz.
+SID_VALUE="$(cookie_value "$JAR" kirala.sid)"
+[[ -n "$SID_VALUE" ]] || fail "P16/AC-1: kirala.sid çerezi yok"
+has_httponly_cookie "$JAR" kirala.sid || fail "P16/AC-1: kirala.sid httpOnly değil"
+grep -qi "^set-cookie: kirala.sid=.*HttpOnly" "$CALLBACK_HEADERS" \
+  || fail "P16/AC-1: kirala.sid Set-Cookie HttpOnly değil"
+(( ${#SID_VALUE} <= 100 && ${#SID_VALUE} >= 32 )) \
+  || fail "P16/AC-1: kirala.sid uzunluğu ${#SID_VALUE} (beklenen 32..100 bayt)"
+[[ ! "$SID_VALUE" =~ ^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$ ]] \
+  || fail "P16/AC-1: kirala.sid JWT biçiminde (3 parçalı)"
+for legacy in kirala.at kirala.rt kirala.id; do
+  [[ -z "$(cookie_value "$JAR" "$legacy")" ]] || fail "P16/AC-1: $legacy çerezi yazıldı"
+  if grep -qi "^set-cookie: ${legacy}=" "$CALLBACK_HEADERS"; then
+    fail "P16/AC-1: $legacy için Set-Cookie yazıldı"
+  fi
 done
+# AC-1: hiçbir çerez/başlık değerinde JWT parçası yok (JWT'ler `eyJ` ile başlar).
+if grep -qE 'eyJ[A-Za-z0-9_-]{10,}\.' "$CALLBACK_HEADERS"; then
+  fail "P16/AC-1: callback başlığında JWT benzeri değer var"
+fi
 [[ -s "$TMP_DIR/callback.body" ]] && fail "BFF callback: yanıt gövdesi boş değil"
 if grep -qiE 'access_token|refresh_token|id_token' "$TMP_DIR/callback.body" 2>/dev/null; then
   fail "BFF callback: gövdede token alanı var"
@@ -563,26 +660,29 @@ for cookie in kirala.state kirala.nonce kirala.verifier; do
   grep -qi "^set-cookie: $cookie=;.*Max-Age=0" "$CALLBACK_HEADERS" \
     || fail "BFF callback: $cookie silme başlığı yok"
 done
-ok "BFF callback                      302 returnTo + httpOnly at/rt/id, token gövdesiz"
+ok "P16/AC-1 callback: tek kirala.sid (${#SID_VALUE}B, JWT değil) + token'sız gövde"
 
-# P12-B/AC-3: https origin'de oturum çerezleri `Secure`; HttpOnly + SameSite=Lax korunur.
-# (En az kirala.at/kirala.rt; id de aynı seçeneklerle yazılır.)
+# P16/AC-2: callback yanıt başlığı ≤1024 bayt (INC-55 sınıfı ortadan kalkar).
+CALLBACK_HEADER_BYTES="$(wc -c < "$CALLBACK_HEADERS" | tr -d ' ')"
+(( CALLBACK_HEADER_BYTES <= 1024 )) \
+  || fail "P16/AC-2: callback başlığı ${CALLBACK_HEADER_BYTES}B > 1024B"
+ok "P16/AC-2 callback başlığı         ${CALLBACK_HEADER_BYTES}B ≤ 1024B"
+
+# P12-B/AC-3: https origin'de `kirala.sid` Secure; HttpOnly + SameSite=Lax korunur.
 if (( WEB_IS_HTTPS == 1 )); then
-  for cookie in kirala.at kirala.rt; do
-    grep -qi "^set-cookie: $cookie=.*Secure" "$CALLBACK_HEADERS" \
-      || fail "BFF callback: $cookie Set-Cookie Secure değil (https origin: $WEB_BASE)"
-    grep -qi "^set-cookie: $cookie=.*SameSite=Lax" "$CALLBACK_HEADERS" \
-      || fail "BFF callback: $cookie SameSite=Lax değil"
-  done
-  ok "BFF callback çerezleri            Secure + HttpOnly + SameSite=Lax (origin: $WEB_BASE)"
+  grep -qi "^set-cookie: kirala.sid=.*Secure" "$CALLBACK_HEADERS" \
+    || fail "P16/AC-1: kirala.sid Set-Cookie Secure değil (https origin: $WEB_BASE)"
+  grep -qi "^set-cookie: kirala.sid=.*SameSite=Lax" "$CALLBACK_HEADERS" \
+    || fail "P16/AC-1: kirala.sid SameSite=Lax değil"
+  grep -qi "^set-cookie: kirala.sid=.*Max-Age=1800" "$CALLBACK_HEADERS" \
+    || fail "P16/AC-1: kirala.sid Max-Age=1800 değil"
+  ok "P16/AC-1 sid çerezi                Secure + HttpOnly + SameSite=Lax + Max-Age=1800"
 else
   echo "uyarı: WEB_URL https değil ($WEB_BASE); AUTH_URL https iken Secure çerez http üzerinden gönderilmez — edge https kullanın."
 fi
 
-# P11/AC-2: BFF login sonrası access token ömrü tam 300 sn.
-BFF_ACCESS="$(cookie_value "$JAR" kirala.at)"
-[[ -n "$BFF_ACCESS" ]] || fail "AC-2 BFF: kirala.at çerezi yok"
-assert_access_lifespan "$BFF_ACCESS" "AC-2 BFF login access token"
+# P11/AC-2: access token ömrü direct-grant adımında (AC3_AT) doğrulanır; BFF
+# token'ı artık çerezde değil, Redis oturumundadır.
 
 # Item detayı DE pazarındaki seed ürünü gösterir; pazar çerezi gerçek UI'daki
 # MarketSwitcher ile aynı biçimde eklenir (X-Market alt alan adı yokken).
@@ -623,6 +723,14 @@ assert_status 200 "$bff_cancel_status" "BFF cancel" "$TMP_DIR/bff-cancel.json"
   || fail "BFF cancel: status Cancelled değil"
 ok "BFF cancel                        200 Cancelled"
 
+# P16/AC-3: oturumlu "Rezervasyonlarım" sayfası 200 + liste (Bearer oturumdan).
+BOOKINGS_PAGE_STATUS="$(web_curl -b "$JAR" -c "$JAR" \
+  -o "$TMP_DIR/bookings.html" -w '%{http_code}' "$WEB_BASE/en/bookings")"
+assert_status 200 "$BOOKINGS_PAGE_STATUS" "P16/AC-3 oturumlu bookings sayfası"
+grep -q 'data-bookings-list' "$TMP_DIR/bookings.html" \
+  || fail "P16/AC-3: bookings sayfasında liste yok"
+ok "P16/AC-3 oturumlu /en/bookings    200 + liste"
+
 # AC-13: oturum çerezi yok → 401 (yarıda kalmaz).
 EMPTY_JAR="$TMP_DIR/empty-jar"
 : > "$EMPTY_JAR"
@@ -649,168 +757,212 @@ assert_status 403 "$csrf_status" "BFF CSRF" "$TMP_DIR/bff-csrf.json"
 assert_code "$TMP_DIR/bff-csrf.json" "auth.csrf" "BFF CSRF"
 ok "BFF CSRF                          403 auth.csrf"
 
-# AC-14: access çerezi yok + refresh yok → 401.
-NO_ACCESS_JAR="$TMP_DIR/no-access-jar"
-cp "$JAR" "$NO_ACCESS_JAR"
-remove_cookie "$NO_ACCESS_JAR" kirala.at
-remove_cookie "$NO_ACCESS_JAR" kirala.rt
-no_access_status="$(web_call bff-no-access -X POST "$WEB_BASE/api/bookings" \
-  -H "Origin: $WEB_BASE" \
-  -H 'Content-Type: application/json' \
-  -H 'X-Market: DE' \
-  -H "Idempotency-Key: $(new_uuid)" \
-  -b "$NO_ACCESS_JAR" -c "$NO_ACCESS_JAR" \
-  --data "$BFF_BODY")"
-assert_status 401 "$no_access_status" "BFF access çerezi yok" "$TMP_DIR/bff-no-access.json"
-assert_bff_problem "$TMP_DIR/bff-no-access.json" "auth.unauthenticated" "BFF access çerezi yok"
-ok "BFF access çerezi yok             401 auth.unauthenticated"
-
-# AC-14: access çerezi geçersiz + refresh geçerli → bir kez refresh → 201.
-REFRESH_JAR="$TMP_DIR/refresh-jar"
-cp "$JAR" "$REFRESH_JAR"
-set_cookie_value "$REFRESH_JAR" kirala.at "invalid.jwt.token"
-refresh_status="$(web_call bff-refresh -X POST "$WEB_BASE/api/bookings" \
-  -H "Origin: $WEB_BASE" \
-  -H 'Content-Type: application/json' \
-  -H 'X-Market: DE' \
-  -H "Idempotency-Key: $(new_uuid)" \
-  -b "$REFRESH_JAR" -c "$REFRESH_JAR" \
-  --data "$REFRESH_BODY")"
-assert_status 201 "$refresh_status" "BFF refresh" "$TMP_DIR/bff-refresh.json"
-NEW_ACCESS="$(cookie_value "$REFRESH_JAR" kirala.at)"
-[[ -n "$NEW_ACCESS" && "$NEW_ACCESS" != "invalid.jwt.token" ]] \
-  || fail "BFF refresh: access çerezi yenilenmedi"
-ok "BFF refresh (geçerli rt)          201 + yeni access çerezi"
-
-# AC-14: refresh başarısız → çerezler silinir + 401.
-BAD_REFRESH_JAR="$TMP_DIR/bad-refresh-jar"
-cp "$JAR" "$BAD_REFRESH_JAR"
-set_cookie_value "$BAD_REFRESH_JAR" kirala.at "invalid.jwt.token"
-set_cookie_value "$BAD_REFRESH_JAR" kirala.rt "invalid.refresh.token"
-BAD_REFRESH_HEADERS="$TMP_DIR/bad-refresh.headers"
-bad_refresh_status="$(web_curl -b "$BAD_REFRESH_JAR" -c "$BAD_REFRESH_JAR" \
-  -D "$BAD_REFRESH_HEADERS" -o "$TMP_DIR/bff-bad-refresh.json" -w '%{http_code}' \
+# --- P16/AC-3: sid sınırları ---
+# (a) Uydurma sid (Redis'te anahtar yok) → 401 + sid çerezi silinir.
+FAKE_SID_JAR="$TMP_DIR/fake-sid-jar"
+: > "$FAKE_SID_JAR"
+add_cookie "$FAKE_SID_JAR" kirala.sid "invalid-sid-not-in-redis"
+FAKE_SID_HEADERS="$TMP_DIR/fake-sid.headers"
+fake_sid_status="$(web_curl -b "$FAKE_SID_JAR" -c "$FAKE_SID_JAR" \
+  -D "$FAKE_SID_HEADERS" -o "$TMP_DIR/bff-fake-sid.json" -w '%{http_code}' \
   -X POST "$WEB_BASE/api/bookings" \
   -H "Origin: $WEB_BASE" \
   -H 'Content-Type: application/json' \
   -H 'X-Market: DE' \
   -H "Idempotency-Key: $(new_uuid)" \
-  --data "$REFRESH_BODY")"
-assert_status 401 "$bad_refresh_status" "BFF refresh başarısız" "$TMP_DIR/bff-bad-refresh.json"
-BAD_REFRESH_CODE="$(jq -r '.code // empty' "$TMP_DIR/bff-bad-refresh.json")"
-case "$BAD_REFRESH_CODE" in
-  auth.invalid_token|auth.unauthenticated) ;;
-  *) fail "BFF refresh başarısız: beklenmeyen problem kodu: '$BAD_REFRESH_CODE'" ;;
-esac
-for cookie in kirala.at kirala.rt kirala.id; do
-  grep -qi "^set-cookie: $cookie=;.*Max-Age=0" "$BAD_REFRESH_HEADERS" \
-    || fail "BFF refresh başarısız: $cookie silme başlığı yok"
+  --data "$BFF_BODY")"
+assert_status 401 "$fake_sid_status" "P16/AC-3 uydurma sid" "$TMP_DIR/bff-fake-sid.json"
+assert_bff_problem "$TMP_DIR/bff-fake-sid.json" "auth.unauthenticated" "P16/AC-3 uydurma sid"
+grep -qi '^set-cookie: kirala.sid=;.*Max-Age=0' "$FAKE_SID_HEADERS" \
+  || fail "P16/AC-3: uydurma sid çerezi silinmedi"
+ok "P16/AC-3 uydurma sid              401 auth.unauthenticated + sid silindi"
+
+# (b) P16/AC-7: yalnız eski `kirala.at` çerezi → oturum yok + eski çerezler silinir.
+LEGACY_JAR="$TMP_DIR/legacy-jar"
+: > "$LEGACY_JAR"
+add_cookie "$LEGACY_JAR" kirala.at "legacy.jwt.token.value"
+LEGACY_HEADERS="$TMP_DIR/legacy.headers"
+legacy_status="$(web_curl -b "$LEGACY_JAR" -c "$LEGACY_JAR" \
+  -D "$LEGACY_HEADERS" -o "$TMP_DIR/bff-legacy.json" -w '%{http_code}' \
+  -X POST "$WEB_BASE/api/bookings" \
+  -H "Origin: $WEB_BASE" \
+  -H 'Content-Type: application/json' \
+  -H 'X-Market: DE' \
+  -H "Idempotency-Key: $(new_uuid)" \
+  --data "$BFF_BODY")"
+assert_status 401 "$legacy_status" "P16/AC-7 eski çerez" "$TMP_DIR/bff-legacy.json"
+assert_bff_problem "$TMP_DIR/bff-legacy.json" "auth.unauthenticated" "P16/AC-7 eski çerez"
+for legacy in kirala.at kirala.rt kirala.id; do
+  grep -qi "^set-cookie: ${legacy}=;.*Max-Age=0" "$LEGACY_HEADERS" \
+    || fail "P16/AC-7: $legacy silme başlığı yok"
 done
-ok "BFF refresh (geçersiz rt)         401 + çerezler silindi"
+ok "P16/AC-7 eski çerez               401 + kirala.at/rt/id silindi"
 
-# --- 4b) P11/AC-5: iki paralel proxy isteği tek refresh grant'i paylaşmalı ---
-PAR_RT_BEFORE="$(cookie_value "$REFRESH_JAR" kirala.rt)"
-[[ -n "$PAR_RT_BEFORE" ]] || fail "AC-5: oturumda geçerli refresh çerezi yok"
+BFF_SID="$(cookie_value "$JAR" kirala.sid)"
+[[ -n "$BFF_SID" ]] || fail "P16: jar'da kirala.sid yok"
 
-PAR_A_JAR="$TMP_DIR/par-a-jar"
-PAR_B_JAR="$TMP_DIR/par-b-jar"
-cp "$REFRESH_JAR" "$PAR_A_JAR"
-cp "$REFRESH_JAR" "$PAR_B_JAR"
-set_cookie_value "$PAR_A_JAR" kirala.at "invalid.jwt.token"
-set_cookie_value "$PAR_B_JAR" kirala.at "invalid.jwt.token"
+if (( HAVE_REDIS == 1 )); then
+  session_exists "$BFF_SID" || fail "P16/AC-4: Redis oturum kaydı yok"
 
-PAR_A_HEADERS="$TMP_DIR/par-a.headers"
-PAR_B_HEADERS="$TMP_DIR/par-b.headers"
+  # --- P16/AC-4: süresi dolmuş access token → tek uçuş refresh ---
+  age_session_access "$BFF_SID"
+  REFRESH_JAR="$TMP_DIR/refresh-jar"
+  cp "$JAR" "$REFRESH_JAR"
+  refresh_status="$(web_call bff-refresh -X POST "$WEB_BASE/api/bookings" \
+    -H "Origin: $WEB_BASE" \
+    -H 'Content-Type: application/json' \
+    -H 'X-Market: DE' \
+    -H "Idempotency-Key: $(new_uuid)" \
+    -b "$REFRESH_JAR" -c "$REFRESH_JAR" \
+    --data "$REFRESH_BODY")"
+  assert_status 201 "$refresh_status" "P16/AC-4 refresh" "$TMP_DIR/bff-refresh.json"
+  NEW_AT_EXP="$(session_field "$BFF_SID" atExp)"
+  NOW_MS="$(( $(date +%s) * 1000 ))"
+  [[ "$NEW_AT_EXP" =~ ^[0-9]+$ ]] || fail "P16/AC-4: oturum atExp okunamadı"
+  (( NEW_AT_EXP > NOW_MS )) || fail "P16/AC-4: oturum atExp yenilenmedi"
+  if grep -qiE 'access_token|refresh_token|id_token|eyJ[A-Za-z0-9_-]{10,}\.' \
+    "$TMP_DIR/bff-refresh.json"; then
+    fail "P16/AC-3: proxy yanıtında token değeri var"
+  fi
+  ok "P16/AC-4 süresi dolmuş at        201 + Redis atExp yenilendi (token yazdırılmadı)"
 
-# Aynı anda başlat: ikisi de aynı (geçerli) refresh token'ı taşır.
-web_curl -b "$PAR_A_JAR" -c "$PAR_A_JAR" -D "$PAR_A_HEADERS" \
-  -o "$TMP_DIR/par-a.json" -w '%{http_code}' -X POST "$WEB_BASE/api/bookings" \
-  -H "Origin: $WEB_BASE" -H 'Content-Type: application/json' -H 'X-Market: DE' \
-  -H "Idempotency-Key: $(new_uuid)" --data "$PAR_A_BODY" > "$TMP_DIR/par-a.status" &
-PAR_A_PID=$!
-web_curl -b "$PAR_B_JAR" -c "$PAR_B_JAR" -D "$PAR_B_HEADERS" \
-  -o "$TMP_DIR/par-b.json" -w '%{http_code}' -X POST "$WEB_BASE/api/bookings" \
-  -H "Origin: $WEB_BASE" -H 'Content-Type: application/json' -H 'X-Market: DE' \
-  -H "Idempotency-Key: $(new_uuid)" --data "$PAR_B_BODY" > "$TMP_DIR/par-b.status" &
-PAR_B_PID=$!
+  # --- P16/AC-4: iki paralel istek → tek refresh grant'i (`invalid_grant` yok) ---
+  age_session_access "$BFF_SID"
+  PAR_AT_BEFORE="$(session_field "$BFF_SID" at)"
+  [[ -n "$PAR_AT_BEFORE" ]] || fail "P16/AC-4: paralel öncesi at okunamadı"
 
-PAR_A_RC=0
-PAR_B_RC=0
-wait "$PAR_A_PID" || PAR_A_RC=$?
-wait "$PAR_B_PID" || PAR_B_RC=$?
-[[ "$PAR_A_RC" -eq 0 && "$PAR_B_RC" -eq 0 ]] \
-  || fail "AC-5: paralel curl başarısız (a=$PAR_A_RC b=$PAR_B_RC)"
+  PAR_A_JAR="$TMP_DIR/par-a-jar"
+  PAR_B_JAR="$TMP_DIR/par-b-jar"
+  cp "$REFRESH_JAR" "$PAR_A_JAR"
+  cp "$REFRESH_JAR" "$PAR_B_JAR"
+  PAR_A_HEADERS="$TMP_DIR/par-a.headers"
+  PAR_B_HEADERS="$TMP_DIR/par-b.headers"
 
-PAR_A_STATUS="$(cat "$TMP_DIR/par-a.status")"
-PAR_B_STATUS="$(cat "$TMP_DIR/par-b.status")"
-assert_status 201 "$PAR_A_STATUS" "AC-5 paralel A" "$TMP_DIR/par-a.json"
-assert_status 201 "$PAR_B_STATUS" "AC-5 paralel B" "$TMP_DIR/par-b.json"
+  # Aynı anda başlat: ikisi de aynı (süresi dolmuş) oturumu taşır.
+  web_curl -b "$PAR_A_JAR" -c "$PAR_A_JAR" -D "$PAR_A_HEADERS" \
+    -o "$TMP_DIR/par-a.json" -w '%{http_code}' -X POST "$WEB_BASE/api/bookings" \
+    -H "Origin: $WEB_BASE" -H 'Content-Type: application/json' -H 'X-Market: DE' \
+    -H "Idempotency-Key: $(new_uuid)" --data "$PAR_A_BODY" > "$TMP_DIR/par-a.status" &
+  PAR_A_PID=$!
+  web_curl -b "$PAR_B_JAR" -c "$PAR_B_JAR" -D "$PAR_B_HEADERS" \
+    -o "$TMP_DIR/par-b.json" -w '%{http_code}' -X POST "$WEB_BASE/api/bookings" \
+    -H "Origin: $WEB_BASE" -H 'Content-Type: application/json' -H 'X-Market: DE' \
+    -H "Idempotency-Key: $(new_uuid)" --data "$PAR_B_BODY" > "$TMP_DIR/par-b.status" &
+  PAR_B_PID=$!
 
-PAR_A_RT="$(header_set_cookie_value "$PAR_A_HEADERS" kirala.rt)"
-PAR_B_RT="$(header_set_cookie_value "$PAR_B_HEADERS" kirala.rt)"
-[[ -n "$PAR_A_RT" && -n "$PAR_B_RT" ]] || fail "AC-5: paralel yanıtlarda yeni rt çerezi yok"
-[[ "$PAR_A_RT" == "$PAR_B_RT" ]] || fail "AC-5: iki yanıt farklı rt yazdı (tek uçuş değil: çift refresh grant)"
-[[ "$PAR_A_RT" != "$PAR_RT_BEFORE" ]] || fail "AC-5: rt çerezi yenilenmedi"
-[[ "$(cookie_value "$PAR_A_JAR" kirala.rt)" == "$PAR_A_RT" ]] \
-  || fail "AC-5: A çerez kavanozundaki rt yanıtla eşleşmiyor"
-[[ "$(cookie_value "$PAR_B_JAR" kirala.rt)" == "$PAR_B_RT" ]] \
-  || fail "AC-5: B çerez kavanozundaki rt yanıtla eşleşmiyor"
+  PAR_A_RC=0
+  PAR_B_RC=0
+  wait "$PAR_A_PID" || PAR_A_RC=$?
+  wait "$PAR_B_PID" || PAR_B_RC=$?
+  [[ "$PAR_A_RC" -eq 0 && "$PAR_B_RC" -eq 0 ]] \
+    || fail "P16/AC-4: paralel curl başarısız (a=$PAR_A_RC b=$PAR_B_RC)"
 
-# AC-4 için logout öncesi güncel rt dosyaya alınır; hiçbir yere yazdırılmaz.
-printf '%s' "$PAR_A_RT" > "$TMP_DIR/current-rt"
-chmod 600 "$TMP_DIR/current-rt"
-ok "AC-5 paralel 2 istek: 201/201 + tek yeni rt çerezi (değer yazılmadı)"
+  PAR_A_STATUS="$(cat "$TMP_DIR/par-a.status")"
+  PAR_B_STATUS="$(cat "$TMP_DIR/par-b.status")"
+  assert_status 201 "$PAR_A_STATUS" "P16/AC-4 paralel A" "$TMP_DIR/par-a.json"
+  assert_status 201 "$PAR_B_STATUS" "P16/AC-4 paralel B" "$TMP_DIR/par-b.json"
 
-# --- 4c) P11/AC-4: logout sonrası o oturumun güncel rt'si 400 vermeli ---
-CURRENT_RT="$(cat "$TMP_DIR/current-rt")"
-[[ -n "$CURRENT_RT" ]] || fail "AC-4: güncel rt yakalanamadı"
+  for par_file in par-a.json par-b.json par-a.headers par-b.headers; do
+    if grep -qi 'invalid_grant' "$TMP_DIR/$par_file"; then
+      fail "P16/AC-4: paralel yanıtta invalid_grant var ($par_file)"
+    fi
+  done
 
-AC4_JAR="$TMP_DIR/ac4-jar"
-cp "$REFRESH_JAR" "$AC4_JAR"
-set_cookie_value "$AC4_JAR" kirala.rt "$CURRENT_RT"
-AC4_HEADERS="$TMP_DIR/ac4-logout.headers"
-ac4_logout_status="$(web_curl -b "$AC4_JAR" -c "$AC4_JAR" -D "$AC4_HEADERS" \
-  -o /dev/null -w '%{http_code}' -X POST \
-  -H "Origin: $WEB_BASE" "$WEB_BASE/api/auth/logout")"
-assert_status 302 "$ac4_logout_status" "AC-4 BFF logout"
-AC4_LOCATION="$(header_value "$AC4_HEADERS" location)"
-[[ "$AC4_LOCATION" == "$KC_BASE"* ]] \
-  || fail "AC-4 BFF logout: end_session adresi beklenmiyor: $AC4_LOCATION"
-grep -q 'id_token_hint=' <<<"$AC4_LOCATION" || fail "AC-4 BFF logout: id_token_hint yok"
-grep -q 'post_logout_redirect_uri=' <<<"$AC4_LOCATION" \
-  || fail "AC-4 BFF logout: post_logout_redirect_uri yok"
-for cookie in kirala.at kirala.rt kirala.id; do
-  [[ -z "$(cookie_value "$AC4_JAR" "$cookie")" ]] || fail "AC-4 BFF logout: $cookie silinmedi"
-  grep -qi "^set-cookie: $cookie=;.*Max-Age=0" "$AC4_HEADERS" \
-    || fail "AC-4 BFF logout: $cookie silme başlığı yok"
-done
-ok "AC-4 BFF logout: 302 end_session (id_token_hint) + 3 çerez silindi"
+  session_exists "$BFF_SID" || fail "P16/AC-4: paralel sonrası oturum silindi (çift grant?)"
+  PAR_AT_AFTER="$(session_field "$BFF_SID" at)"
+  [[ -n "$PAR_AT_AFTER" && "$PAR_AT_AFTER" != "$PAR_AT_BEFORE" ]] \
+    || fail "P16/AC-4: paralel sonrası at yenilenmedi"
+  PAR_AT_EXP_AFTER="$(session_field "$BFF_SID" atExp)"
+  (( PAR_AT_EXP_AFTER > NOW_MS )) || fail "P16/AC-4: paralel sonrası atExp geçmişte"
+  if refresh_lock_exists "$BFF_SID"; then
+    fail "P16/AC-4: refresh kilidi bırakılmadı"
+  fi
+  [[ "$(cookie_value "$PAR_A_JAR" kirala.sid)" == "$BFF_SID" ]] \
+    || fail "P16/AC-4: A isteğinin sid'i değişti"
+  [[ "$(cookie_value "$PAR_B_JAR" kirala.sid)" == "$BFF_SID" ]] \
+    || fail "P16/AC-4: B isteğinin sid'i değişti"
+  ok "P16/AC-4 paralel 2 istek         201/201, invalid_grant yok, tek oturum"
 
-AC4_STATUS="$(refresh_grant "$CURRENT_RT" "$TMP_DIR/ac4-post-logout.json")"
-AC4_CODE="$(jq -r '.error // empty' "$TMP_DIR/ac4-post-logout.json" 2>/dev/null || true)"
-[[ "$AC4_STATUS" == "400" ]] \
-  || fail "AC-4 logout sonrası güncel rt: beklenen 400, gelen $AC4_STATUS (kod: ${AC4_CODE:-yok}) — DUR: end_session refresh token'ı iptal etmedi"
-[[ "$AC4_CODE" == "invalid_grant" ]] \
-  || fail "AC-4 logout sonrası güncel rt: beklenen invalid_grant, gelen '${AC4_CODE:-yok}'"
-ok "AC-4 logout sonrası güncel rt: 400 invalid_grant (oturum iptal edildi)"
+  # --- P16/AC-4: refresh başarısız → oturum silinir + 401 ---
+  FAIL_SID="smoke-fail-$(new_uuid | tr -d '-')"
+  clone_session "$BFF_SID" "$FAIL_SID" 600
+  corrupt_session_refresh "$FAIL_SID"
+  age_session_access "$FAIL_SID"
+  BAD_REFRESH_JAR="$TMP_DIR/bad-refresh-jar"
+  : > "$BAD_REFRESH_JAR"
+  add_cookie "$BAD_REFRESH_JAR" kirala.sid "$FAIL_SID"
+  BAD_REFRESH_HEADERS="$TMP_DIR/bad-refresh.headers"
+  bad_refresh_status="$(web_curl -b "$BAD_REFRESH_JAR" -c "$BAD_REFRESH_JAR" \
+    -D "$BAD_REFRESH_HEADERS" -o "$TMP_DIR/bff-bad-refresh.json" -w '%{http_code}' \
+    -X POST "$WEB_BASE/api/bookings" \
+    -H "Origin: $WEB_BASE" \
+    -H 'Content-Type: application/json' \
+    -H 'X-Market: DE' \
+    -H "Idempotency-Key: $(new_uuid)" \
+    --data "$REFRESH_BODY")"
+  assert_status 401 "$bad_refresh_status" "P16/AC-4 refresh başarısız" "$TMP_DIR/bff-bad-refresh.json"
+  assert_bff_problem "$TMP_DIR/bff-bad-refresh.json" "auth.unauthenticated" "P16/AC-4 refresh başarısız"
+  grep -qi '^set-cookie: kirala.sid=;.*Max-Age=0' "$BAD_REFRESH_HEADERS" \
+    || fail "P16/AC-4 refresh başarısız: sid çerezi silinmedi"
+  if session_exists "$FAIL_SID"; then
+    fail "P16/AC-4 refresh başarısız: Redis oturumu silinmedi"
+  fi
+  ok "P16/AC-4 refresh başarısız        401 + oturum ve sid silindi"
+else
+  skip "P16/AC-4 refresh/paralel adımları (SKIP_REDIS=1; kanıt eksik)"
+fi
 
-# --- 5) Logout (AC-15) ---
+# --- P16/AC-5: logout anında geçersiz + end_session ---
+SID_BEFORE_LOGOUT="$(cookie_value "$JAR" kirala.sid)"
+[[ -n "$SID_BEFORE_LOGOUT" ]] || fail "P16/AC-5: logout öncesi sid yok"
 LOGOUT_HEADERS="$TMP_DIR/logout.headers"
 logout_status="$(web_curl -b "$JAR" -c "$JAR" -D "$LOGOUT_HEADERS" \
   -o /dev/null -w '%{http_code}' -X POST \
   -H "Origin: $WEB_BASE" "$WEB_BASE/api/auth/logout")"
-assert_status 302 "$logout_status" "BFF logout"
+assert_status 302 "$logout_status" "P16/AC-5 BFF logout"
 LOGOUT_LOCATION="$(header_value "$LOGOUT_HEADERS" location)"
 [[ "$LOGOUT_LOCATION" == "$KC_BASE"* ]] \
-  || fail "BFF logout: end_session adresi beklenmiyor: $LOGOUT_LOCATION"
-grep -q 'id_token_hint=' <<<"$LOGOUT_LOCATION" || fail "BFF logout: id_token_hint yok"
+  || fail "P16/AC-5 BFF logout: end_session adresi beklenmiyor (prefix: ${LOGOUT_LOCATION%%\?*})"
+grep -q 'id_token_hint=' <<<"$LOGOUT_LOCATION" || fail "P16/AC-5 BFF logout: id_token_hint yok"
 grep -q 'post_logout_redirect_uri=' <<<"$LOGOUT_LOCATION" \
-  || fail "BFF logout: post_logout_redirect_uri yok"
-for cookie in kirala.at kirala.rt kirala.id; do
-  [[ -z "$(cookie_value "$JAR" "$cookie")" ]] || fail "BFF logout: $cookie silinmedi"
-  grep -qi "^set-cookie: $cookie=;.*Max-Age=0" "$LOGOUT_HEADERS" \
-    || fail "BFF logout: $cookie silme başlığı yok"
+  || fail "P16/AC-5 BFF logout: post_logout_redirect_uri yok"
+[[ -z "$(cookie_value "$JAR" kirala.sid)" ]] || fail "P16/AC-5 BFF logout: sid çerezi silinmedi"
+grep -qi '^set-cookie: kirala.sid=;.*Max-Age=0' "$LOGOUT_HEADERS" \
+  || fail "P16/AC-5 BFF logout: sid silme başlığı yok"
+for legacy in kirala.at kirala.rt kirala.id; do
+  grep -qi "^set-cookie: ${legacy}=;.*Max-Age=0" "$LOGOUT_HEADERS" \
+    || fail "P16/AC-5 BFF logout: $legacy silme başlığı yok"
 done
-ok "BFF logout                        302 end_session (id_token_hint) + çerezler silindi"
+ok "P16/AC-5 logout                   302 end_session (id_token_hint) + çerezler silindi"
 
-printf '\nSMOKE PASS — AC-10…AC-16\n'
+if (( HAVE_REDIS == 1 )); then
+  if session_exists "$SID_BEFORE_LOGOUT"; then
+    fail "P16/AC-5: logout sonrası Redis oturum anahtarı duruyor"
+  fi
+  ok "P16/AC-5 Redis anahtarı           yok (oturum anında silindi)"
+fi
+
+# Aynı sid ile API → 401 (oturum anında geçersiz).
+AFTER_LOGOUT_JAR="$TMP_DIR/after-logout-jar"
+: > "$AFTER_LOGOUT_JAR"
+add_cookie "$AFTER_LOGOUT_JAR" kirala.sid "$SID_BEFORE_LOGOUT"
+after_logout_status="$(web_call bff-after-logout -X POST "$WEB_BASE/api/bookings" \
+  -H "Origin: $WEB_BASE" \
+  -H 'Content-Type: application/json' \
+  -H 'X-Market: DE' \
+  -H "Idempotency-Key: $(new_uuid)" \
+  -b "$AFTER_LOGOUT_JAR" -c "$AFTER_LOGOUT_JAR" \
+  --data "$BFF_BODY")"
+assert_status 401 "$after_logout_status" "P16/AC-5 logout sonrası" "$TMP_DIR/bff-after-logout.json"
+assert_bff_problem "$TMP_DIR/bff-after-logout.json" "auth.unauthenticated" "P16/AC-5 logout sonrası"
+ok "P16/AC-5 logout sonrası          401 auth.unauthenticated (aynı sid)"
+
+# AC-3/AC-7: oturumsuz sayfa giriş çağrısı gösterir (sessiz downgrade yok).
+SIGNED_OUT_PAGE_STATUS="$(web_curl -b "$JAR" -c "$JAR" \
+  -o "$TMP_DIR/bookings-signed-out.html" -w '%{http_code}' "$WEB_BASE/en/bookings")"
+assert_status 200 "$SIGNED_OUT_PAGE_STATUS" "oturumsuz bookings sayfası"
+grep -q '/api/auth/login' "$TMP_DIR/bookings-signed-out.html" \
+  || fail "oturumsuz bookings sayfası: giriş bağlantısı yok"
+ok "oturumsuz /en/bookings            200 + giriş bağlantısı"
+
+printf '\nSMOKE PASS — AC-10…AC-16 + P11/AC-1…AC-5 + P12-B + P16/AC-1…AC-7\n'

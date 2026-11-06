@@ -1,10 +1,33 @@
 import { cookies } from "next/headers";
-import { ACCESS_COOKIE, ID_COOKIE } from "./cookies";
+import { SID_COOKIE } from "./cookies";
+import {
+  DEFAULT_SESSION_TTL_SECONDS,
+  SessionStoreUnavailable,
+  readSession,
+  touchSession,
+  type SessionRecord,
+} from "./session-store";
 
 export type Session = {
   signedIn: boolean;
+  /** Redis erişilemedi (yalnız görünüm bileşenleri için güvenli varsayılan). */
+  unavailable?: boolean;
   name?: string;
   email?: string;
+  /** Yalnız sunucu tarafı: Booking çağrılarında Bearer olarak kullanılır. */
+  accessToken?: string;
+  /** Access token son kullanma zamanı (epoch ms); RSC yenileme yapmaz. */
+  accessTokenExpiresAt?: number;
+};
+
+export type GetSessionOptions = {
+  /**
+   * AC-6: `true` ise Redis hatası `SessionStoreUnavailable` olarak fırlar.
+   * "Rezervasyonlarım" sayfası bunu kullanıp hata paneli gösterir. Layout'taki
+   * `SiteHeader` gibi salt görünüm bileşenleri varsayılan (false) ile çağırır ve
+   * Redis kesintisinde tüm sayfaların 500'e düşmesi engellenir.
+   */
+  throwOnUnavailable?: boolean;
 };
 
 type IdClaims = {
@@ -14,23 +37,58 @@ type IdClaims = {
 };
 
 /**
- * Sunucu bileşenleri için oturum özeti (AC-17). Yalnız httpOnly çerez varlığına
- * ve ID token'ın **görünen ad** claim'lerine bakar; yetki kararı buradan
- * verilmez (yetki Booking tarafında token doğrulamasıyla verilir).
+ * Sunucu bileşenleri için oturum özeti (AC-17 + P16/AC-3). Çerezden yalnız
+ * opak `sid` okunur; görünen ad/e-posta Redis'teki ID token claim'lerinden
+ * çözülür. Yetki kararı buradan verilmez (yetki Booking tarafında token
+ * doğrulamasıyla verilir).
+ *
+ * AC-6: Redis erişilemezse `{ signedIn: false }` **sessizce dönmez**. Sayfa
+ * `getSession({ throwOnUnavailable: true })` ile `SessionStoreUnavailable`
+ * alır ve hata paneli gösterir; salt görünüm bileşenleri (`SiteHeader`) ise
+ * `unavailable: true` ile güvenli varsayılana düşer (500 yok).
+ * Çerezdeki JWT'ye hiç bakılmaz.
  */
-export async function getSession(): Promise<Session> {
+export async function getSession(
+  options: GetSessionOptions = {},
+): Promise<Session> {
   const store = await cookies();
+  const sid = store.get(SID_COOKIE)?.value;
 
-  if (!store.get(ACCESS_COOKIE)?.value) {
+  if (!sid) {
     return { signedIn: false };
   }
 
-  const idToken = store.get(ID_COOKIE)?.value;
+  let record: SessionRecord | null;
+
+  try {
+    record = await readSession(sid);
+
+    if (record) {
+      // D-P16-3: sayfa okuması da kayan TTL'i tazeler (çerez RSC'de yazılamaz).
+      await touchSession(sid, DEFAULT_SESSION_TTL_SECONDS);
+    }
+  } catch (error) {
+    if (error instanceof SessionStoreUnavailable) {
+      if (options.throwOnUnavailable) {
+        throw error;
+      }
+
+      // Görünüm bileşenleri 500'e düşmesin ama "oturum yok" da denmesin.
+      return { signedIn: false, unavailable: true };
+    }
+
+    throw error;
+  }
+
+  if (!record) {
+    return { signedIn: false };
+  }
+
   let claims: IdClaims = {};
 
-  if (idToken) {
+  if (record.id) {
     try {
-      const payload = idToken.split(".")[1];
+      const payload = record.id.split(".")[1];
       claims = JSON.parse(
         Buffer.from(payload, "base64url").toString("utf8"),
       ) as IdClaims;
@@ -48,5 +106,7 @@ export async function getSession(): Promise<Session> {
           ? claims.name
           : undefined,
     email: typeof claims.email === "string" ? claims.email : undefined,
+    accessToken: record.at,
+    accessTokenExpiresAt: record.atExp,
   };
 }
