@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { appOrigin, authConfig } from "./config";
 import {
@@ -17,6 +18,42 @@ type ProxyOptions = {
 };
 
 const REQUEST_TIMEOUT_MS = 15_000;
+
+/**
+ * AC-5/D-P11-2: aynı refresh token için eşzamanlı istekler **tek** refresh
+ * grant'ini paylaşır (single-flight). Anahtar token'ın SHA-256 özetidir; ham
+ * token ne Map'te ne de log'da tutulur. Kayıt grant bitince `finally` ile silinir.
+ */
+const refreshFlights = new Map<string, Promise<AuthTokens>>();
+
+function refreshFlightKey(refreshToken: string): string {
+  return createHash("sha256").update(refreshToken).digest("hex");
+}
+
+function refreshTokensSingleFlight(refreshToken: string): Promise<AuthTokens> {
+  const key = refreshFlightKey(refreshToken);
+  const pending = refreshFlights.get(key);
+
+  if (pending) {
+    return pending;
+  }
+
+  const flight = refreshTokens(refreshToken);
+
+  refreshFlights.set(key, flight);
+
+  // Uçuşu başlatan çağrı dışındaki bekleyenler aynı promise'i await eder.
+  // Hata çağırana aynen fırlar; buradaki catch yalnız unhandled rejection'ı engeller.
+  void flight
+    .finally(() => {
+      if (refreshFlights.get(key) === flight) {
+        refreshFlights.delete(key);
+      }
+    })
+    .catch(() => undefined);
+
+  return flight;
+}
 
 /** AC-16/D-P6-8: durum değiştiren isteklerde Origin uygulama origin'i olmalı. */
 function hasValidOrigin(request: NextRequest): boolean {
@@ -130,7 +167,7 @@ export async function proxyBooking(
     }
 
     try {
-      refreshed = await refreshTokens(refreshToken);
+      refreshed = await refreshTokensSingleFlight(refreshToken);
     } catch {
       // AC-14: refresh başarısız → upstream 401'i aynen döndür, çerezleri sil.
       const response = await relay(upstream);

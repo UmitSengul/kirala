@@ -14,6 +14,12 @@
     "ru"
   ],
   "defaultLocale": "en",
+  "accessTokenLifespan": 300,
+  "accessCodeLifespan": 60,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
   "roles": {
     "realm": [
       {

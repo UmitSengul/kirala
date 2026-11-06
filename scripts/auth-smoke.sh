@@ -16,15 +16,18 @@
 #   KC_STRANGER          varsayılan support@kirala.test
 #   KC_STRANGER_PASSWORD varsayılan KC_USER_PASSWORD
 #
-# Kapsam: AC-10…AC-16. Adımlar:
+# Kapsam: AC-10…AC-16 + P11/AC-1…AC-5. Adımlar:
 #   1) `kirala-smoke` secret'ı admin API'den okunur; direct grant ile token.
+#      P11/AC-1: realm token/oturum ayarları; P11/AC-3: refresh rotasyonu + reuse iptali.
 #   2) Booking: token'sız 401, token'lı 201, başka sub 404.
 #   3) BFF login: 302 + S256 + state/nonce/PKCE çerezleri + returnTo sınırları.
 #      Bozuk state → 400; bozuk kod → 401.
 #      Keycloak login formu ayrıştırılır, kullanıcı/parola POST edilir, callback
-#      oturum çerezlerini yazar; gövdede token yoktur.
+#      oturum çerezlerini yazar; gövdede token yoktur. P11/AC-2: exp-iat=300.
 #   4) BFF proxy: 201/401/403; access çerezi bozukken refresh ile 201; refresh
 #      başarısızsa 401 + çerez silme.
+#      P11/AC-5: iki paralel istek tek refresh grant'i paylaşır.
+#      P11/AC-4: logout öncesi güncel rt yakalanır; logout sonrası refresh 400.
 #   5) Logout: 302 + end_session + çerez silme.
 #
 # Sır politikası: token'lar ekrana yazılmaz; yalnız çerez varlığı/durum kodu
@@ -99,6 +102,20 @@ assert_bff_problem() {
     || fail "$step: BFF problem türü beklenmiyor: '$actual_type' (BFF guard'ı devrede değil?)"
 }
 
+# P11/AC-2: access token payload'ından exp-iat = 300 (±1 sn) doğrular.
+# Token değeri hiçbir çıktıya yazılmaz; yalnız süre farkı raporlanır.
+assert_access_lifespan() {
+  local token="$1" step="$2" payload iat exp delta
+  payload="$(b64url_decode "$(cut -d. -f2 <<<"$token")" 2>/dev/null || true)"
+  [[ -n "$payload" ]] || fail "$step: access token payload çözülemedi"
+  iat="$(jq -r '.iat // empty' <<<"$payload" 2>/dev/null || true)"
+  exp="$(jq -r '.exp // empty' <<<"$payload" 2>/dev/null || true)"
+  [[ "$iat" =~ ^[0-9]+$ && "$exp" =~ ^[0-9]+$ ]] || fail "$step: iat/exp yok"
+  delta=$(( exp - iat ))
+  (( delta >= 299 && delta <= 301 )) || fail "$step: exp-iat=$delta (beklenen 300 ±1)"
+  ok "$step: exp-iat=$delta (300 ±1)"
+}
+
 new_uuid() {
   if command -v uuidgen >/dev/null 2>&1; then
     uuidgen | tr 'A-Z' 'a-z'
@@ -111,6 +128,17 @@ header_value() {
   local file="$1" name="$2"
   grep -i "^${name}:" "$file" 2>/dev/null | head -1 \
     | sed -e 's/^[^:]*:[[:space:]]*//' -e 's/\r$//' || true
+}
+
+# Set-Cookie başlığından tek bir çerezin değerini okur; değer ekrana yazılmaz.
+header_set_cookie_value() {
+  local file="$1" name="$2" line value
+  line="$(grep -i "^set-cookie: ${name}=" "$file" 2>/dev/null | head -1 | tr -d '\r' || true)"
+  [[ -n "$line" ]] || return 0
+  value="${line#*:}"
+  value="${value# }"
+  value="${value#"$name"=}"
+  printf '%s' "${value%%;*}"
 }
 
 cookie_value() {
@@ -181,11 +209,17 @@ CSRF_START="$(day_at "$((DAY_OFFSET + 30))" "$SLOT")"
 CSRF_END="$(day_at "$((DAY_OFFSET + 30))" "$SLOT_END")"
 REFRESH_START="$(day_at "$((DAY_OFFSET + 40))" "$SLOT")"
 REFRESH_END="$(day_at "$((DAY_OFFSET + 40))" "$SLOT_END")"
+PAR_A_START="$(day_at "$((DAY_OFFSET + 50))" "$SLOT")"
+PAR_A_END="$(day_at "$((DAY_OFFSET + 50))" "$SLOT_END")"
+PAR_B_START="$(day_at "$((DAY_OFFSET + 51))" "$SLOT")"
+PAR_B_END="$(day_at "$((DAY_OFFSET + 51))" "$SLOT_END")"
 
 DIRECT_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$SMOKE_ITEM_ID" "$DIRECT_START" "$DIRECT_END")"
 BFF_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$SMOKE_ITEM_ID" "$BFF_START" "$BFF_END")"
 CSRF_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$SMOKE_ITEM_ID" "$CSRF_START" "$CSRF_END")"
 REFRESH_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$SMOKE_ITEM_ID" "$REFRESH_START" "$REFRESH_END")"
+PAR_A_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$SMOKE_ITEM_ID" "$PAR_A_START" "$PAR_A_END")"
+PAR_B_BODY="$(printf '{"itemId":"%s","period":{"start":"%s","end":"%s"}}' "$SMOKE_ITEM_ID" "$PAR_B_START" "$PAR_B_END")"
 
 # --- 1) Keycloak: admin token + kirala-smoke secret (repoda sır yok) ---
 admin_token="$(curl -sS -X POST "$KC_BASE/realms/master/protocol/openid-connect/token" \
@@ -209,6 +243,31 @@ fi
 [[ -n "$client_secret" ]] || fail "kirala-smoke client secret okunamadı"
 ok "kirala-smoke secret (admin API)"
 
+# --- 1b) P11/AC-1: realm token/oturum ayarları canlıda explicit mi? ---
+REALM_STATUS="$(curl -sS -H "Authorization: Bearer $admin_token" \
+  -o "$TMP_DIR/realm.json" -w '%{http_code}' "$KC_BASE/admin/realms/$KC_REALM")"
+assert_status 200 "$REALM_STATUS" "AC-1 realm GET" "$TMP_DIR/realm.json"
+jq -e '.accessTokenLifespan == 300
+  and .accessCodeLifespan == 60
+  and .revokeRefreshToken == true
+  and .refreshTokenMaxReuse == 0
+  and .ssoSessionIdleTimeout == 1800
+  and .ssoSessionMaxLifespan == 36000' "$TMP_DIR/realm.json" >/dev/null \
+  || fail "AC-1 realm ayarları beklenen değerlerde değil: $(jq -c '{accessTokenLifespan,accessCodeLifespan,revokeRefreshToken,refreshTokenMaxReuse,ssoSessionIdleTimeout,ssoSessionMaxLifespan}' "$TMP_DIR/realm.json")"
+ok "AC-1 realm: access=300s code=60s revoke=true maxReuse=0 idle=1800s max=36000s"
+
+# P11/AC-3: refresh_token grant; yalnız HTTP kodu ve hata kodu raporlanır.
+refresh_grant() {
+  local rt="$1" out="$2"
+  curl -sS -o "$out" -w '%{http_code}' -X POST \
+    "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
+    -H 'Content-Type: application/x-www-form-urlencoded' \
+    --data-urlencode 'grant_type=refresh_token' \
+    --data-urlencode "client_id=$KC_CLIENT_ID" \
+    --data-urlencode "client_secret=$client_secret" \
+    --data-urlencode "refresh_token=$rt"
+}
+
 get_token() {
   local username="$1" password="$2" response token
   response="$(curl -sS -X POST "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
@@ -227,6 +286,44 @@ get_token() {
 TOKEN_A="$(get_token "$KC_USER" "$KC_USER_PASSWORD")"
 TOKEN_B="$(get_token "$KC_STRANGER" "$KC_STRANGER_PASSWORD")"
 ok "direct grant: $KC_USER + $KC_STRANGER"
+
+# --- 1c) P11/AC-3: rotasyon + reuse iptali (ayrı direct-grant oturumu) ---
+AC3_GRANT="$(curl -sS -X POST "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=password' \
+  --data-urlencode "client_id=$KC_CLIENT_ID" \
+  --data-urlencode "client_secret=$client_secret" \
+  --data-urlencode "username=$KC_USER" \
+  --data-urlencode "password=$KC_USER_PASSWORD" \
+  --data-urlencode 'scope=openid')"
+AC3_AT="$(jq -r '.access_token // empty' <<<"$AC3_GRANT")"
+AC3_RT="$(jq -r '.refresh_token // empty' <<<"$AC3_GRANT")"
+[[ -n "$AC3_AT" && -n "$AC3_RT" ]] || fail "AC-3 direct grant: access/refresh token yok"
+ok "AC-3 direct grant: at+rt alındı (değer yazılmadı)"
+assert_access_lifespan "$AC3_AT" "AC-2 direct-grant access token"
+
+AC3_REFRESH_STATUS="$(refresh_grant "$AC3_RT" "$TMP_DIR/ac3-refresh.json")"
+AC3_ERROR="$(jq -r '.error // empty' "$TMP_DIR/ac3-refresh.json" 2>/dev/null || true)"
+[[ "$AC3_REFRESH_STATUS" == "200" ]] \
+  || fail "AC-3 refresh: beklenen 200, gelen $AC3_REFRESH_STATUS (kod: ${AC3_ERROR:-yok})"
+AC3_RT2="$(jq -r '.refresh_token // empty' "$TMP_DIR/ac3-refresh.json")"
+[[ -n "$AC3_RT2" ]] || fail "AC-3 refresh: yeni refresh_token yok"
+[[ "$AC3_RT2" != "$AC3_RT" ]] || fail "AC-3 refresh: yeni rt eskiyle aynı (rotasyon kapalı)"
+ok "AC-3 refresh: yeni rt üretildi (eski ≠ yeni)"
+
+AC3_REPLAY_STATUS="$(refresh_grant "$AC3_RT" "$TMP_DIR/ac3-replay.json")"
+AC3_REPLAY_CODE="$(jq -r '.error // empty' "$TMP_DIR/ac3-replay.json" 2>/dev/null || true)"
+[[ "$AC3_REPLAY_STATUS" == "400" ]] \
+  || fail "AC-3 eski rt replay: beklenen 400, gelen $AC3_REPLAY_STATUS (kod: ${AC3_REPLAY_CODE:-yok}) — DUR: Keycloak reuse davranışı beklenenden farklı"
+[[ "$AC3_REPLAY_CODE" == "invalid_grant" ]] \
+  || fail "AC-3 eski rt replay: beklenen invalid_grant, gelen '${AC3_REPLAY_CODE:-yok}' — DUR"
+ok "AC-3 eski rt replay: 400 invalid_grant"
+
+AC3_REVOKED_STATUS="$(refresh_grant "$AC3_RT2" "$TMP_DIR/ac3-revoked.json")"
+AC3_REVOKED_CODE="$(jq -r '.error // empty' "$TMP_DIR/ac3-revoked.json" 2>/dev/null || true)"
+[[ "$AC3_REVOKED_STATUS" == "400" ]] \
+  || fail "AC-3 reuse sonrası yeni rt: beklenen 400, gelen $AC3_REVOKED_STATUS (kod: ${AC3_REVOKED_CODE:-yok}) — DUR: reuse oturumu iptal etmedi"
+ok "AC-3 reuse sonrası yeni rt: 400 ${AC3_REVOKED_CODE:-invalid_grant} (oturum iptal edildi)"
 
 # --- 2) Booking doğrudan: 401 / 201 / yabancı 404 ---
 DIRECT_KEY="$(new_uuid)"
@@ -411,6 +508,11 @@ for cookie in kirala.state kirala.nonce kirala.verifier; do
 done
 ok "BFF callback                      302 returnTo + httpOnly at/rt/id, token gövdesiz"
 
+# P11/AC-2: BFF login sonrası access token ömrü tam 300 sn.
+BFF_ACCESS="$(cookie_value "$JAR" kirala.at)"
+[[ -n "$BFF_ACCESS" ]] || fail "AC-2 BFF: kirala.at çerezi yok"
+assert_access_lifespan "$BFF_ACCESS" "AC-2 BFF login access token"
+
 # Item detayı DE pazarındaki seed ürünü gösterir; pazar çerezi gerçek UI'daki
 # MarketSwitcher ile aynı biçimde eklenir (X-Market alt alan adı yokken).
 add_cookie "$JAR" market DE
@@ -534,6 +636,92 @@ for cookie in kirala.at kirala.rt kirala.id; do
     || fail "BFF refresh başarısız: $cookie silme başlığı yok"
 done
 ok "BFF refresh (geçersiz rt)         401 + çerezler silindi"
+
+# --- 4b) P11/AC-5: iki paralel proxy isteği tek refresh grant'i paylaşmalı ---
+PAR_RT_BEFORE="$(cookie_value "$REFRESH_JAR" kirala.rt)"
+[[ -n "$PAR_RT_BEFORE" ]] || fail "AC-5: oturumda geçerli refresh çerezi yok"
+
+PAR_A_JAR="$TMP_DIR/par-a-jar"
+PAR_B_JAR="$TMP_DIR/par-b-jar"
+cp "$REFRESH_JAR" "$PAR_A_JAR"
+cp "$REFRESH_JAR" "$PAR_B_JAR"
+set_cookie_value "$PAR_A_JAR" kirala.at "invalid.jwt.token"
+set_cookie_value "$PAR_B_JAR" kirala.at "invalid.jwt.token"
+
+PAR_A_HEADERS="$TMP_DIR/par-a.headers"
+PAR_B_HEADERS="$TMP_DIR/par-b.headers"
+
+# Aynı anda başlat: ikisi de aynı (geçerli) refresh token'ı taşır.
+curl -sS -b "$PAR_A_JAR" -c "$PAR_A_JAR" -D "$PAR_A_HEADERS" \
+  -o "$TMP_DIR/par-a.json" -w '%{http_code}' -X POST "$WEB_BASE/api/bookings" \
+  -H "Origin: $WEB_BASE" -H 'Content-Type: application/json' -H 'X-Market: DE' \
+  -H "Idempotency-Key: $(new_uuid)" --data "$PAR_A_BODY" > "$TMP_DIR/par-a.status" &
+PAR_A_PID=$!
+curl -sS -b "$PAR_B_JAR" -c "$PAR_B_JAR" -D "$PAR_B_HEADERS" \
+  -o "$TMP_DIR/par-b.json" -w '%{http_code}' -X POST "$WEB_BASE/api/bookings" \
+  -H "Origin: $WEB_BASE" -H 'Content-Type: application/json' -H 'X-Market: DE' \
+  -H "Idempotency-Key: $(new_uuid)" --data "$PAR_B_BODY" > "$TMP_DIR/par-b.status" &
+PAR_B_PID=$!
+
+PAR_A_RC=0
+PAR_B_RC=0
+wait "$PAR_A_PID" || PAR_A_RC=$?
+wait "$PAR_B_PID" || PAR_B_RC=$?
+[[ "$PAR_A_RC" -eq 0 && "$PAR_B_RC" -eq 0 ]] \
+  || fail "AC-5: paralel curl başarısız (a=$PAR_A_RC b=$PAR_B_RC)"
+
+PAR_A_STATUS="$(cat "$TMP_DIR/par-a.status")"
+PAR_B_STATUS="$(cat "$TMP_DIR/par-b.status")"
+assert_status 201 "$PAR_A_STATUS" "AC-5 paralel A" "$TMP_DIR/par-a.json"
+assert_status 201 "$PAR_B_STATUS" "AC-5 paralel B" "$TMP_DIR/par-b.json"
+
+PAR_A_RT="$(header_set_cookie_value "$PAR_A_HEADERS" kirala.rt)"
+PAR_B_RT="$(header_set_cookie_value "$PAR_B_HEADERS" kirala.rt)"
+[[ -n "$PAR_A_RT" && -n "$PAR_B_RT" ]] || fail "AC-5: paralel yanıtlarda yeni rt çerezi yok"
+[[ "$PAR_A_RT" == "$PAR_B_RT" ]] || fail "AC-5: iki yanıt farklı rt yazdı (tek uçuş değil: çift refresh grant)"
+[[ "$PAR_A_RT" != "$PAR_RT_BEFORE" ]] || fail "AC-5: rt çerezi yenilenmedi"
+[[ "$(cookie_value "$PAR_A_JAR" kirala.rt)" == "$PAR_A_RT" ]] \
+  || fail "AC-5: A çerez kavanozundaki rt yanıtla eşleşmiyor"
+[[ "$(cookie_value "$PAR_B_JAR" kirala.rt)" == "$PAR_B_RT" ]] \
+  || fail "AC-5: B çerez kavanozundaki rt yanıtla eşleşmiyor"
+
+# AC-4 için logout öncesi güncel rt dosyaya alınır; hiçbir yere yazdırılmaz.
+printf '%s' "$PAR_A_RT" > "$TMP_DIR/current-rt"
+chmod 600 "$TMP_DIR/current-rt"
+ok "AC-5 paralel 2 istek: 201/201 + tek yeni rt çerezi (değer yazılmadı)"
+
+# --- 4c) P11/AC-4: logout sonrası o oturumun güncel rt'si 400 vermeli ---
+CURRENT_RT="$(cat "$TMP_DIR/current-rt")"
+[[ -n "$CURRENT_RT" ]] || fail "AC-4: güncel rt yakalanamadı"
+
+AC4_JAR="$TMP_DIR/ac4-jar"
+cp "$REFRESH_JAR" "$AC4_JAR"
+set_cookie_value "$AC4_JAR" kirala.rt "$CURRENT_RT"
+AC4_HEADERS="$TMP_DIR/ac4-logout.headers"
+ac4_logout_status="$(curl -sS -b "$AC4_JAR" -c "$AC4_JAR" -D "$AC4_HEADERS" \
+  -o /dev/null -w '%{http_code}' -X POST \
+  -H "Origin: $WEB_BASE" "$WEB_BASE/api/auth/logout")"
+assert_status 302 "$ac4_logout_status" "AC-4 BFF logout"
+AC4_LOCATION="$(header_value "$AC4_HEADERS" location)"
+[[ "$AC4_LOCATION" == "$KC_BASE"* ]] \
+  || fail "AC-4 BFF logout: end_session adresi beklenmiyor: $AC4_LOCATION"
+grep -q 'id_token_hint=' <<<"$AC4_LOCATION" || fail "AC-4 BFF logout: id_token_hint yok"
+grep -q 'post_logout_redirect_uri=' <<<"$AC4_LOCATION" \
+  || fail "AC-4 BFF logout: post_logout_redirect_uri yok"
+for cookie in kirala.at kirala.rt kirala.id; do
+  [[ -z "$(cookie_value "$AC4_JAR" "$cookie")" ]] || fail "AC-4 BFF logout: $cookie silinmedi"
+  grep -qi "^set-cookie: $cookie=;.*Max-Age=0" "$AC4_HEADERS" \
+    || fail "AC-4 BFF logout: $cookie silme başlığı yok"
+done
+ok "AC-4 BFF logout: 302 end_session (id_token_hint) + 3 çerez silindi"
+
+AC4_STATUS="$(refresh_grant "$CURRENT_RT" "$TMP_DIR/ac4-post-logout.json")"
+AC4_CODE="$(jq -r '.error // empty' "$TMP_DIR/ac4-post-logout.json" 2>/dev/null || true)"
+[[ "$AC4_STATUS" == "400" ]] \
+  || fail "AC-4 logout sonrası güncel rt: beklenen 400, gelen $AC4_STATUS (kod: ${AC4_CODE:-yok}) — DUR: end_session refresh token'ı iptal etmedi"
+[[ "$AC4_CODE" == "invalid_grant" ]] \
+  || fail "AC-4 logout sonrası güncel rt: beklenen invalid_grant, gelen '${AC4_CODE:-yok}'"
+ok "AC-4 logout sonrası güncel rt: 400 invalid_grant (oturum iptal edildi)"
 
 # --- 5) Logout (AC-15) ---
 LOGOUT_HEADERS="$TMP_DIR/logout.headers"
