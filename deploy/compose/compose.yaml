@@ -125,6 +125,11 @@ services:
       Kestrel__Endpoints__Http__Protocols: Http1
       Kestrel__Endpoints__Grpc__Url: http://+:8081
       Kestrel__Endpoints__Grpc__Protocols: Http2
+      # P6-C2 (D-P6C-13): gRPC yüzeyi aud=availability-api + role=service ister; /health anonim.
+      # İç adres JWKS/discovery, dış adres iss doğrulaması içindir (INC-46/47).
+      Auth__Issuers__0: http://keycloak:8081/realms/kirala
+      Auth__Issuers__1: http://10.200.0.2:8081/realms/kirala
+      Auth__Audience: availability-api
     depends_on:
       postgres:
         condition: service_healthy
@@ -153,6 +158,11 @@ services:
       Auth__ServiceClients__Payment__ClientId: booking-payment
       Auth__ServiceClients__Payment__ClientSecret: ${KEYCLOAK_BOOKING_PAYMENT_SECRET:-change_me_service}
       Auth__ServiceClients__Payment__TokenUrl: http://keycloak:8081/realms/kirala/protocol/openid-connect/token
+      # P6-C2 (D-P6C-14/15): Booking -> Availability gRPC; token her çağrıda metadata'ya eklenir.
+      # Secret yalnız .env'den (KEYCLOAK_BOOKING_AVAILABILITY_SECRET); repoda secret yok.
+      Auth__ServiceClients__Availability__ClientId: booking-availability
+      Auth__ServiceClients__Availability__ClientSecret: ${KEYCLOAK_BOOKING_AVAILABILITY_SECRET:-change_me_service}
+      Auth__ServiceClients__Availability__TokenUrl: http://keycloak:8081/realms/kirala/protocol/openid-connect/token
       # P3b outbox yayıncısı: olaylar durable topic exchange'e yayınlanır (D-P3b-1/2).
       RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
     # Smoke host'tan koşabilsin diye; nginx yönlendirmesi P3 kapsamı dışında (lead).
