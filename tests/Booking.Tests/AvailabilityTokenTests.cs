@@ -57,8 +57,8 @@ public sealed class AvailabilityTokenTests(AvailabilityTokenFixture fixture)
     }
 
     /// <summary>
-    /// §2.2: sunucu token'ı reddederse (ör. süresi geçmiş) gRPC <c>Unauthenticated</c> döner ve
-    /// mevcut eşleme bunu <see cref="HoldOutcome.Unavailable"/>'a çevirir; sözleşme değişmez.
+    /// §2.2: sunucu token'ı reddederse gRPC <c>Unauthenticated</c> döner ve mevcut eşleme bunu
+    /// <see cref="HoldOutcome.Unavailable"/>'a çevirir; sözleşme değişmez.
     /// </summary>
     [Fact]
     public async Task AC_33_Reddedilen_token_gateway_unavailable()
@@ -68,6 +68,30 @@ public sealed class AvailabilityTokenTests(AvailabilityTokenFixture fixture)
         var provider = new BookingApiFactoryPaymentExtensions.FixedServiceTokenProvider("invalid.jwt.value");
 
         using var channel = _availability.CreateChannel(provider);
+        var gateway = new AvailabilityGrpcGateway(
+            channel,
+            TimeProvider.System,
+            NullLogger<AvailabilityGrpcGateway>.Instance);
+        var start = TimeProvider.System.GetUtcNow().AddDays(1);
+
+        var outcome = await gateway.CreateHoldAsync(
+            Guid.NewGuid(),
+            start,
+            start.AddHours(1),
+            Guid.NewGuid(),
+            Guid.NewGuid().ToString("N"));
+
+        Assert.IsType<HoldOutcome.Unavailable>(outcome);
+    }
+
+    /// <summary>
+    /// §2.2: token hiç alınamazsa (Keycloak down/yanlış secret) gRPC çağrısı yapılamaz; gateway
+    /// bunu mevcut sözleşmeyle <see cref="HoldOutcome.Unavailable"/>'a eşler (müşteri 503 görür).
+    /// </summary>
+    [Fact]
+    public async Task AC_33_Token_alinamazsa_gateway_unavailable()
+    {
+        using var channel = _availability.CreateChannel(new ThrowingServiceTokenProvider());
         var gateway = new AvailabilityGrpcGateway(
             channel,
             TimeProvider.System,
@@ -100,6 +124,12 @@ public sealed class AvailabilityTokenTests(AvailabilityTokenFixture fixture)
 
             return Task.FromResult(token);
         }
+    }
+
+    private sealed class ThrowingServiceTokenProvider : IServiceTokenProvider
+    {
+        public Task<string> GetTokenAsync(string clientName, CancellationToken cancellationToken = default)
+            => throw new ServiceTokenUnavailableException("test: token endpoint erişilemedi");
     }
 
     private sealed class RecordingHandler(HttpMessageHandler innerHandler) : DelegatingHandler(innerHandler)
