@@ -5,6 +5,10 @@
 # topolojisine bağlı. Split topolojide connection string'lerin bu dosyada override
 # edilmesi + depends_on'un postgres-catalog/postgres-availability'ye çevrilmesi
 # gerekiyor; P4 (gateway) ile birlikte yapılacak.
+#
+# P15: ana dosyada Keycloak artık `postgres` (single) servisine bağlı. Split topolojide
+# `postgres-keycloak` kullanmak için KC_DB_URL/KEYCLOAK_DB_USERNAME override + depends_on
+# düzeltmesi gerekir; split topoloji hâlâ bakımsız (hedef: --profile single).
 
 services:
   postgres-catalog:
