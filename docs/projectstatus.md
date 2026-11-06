@@ -34,7 +34,7 @@
 | P6 | Servis kimliği: Booking → Availability gRPC (aud=availability-api, rol service) (P6-C2) | ✅ merge `62763b0`, tag `p6c2`; 297/297 + canlı 401/403 kanıtı |
 | P7 | Arama arayüzü: `/search` sayfası, gerçek form, sayfalama, 4 dil (P7) | ✅ merge `632ddf0`, tag `p7`; canlı 8/8 AC (arama, sayfalama, boş/hata/uzun) |
 | P8 | İç TLS: Booking → Availability gRPC (borç #39) (P8-A) | ✅ merge `e277b63`, tag `p8a`; 297/297, TLS + yanlış-CA/cleartext negatif kanıtları |
-| P8 | İç TLS: Booking → Payment HTTP (borç #41) (P8-B) | 🟡 onaylandı; ajan `feature/0013-payment-tls` üzerinde çalışıyor |
+| P8 | İç TLS: Booking → Payment HTTP (borç #41) (P8-B) | ✅ merge `0296916`, tag `p8b`; payment-smoke HTTPS/CA PASS, yanlış-CA 503, cleartext reddi |
 | P6 | A2 fix: KC_HOSTNAME kaldırıldı, çift issuer (D-P6-6 rev 3) | ✅ merge `8cae8b8`, tag `p6a2`; 268/268 + canlı smoke PASS |
 | P7–P8 | Arama UI'ı, Notification, Gateway, TLS | ⬜ |
 
@@ -407,7 +407,7 @@
 | 38 | Servis token'ı iptal/revocation yok; token ömrü boyunca geçerli | Sızan token süresi dolana kadar kullanılabilir | Kısa ömür + `jti` denylist değerlendirmesi |
 | 39 | gRPC h2c + `UnsafeUseInsecureChannelCallCredentials` (P6-C2) | **Kapandı (P8-A)**: Booking→Availability TLS, bayrak üretimden kalktı | Kalan: Payment HTTP TLS (P8-B) |
 | 40 | Dev sertifika rotasyonu elle (`gen-dev-certs.sh --force` + restart) | Süre dolunca sessiz 503 riski | cert-manager/otomasyon (P8-C sonrası) |
-| 41 | Booking → Payment HTTP hâlâ cleartext (servis token'ı ağda okunabilir) | İç ağ gözlemcisi token'ı görebilir | P8-B: Payment TLS + HttpClient handler |
+| 41 | Booking → Payment HTTP cleartext | **Kapandı (P8-B)**: HTTPS + özel CA, cleartext ret | Kalan: Payment→Keycloak (edge) P8-C |
 | 42 | Tarayıcı edge'i HTTP (nginx 8080, Keycloak 8081) | Çerez/token ağda cleartext; `Secure` çerez yok | P8-C: nginx TLS + `KC_HOSTNAME=https://...` + redirect URI'lar |
 | 43 | mTLS yok (yalnız sunucu sertifikası) | İç ağda istemci kimliği ağ sınırına bağlı | P8-D: Kestrel client-cert + istemci sertifikası |
 
@@ -427,7 +427,8 @@
 10. **P6-C2 kapandı (2026-11-06 09:15):** Availability gRPC yüzeyi `aud=availability-api` + rol `service` ister; Booking kanalı `CallCredentials` ile `authorization: Bearer` gönderir; Keycloak `booking-availability` istemcisi. **297/297**, merge `62763b0`, tag `p6c2`. Canlı: `keycloak-smoke` (iki servis istemcisi), `booking-smoke` PASS; tokensız gRPC **401** + `www-authenticate`, kullanıcı token'ı **403**. Sapma: h2c için `UnsafeUseInsecureChannelCallCredentials` (borç #39).
 11. **P7 kapandı (2026-11-06 09:40):** `/search` sayfası (RSC), `lib/search.ts` (ayrık sonuç tipi), gerçek ana sayfa formu, `q`-koruyan sayfalama, 4 dil metinleri, compose `SEARCH_API_URL`. **297 .NET testi korundu**; `tsc` 0 + `next build` başarılı; bağımlılık yok. Canlı: 8/8 AC — arama (DE 1 sonuç), boş sorgu (9), sonuçsuz, sayfa 2 (3 ürün), 101 karakter `too-long` (fetch yok), API kapalıyken 200 + hata paneli + retry, 4 dil, regresyon 200/302. Merge `632ddf0`, tag `p7`. INC-49 (desktop kesintisi) bu turda yaşandı, ağ dönünce doğrulama yapıldı.
 12. **P8-A kapandı (2026-11-06 10:30):** Booking → Availability gRPC **TLS**; dev CA (`scripts/gen-dev-certs.sh`, SAN `availability`), Availability 8081 HTTPS/HTTP2, özel CA doğrulaması `SocketsHttpHandler.SslOptions` + `X509Chain CustomRootTrust`. Üretimde `UnsafeUseInsecureChannelCallCredentials` **yok** (yalnız `CreateInsecureForTests`). **297/297**, merge `e277b63`, tag `p8a`. Canlı: booking-smoke TLS ile PASS; yanlış CA → **503 availability.unavailable**; cleartext gRPC isteği **yanıtsız kapanıyor**; TLS'te kimliksiz **401**; keycloak/payment/auth smoke PASS. Bulgu: `GrpcChannel` `SslCredentials(ca)` desteklemiyor (D-P8-3 rev 2).
-   **Sonra:** P8-B (Payment HTTP TLS), P8-C (edge TLS/nginx+Keycloak HTTPS), P8-D (mTLS); #36, #37, #38, #25/#26.
+13. **P8-B kapandı (2026-11-06 11:10):** Booking → Payment **HTTPS**; aynı dev CA, `payment` sertifikası (SAN `payment/localhost/10.200.0.2`); Booking'de ortak `CustomCaTrust`; `payment-smoke` HTTPS + zorunlu `CA_FILE` (`-k` yok). **297/297**, merge `0296916`, tag `p8b`. Canlı: payment-smoke PASS, yanlış CA → **503 payment.unavailable** + `payment.tls.handshake_failed`, cleartext `http://:5083` → **HTTP 000/exit 52**; keycloak/auth/booking smoke PASS.
+   **Sonra:** P8-C (edge TLS: nginx + Keycloak HTTPS, `KC_HOSTNAME` https, BFF `AUTH_URL` https, redirect URI'lar), P8-D (mTLS); #36, #37, #38, #25/#26.
 8. **Sonra:** P7 arama UI'ı; P6-C servis kimliği (borç #35); vergi, teslimde capture, kısmi iade (#25), iade çökme penceresi (#26).
 
 ---

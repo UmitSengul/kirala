@@ -1,6 +1,6 @@
 # 0013 — İç TLS: Payment HTTP hattı (P8-B, borç #41)
 
-> Durum: **TASLAK — onay bekliyor** (2026-11-06). Plan: `specs/plans/0013-plan.md` (D-P8B-*).
+> Durum: **UYGULANDI** (2026-11-06; merge `0296916`, tag `p8b`). Plan: `specs/plans/0013-plan.md` (D-P8B-*).
 > P8-A'nın (gRPC TLS) devamı: aynı desen, HTTP hattı.
 
 ## Intent
@@ -67,20 +67,32 @@ Booking'in HTTP istemcisine aynı özel-CA doğrulamasını uygular.
 - rev 1 (2026-11-06): ilk taslak.
 
 ## Definition of Done
-- [ ] AC-1…AC-8 kanıtlı; 297 test korunur; yeni NuGet yok
-- [ ] `payment-smoke.sh` HTTPS + `CA_FILE`; `-k`/insecure yok
-- [ ] Sertifika/anahtar repoda yok; sync dışı; `.env.example` parola yer tutucusu
-- [ ] Canlı: payment-smoke PASS + yanlış-CA 503 + cleartext ret kanıtı
-- [ ] `docs/security.md`, `docs/runbook.md` (Payment TLS, CA_FILE) güncel
+- [x] AC-1…AC-8 kanıtlı; 297 test korunur; yeni NuGet yok
+- [x] `payment-smoke.sh` HTTPS + `CA_FILE`; `-k`/insecure yok
+- [x] Sertifika/anahtar repoda yok; sync dışı; `.env.example` parola yer tutucusu
+- [x] Canlı: payment-smoke PASS + yanlış-CA 503 + cleartext ret kanıtı
+- [x] `docs/security.md`, `docs/runbook.md` (Payment TLS, CA_FILE) güncel
 
 ## Verification Evidence
-- (P8-B tamamlanınca doldurulacak)
+- AC-1: desktop'ta `gen-dev-certs.sh` mevcut P8-A setini **bozmadan** `payment.*` üretti; SAN
+  `DNS:payment, DNS:localhost, IP:10.200.0.2`; aynı PFX parolası; repoda sertifika yok (`.gitkeep`).
+- AC-2: `curl --cacert ca.crt https://10.200.0.2:5083/health` → **200**; container **healthy**; port eşlemesi değişmedi.
+- AC-3: `booking-smoke` **PASS** — Booking ödemeyi TLS ile gerçek Payment'a yaptı (201 `Confirmed`).
+- AC-4: yanlış CA (`Payment__CaPath=/wrong-ca/ca.crt`) ile recreate → `create` **503 `payment.unavailable`**;
+  log `payment.tls.handshake_failed: CA /wrong-ca/ca.crt sslErrors=RemoteCertificateChainErrors`; doğru CA ile PASS.
+- AC-5: `curl http://10.200.0.2:5083/health` → **HTTP 000**, curl exit **52** (boş yanıt; TLS zorunlu, 200 değil).
+- AC-6: `CA_FILE` ile `payment-smoke` **PASS** (tokensız 401 → 201 → replay 200 → 402 → capture/refund 200 →
+  aşan iade 400 → GET 200). `CA_FILE` yok → `FAIL: CA_FILE gerekli: https (...)`. `-k` yok.
+- AC-7: `dotnet test Kirala.slnx` → **297/297** (bağımsız koşu).
+- AC-8: `keycloak-smoke`, `booking-smoke`, `auth-smoke` **PASS**; `git ls-files deploy/certs` yalnız `.gitkeep`.
+- Not (canlı bulgu, lead): override ile `/certs` altına yeni dosya bağlanamıyor ("read-only file system");
+  yanlış-CA testi ayrı mount noktası (`/wrong-ca/ca.crt`) ile yapıldı.
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon sayısı | |
-| Düzeltme turu sayısı | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon sayısı | 1 |
+| Düzeltme turu sayısı | 0 (ajan) + 1 canlı test yolu düzeltmesi (mount noktası) |
+| Bulgu gerçek/gürültü | 0 gerçek / 1 gürültü (test yolu) |
+| Regresyon | 0 |
+| Kaçan hata | 0 |

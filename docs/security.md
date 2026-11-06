@@ -8,8 +8,10 @@
   **İç TLS (P8-A, borç #39 kapandı):** Booking → Availability gRPC TLS'tir; sunucu sertifikası yerel dev CA
   ile imzalıdır (SAN `availability`), istemci yalnız bu CA'ya güvenir (`X509Chain` `CustomRootTrust`), sistem
   köklerine güvenilmez. `UnsafeUseInsecureChannelCallCredentials` yalnız in-process test kanalında.
-  **Açık (borç #41/#42):** Booking → Payment HTTP ve tarayıcı edge'i (nginx 8080 / Keycloak 8081) hâlâ HTTP;
-  sırasıyla P8-B/P8-C.
+  **P8-B (borç #41 kapandı):** Booking → Payment da TLS'tir (`payment` sertifikası, aynı dev CA);
+  istemci yalnız CA'ya güvenir, cleartext istek TLS hatası alır. `payment-smoke` `CA_FILE` olmadan çalışmaz (`-k` yok).
+  **Açık (borç #42):** tarayıcı edge'i (nginx 8080 / Keycloak 8081) ve Payment→Keycloak JWKS çağrıları hâlâ HTTP;
+  P8-C'de TLS'e alınacak.
 - Claim: `sub`, `role` (customer/vendor/admin), `vendor_id`, `market_id`.
 
 ## Yetki matrisi (özet)

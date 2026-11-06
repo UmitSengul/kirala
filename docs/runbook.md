@@ -33,6 +33,17 @@ GRPC_CERT_PASSWORD='<parola>' ./scripts/gen-dev-certs.sh      # deploy/certs/{ca
   olur ve insecure'e düşmez. Log: `availability.tls.ca_missing` / TLS el sıkışma hatası.
 - Doğrulama: `booking-smoke` PASS; 8081'e cleartext gRPC yanıtsız kapanır; TLS'te kimliksiz istek `401`.
 
+### P8-B: Payment HTTP TLS
+- `gen-dev-certs.sh` ayrıca `payment.crt/.key/.pfx` üretir (SAN `DNS:payment, DNS:localhost, IP:10.200.0.2`);
+  `GRPC_CERT_PASSWORD` iki PFX için de aynı olmalı (`.env`).
+- Payment 8080 **yalnız HTTPS**; `5083:8080` ve TCP healthcheck değişmez.
+- `payment-smoke.sh` HTTPS'te `CA_FILE` **zorunlu**: `KC_ADMIN_PASSWORD=... CA_FILE=./deploy/certs/ca.crt
+  BASE_URL=https://10.200.0.2:5083 ./scripts/payment-smoke.sh` (`ca.crt` public sertifikadır; laptop'a kopyalanabilir, repoya girmez).
+- Doğrulama: `curl --cacert ca.crt https://10.200.0.2:5083/health` → 200; `curl http://...:5083/health` → **000**
+  (TLS zorunlu). Yanlış CA verilirse Booking `503 payment.unavailable` + log `payment.tls.handshake_failed`.
+- Override ile yanlış CA testi yaparken `/certs` salt-okunur olduğu için **altına** dosya bağlanamaz;
+  ayrı mount noktası kullanın (ör. `/wrong-ca/ca.crt`) ve `Payment__CaPath`'ı ona çevirin.
+
 > **İmaj derleme (INC-27/28):** Docker Desktop köprü ağında dış DNS yok; `docker compose build`
 > BuildKit entitlement istediği için çalışmaz. İmajları host ağıyla derleyip etiketleyin:
 > ```bash
