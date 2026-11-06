@@ -2,7 +2,7 @@
 
 | Katman | Araç | Kapsam |
 |---|---|---|
-| Birim | xUnit + FluentAssertions | Domain, durum makinesi |
+| Birim | xUnit + yerleşik `Assert` (FluentAssertions **yok**) | Domain, durum makinesi |
 | Entegrasyon | Testcontainers | Repository, endpoint, consumer |
 | Sözleşme | OpenAPI + event şema | Üretici/tüketici |
 | Mimari | IL/analizör | Controller yok, `double` yok, `UtcNow` yok |
