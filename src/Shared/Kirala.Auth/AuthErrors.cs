@@ -1,4 +1,4 @@
-namespace Booking.Api.Auth;
+namespace Kirala.Auth;
 
 /// <summary>
 /// D-P6-4: kimlik doğrulama hata kodları. Gövde <see cref="Booking.Problems"/> ile aynı

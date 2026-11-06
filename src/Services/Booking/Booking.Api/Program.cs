@@ -1,4 +1,4 @@
-using Booking.Api.Auth;
+using Kirala.Auth;
 using Booking.Api.Booking;
 using Booking.Api.Booking.Clients;
 using Booking.Api.Booking.Payments;
@@ -32,7 +32,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<BookingService>();
 
 // P6-A (D-P6-1/3/4): Bearer JWT doğrulaması; kimlik yalnız token sub'ından gelir.
-builder.Services.AddBookingAuth();
+builder.Services.AddKiralaAuth();
 
 // P3b outbox yayıncısı (D-P3b-6): Outbox:Enabled=false iken arka plan döngüsü çalışmaz.
 // Test host'ları bunu kullanır; testler OutboxDispatcher.RunOnceAsync'i doğrudan çağırır.

@@ -4,6 +4,7 @@
     <Project Path="src/Contracts/Kirala.Contracts.Availability/Kirala.Contracts.Availability.csproj" />
   </Folder>
   <Folder Name="/src/Shared/">
+    <Project Path="src/Shared/Kirala.Auth/Kirala.Auth.csproj" />
     <Project Path="src/Shared/Kirala.Messaging/Kirala.Messaging.csproj" />
   </Folder>
   <Folder Name="/src/Services/" />

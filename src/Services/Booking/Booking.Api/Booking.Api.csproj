@@ -17,6 +17,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- P6-C1: paylaşılan JWT doğrulaması (D-P6C-1). -->
+    <ProjectReference Include="..\..\..\Shared\Kirala.Auth\Kirala.Auth.csproj" />
     <ProjectReference Include="..\..\..\Contracts\Kirala.Contracts.Availability\Kirala.Contracts.Availability.csproj" />
     <!-- D-P4-1: paylaşılan yayıncı (borç #22 kapandı). -->
     <ProjectReference Include="..\..\..\Shared\Kirala.Messaging\Kirala.Messaging.csproj" />

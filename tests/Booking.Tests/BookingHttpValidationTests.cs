@@ -1,5 +1,5 @@
 using System.Net;
-using Booking.Api.Auth;
+using Kirala.Auth;
 using Booking.Api.Booking;
 using Booking.Tests.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
