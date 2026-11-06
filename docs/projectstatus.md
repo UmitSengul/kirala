@@ -30,7 +30,7 @@
 | P4 | Arama API'si + compose smoke (P4-C) | ✅ 16 test (257/257) |
 | P6 | Booking JWT kimliği: `sub`, roller, sahiplik, token'lı smoke (P6-A) | ✅ 93 Booking testi (267/267) |
 | P6 | BFF oturumu + minimal rezervasyon UI'ı (P6-B) | ✅ merge `dbcf745`+`553c3ae`, tag `p6b`; `auth-smoke` PASS (dev + compose), 3 mutasyon kırmızı |
-| P6 | Servis kimliği: Booking → Payment client-credentials + audience/rol (P6-C1) | 📝 spec 0010 rev 1 + plan 0010 + paket yazıldı; onay bekliyor |
+| P6 | Servis kimliği: Booking → Payment client-credentials + audience/rol (P6-C1) | 🟡 onaylandı; ajan `feature/0010-payment-service-auth` üzerinde çalışıyor |
 | P6 | A2 fix: KC_HOSTNAME kaldırıldı, çift issuer (D-P6-6 rev 3) | ✅ merge `8cae8b8`, tag `p6a2`; 268/268 + canlı smoke PASS |
 | P7–P8 | Arama UI'ı, Notification, Gateway, TLS | ⬜ |
 
