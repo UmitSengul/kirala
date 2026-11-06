@@ -118,18 +118,23 @@ services:
     environment:
       ConnectionStrings__Availability: Host=postgres;Port=5432;Database=availability;Username=availability;Password=${AVAILABILITY_DB_PASSWORD:-availability_dev}
       MigrateOnStartup: "true"
-      # gRPC cleartext (h2c) için ayrı HTTP/2 uç noktası gerekir: Kestrel, TLS'siz
-      # bağlantıda ALPN yapamadığı için HTTP/1.1 + HTTP/2 aynı portta çalışmaz.
-      # 8080 = HTTP/1.1 (health), 8081 = h2c (gRPC). ASPNETCORE_URLS bunu geçersiz kılar.
+      # P8-A (D-P8-2): 8081 = TLS + HTTP/2 (gRPC), 8080 = HTTP/1.1 (/health) değişmez.
+      # Kestrel sertifikayı mount edilen PFX'ten yükler; parola yalnız .env'den.
+      # ASPNETCORE_URLS bu açık uç noktaları geçersiz kılar.
       Kestrel__Endpoints__Http__Url: http://+:8080
       Kestrel__Endpoints__Http__Protocols: Http1
-      Kestrel__Endpoints__Grpc__Url: http://+:8081
+      Kestrel__Endpoints__Grpc__Url: https://+:8081
       Kestrel__Endpoints__Grpc__Protocols: Http2
+      Kestrel__Endpoints__Grpc__Certificate__Path: /certs/availability.pfx
+      Kestrel__Endpoints__Grpc__Certificate__Password: ${GRPC_CERT_PASSWORD:-change_me_cert}
       # P6-C2 (D-P6C-13): gRPC yüzeyi aud=availability-api + role=service ister; /health anonim.
       # İç adres JWKS/discovery, dış adres iss doğrulaması içindir (INC-46/47).
       Auth__Issuers__0: http://keycloak:8081/realms/kirala
       Auth__Issuers__1: http://10.200.0.2:8081/realms/kirala
       Auth__Audience: availability-api
+    volumes:
+      # P8-A: dev CA + sunucu PFX salt okunur; sertifikalar repoda değil (deploy/certs gitignore).
+      - ../../deploy/certs:/certs:ro,Z
     depends_on:
       postgres:
         condition: service_healthy
@@ -147,7 +152,10 @@ services:
       Payments__Mode: real
       Payment__BaseUrl: http://payment:8080
       Catalog__BaseUrl: http://catalog:8080
-      Availability__GrpcAddress: http://availability:8081
+      # P8-A (D-P8-3 rev 2): Booking -> Availability gRPC TLS; özel CA mount edilen dizindeki ca.crt.
+      # Yanlış/eksik CA'da insecure'e düşülmez; ilk çağrı availability.unavailable (503) olur.
+      Availability__GrpcAddress: https://availability:8081
+      Availability__Grpc__CaPath: /certs/ca.crt
       # P6-A/P6-A2: JWT doğrulaması. İç issuer JWKS/discovery için, dış issuer tarayıcı/smoke
       # token'ları içindir (aynı realm, ortak imza anahtarları; D-P6-6 rev 3).
       Auth__Issuers__0: http://keycloak:8081/realms/kirala
@@ -165,6 +173,11 @@ services:
       Auth__ServiceClients__Availability__TokenUrl: http://keycloak:8081/realms/kirala/protocol/openid-connect/token
       # P3b outbox yayıncısı: olaylar durable topic exchange'e yayınlanır (D-P3b-1/2).
       RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
+    volumes:
+      # P8-A: dev CA + PFX dizini salt okunur; sertifikalar repoda değil (deploy/certs gitignore).
+      # (Dizin mount'u, sertifika üretilmeden önce compose up edilirse host'ta dosya yerine
+      #  dizin oluşmasını da önler; eksik PFX'te Availability unhealthy olur.)
+      - ../../deploy/certs:/certs:ro,Z
     # Smoke host'tan koşabilsin diye; nginx yönlendirmesi P3 kapsamı dışında (lead).
     ports: ["5082:8080"]
     depends_on:

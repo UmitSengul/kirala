@@ -23,7 +23,8 @@ ENV ASPNETCORE_URLS=http://+:8080 \
     ASPNETCORE_ENVIRONMENT=Production \
     DOTNET_NOLOGO=1
 
-# 8081: gRPC (h2c). Kestrel uç noktaları compose'da tanımlı (Kestrel__Endpoints__*).
+# 8081: gRPC (TLS + HTTP/2). Kestrel uç noktaları ve PFX mount'u compose'da tanımlı
+# (Kestrel__Endpoints__*); sertifika imaja gömülmez.
 EXPOSE 8080 8081
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=6 \

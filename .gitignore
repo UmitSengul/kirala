@@ -26,3 +26,7 @@ Thumbs.db
 
 # tsc --noEmit üretimi (frontend)
 *.tsbuildinfo
+
+# P8-A: yerel gRPC TLS sertifikaları (scripts/gen-dev-certs.sh üretir; repoya girmez).
+deploy/certs/*
+!deploy/certs/.gitkeep

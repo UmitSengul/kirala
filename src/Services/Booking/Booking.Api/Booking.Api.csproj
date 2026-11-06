@@ -24,4 +24,9 @@
     <ProjectReference Include="..\..\..\Shared\Kirala.Messaging\Kirala.Messaging.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- P8-A (D-P8-3 rev 2): testler yalnız in-process kanal kurucusuna erişir (CreateInsecureForTests). -->
+    <InternalsVisibleTo Include="Booking.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -102,17 +102,24 @@ builder.Services.AddHttpClient<ICatalogClient, CatalogHttpClient>((services, cli
     client.Timeout = TimeSpan.FromSeconds(3);
 });
 
-// P6-C2 (D-P6C-14): gRPC kanalı singleton; her çağrıda servis token'ı CallCredentials ile eklenir.
-// Token sağlayıcısı kanal dışında olduğu için yenileme çağrı başına görünür. Eksik istemci ayarı
-// startup'ta değil, ilk token isteğinde `auth.service_client_missing` ile raporlanır (paket §2.2).
+// P6-C2 (D-P6C-14) / P8-A (D-P8-3 rev 2): gRPC kanalı singleton; her çağrıda servis token'ı
+// CallCredentials ile eklenir. Taşıma TLS'tir; özel CA doğrulaması kanal içinde (SocketsHttpHandler)
+// kurulur. CA dosyası yoksa startup çökmez: ilk çağrı `availability.unavailable` + tek seferlik
+// `availability.tls.ca_missing` log'u üretir (D-P8-4). Token sağlayıcısı kanal dışında olduğu için
+// yenileme çağrı başına görünür; eksik istemci ayarı `auth.service_client_missing` ile raporlanır.
 builder.Services.AddSingleton<GrpcChannel>(services =>
 {
     var configuration = services.GetRequiredService<IConfiguration>();
-    var address = configuration["Availability:GrpcAddress"] ?? "http://localhost:5081";
+    var address = configuration["Availability:GrpcAddress"] ?? "https://availability:8081";
+    var caPath = configuration["Availability:Grpc:CaPath"] ?? "/certs/ca.crt";
+    var logger = services.GetRequiredService<ILoggerFactory>()
+        .CreateLogger("Booking.Api.Booking.Clients.AvailabilityGrpcChannel");
 
     return AvailabilityGrpcChannel.Create(
         address,
-        services.GetRequiredService<IServiceTokenProvider>());
+        services.GetRequiredService<IServiceTokenProvider>(),
+        caPath,
+        logger);
 });
 builder.Services.AddSingleton<IAvailabilityGateway, AvailabilityGrpcGateway>();
 
