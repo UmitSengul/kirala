@@ -1,6 +1,6 @@
 # 0009 — Kimlik: JWT ile müşteri, BFF oturumu (P6)
 
-> Durum: **P6-A uygulandı** (rev 2, 2026-11-06) — P6-B onay bekliyor (plan: `specs/plans/0009-plan.md`, D-P6-*).
+> Durum: **P6-A uygulandı ve P6-A2 hotfix'i merge edildi** (rev 3, 2026-11-06; merge `8cae8b8`, tag `p6a2`) — P6-B uygulanıyor (plan: `specs/plans/0009-plan.md`, D-P6-*).
 > Bu dilim, P3'te bilerek bırakılan kimlik borcunu (#15) kapatır: `X-Customer-Id` başlığı
 > **kaldırılır**, müşteri kimliği yalnız Keycloak token'ının `sub` claim'inden gelir ve
 > tarayıcı token'ı hiç görmez (BFF oturum çerezi).
@@ -99,7 +99,7 @@ başlığından), "rezervasyonlarım" listesi (Booking'de list ucu yok), sosyal 
 | 3 | 2026-11-06 | D-P6-6 rev 3: `KC_HOSTNAME` yok, Booking iki issuer kabul eder | Login formu iç adrese sabitlenince tarayıcı kırılıyor (INC-44) |
 
 ## Definition of Done
-- [x] P6-A: AC-1…AC-9 + AC-18 testli/canlı smoke'lı ve yeşil (267/267)
+- [x] P6-A: AC-1…AC-9 + AC-18 testli/canlı smoke'lı ve yeşil (268/268; AC-2 ikinci issuer dahil)
 - [ ] P6-B: AC-10…AC-17 smoke'lı ve yeşil
 - [x] Mevcut 257 test korunur (Booking testleri gerçek RS256 test issuer'ı kullanır)
 - [ ] Sınır değerler testte
@@ -113,6 +113,8 @@ başlığından), "rezervasyonlarım" listesi (Booking'de list ucu yok), sosyal 
   sahiplik `CustomerId` filtresi kaldırıldı → `AC_6_baska_musteri_404` kırmızı (lead bağımsız yeniden koştu).
 - Smoke: `scripts/booking-smoke.sh` (token'lı) desktop'ta **PASS** — 401/201/200/409/404/404/200/200;
   canlı `iss=http://keycloak:8081/realms/kirala`, DB `customer_id` = token `sub`. `auth-smoke.sh` P6-B'de.
+- P6-A2 (D-P6-6 rev 3): `KC_HOSTNAME` kaldırıldı; Booking iki issuer kabul eder (iç `keycloak:8081`, dış `10.200.0.2:8081`).
+  268/268, merge `8cae8b8`, tag `p6a2`; booking imajı main'den derlenip yeniden başlatıldı, `keycloak-smoke` + `booking-smoke` **PASS**.
 - Canlı BFF akışı: P6-B.
 - Ekran görüntüsü (UI): item detay — giriş öncesi/sonrası + rezervasyon sonucu
 

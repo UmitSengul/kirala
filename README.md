@@ -22,9 +22,9 @@
 | P4 | Catalog `item.upserted` olayı + paylaşılan `Kirala.Messaging` yayıncısı (P4-A) | ✅ 64 test |
 | P4 | Search tüketicisi: Mongo read model, inbox, DLQ + replay (P4-B) | ✅ 11 test |
 | P4 | Arama API'si (`/api/search/items`) + compose smoke (P4-C) | ✅ 16 test |
-| P6 | Booking JWT kimliği: `sub`, roller, sahiplik, token'lı smoke (P6-A) | ✅ 93 test |
+| P6 | Booking JWT kimliği: `sub`, roller, sahiplik, token'lı smoke (P6-A) + çift issuer (P6-A2) | ✅ 94 test |
 
-**Kanıt:** `dotnet test Kirala.slnx` → **267/267** (Catalog 64 + Availability 57 + Payment 33 + Booking 93 + Messaging 4 + Search 16);
+**Kanıt:** `dotnet test Kirala.slnx` → **268/268** (Catalog 64 + Availability 57 + Payment 33 + Booking 94 + Messaging 4 + Search 16);
 Booking ve Payment smoke'ları desktop'ta PASS; outbox'lar canlıda RabbitMQ'ya yayınlanıyor, reaper eski `pending_payment` kayıtlarını topluyor. Ayrıntılı kayıt ve
 olay günlüğü: `docs/projectstatus.md`.
 
