@@ -196,6 +196,30 @@ case "$status" in
     ;;
 esac
 
+# 2b) P12-B/INC-52: realm PUT, MEVCUT istemcilerin alt nesnelerini (redirectUris, webOrigins,
+# attributes) güncellemez; yalnız taze import'ta JSON'dan gelir. Bu yüzden `kirala-web` istemcisini
+# JSON temsilinden açıkça PUT ile senkronla. Secret'ı olan istemciler burada ellenmez.
+sync_realm_client() {
+  local client_id="$1" body uuid
+  body="$(jq -c --arg id "$client_id" '.clients[]? | select(.clientId == $id)' "$REALM_FILE")"
+  if [[ -z "$body" || "$body" == "null" ]]; then
+    ok "uyarı: $client_id realm JSON'da yok; senkron atlandı"
+    return 0
+  fi
+  req GET "/admin/realms/$REALM/clients?clientId=$client_id"
+  [[ "$status" == "200" ]] || die "$client_id sorgusu başarısız (HTTP $status)"
+  uuid="$(jq -r '.[0].id // empty' "$tmp/body")"
+  if [[ -z "$uuid" ]]; then
+    ok "uyarı: $client_id mevcut değil; senkron atlandı (taze import bekleniyor)"
+    return 0
+  fi
+  req PUT "/admin/realms/$REALM/clients/$uuid" "$body"
+  [[ "$status" == "204" ]] || die "$client_id senkronu başarısız (HTTP $status): $(last_error)"
+  ok "$client_id: redirect/webOrigins/attribute'lar JSON'dan senkronlandı"
+}
+
+sync_realm_client kirala-web
+
 # 3) Kullanıcılar: eksikse oluştur, rolünü garanti et, şifreyi env'den ayarla.
 mapfile -t usernames < <(jq -r '.users[]?.username' "$REALM_FILE")
 [[ "${#usernames[@]}" -gt 0 ]] || die "realm JSON'da kullanıcı tanımı yok"

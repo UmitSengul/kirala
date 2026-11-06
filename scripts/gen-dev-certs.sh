@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# P8-A/P8-B/P10/P12-A (borç #39/#40/#41/#42): yerel geliştirme için iç TLS sertifikaları.
+# P8-A/P8-B/P10/P12-A/P12-B (borç #39/#40/#41/#42): yerel geliştirme için iç TLS sertifikaları.
 #
 # Üretir (CERTS_DIR altında, varsayılan deploy/certs; repoya girmez):
 #   ca.key / ca.crt                — yerel CA (varsayılan 10 yıl; CERT_DAYS verilirse o gün sayısı)
@@ -9,6 +9,8 @@
 #   payment.pfx                    — Kestrel için PFX (aynı parola: tek parola iki servis)
 #   keycloak.key / .crt            — Keycloak HTTPS PEM seti (PFX **yok**; sertifika dosyası yalnız leaf)
 #                                    SAN: DNS:keycloak,DNS:localhost,IP:10.200.0.2
+#   web.key / .crt                 — nginx edge TLS PEM seti (PFX **yok**; sertifika dosyası yalnız leaf)
+#                                    SAN: DNS:web,DNS:localhost,IP:10.200.0.2
 #
 # Kullanım:
 #   GRPC_CERT_PASSWORD='...' scripts/gen-dev-certs.sh
@@ -23,15 +25,15 @@
 #
 # Davranış:
 #   - Argümansız: eksik setleri aynı CA ile tamamlar; hepsi varsa dokunmaz (idempotent).
-#   - --status: salt okunur; CA + üç sunucu seti (availability, payment, keycloak) için CN,
+#   - --status: salt okunur; CA + dört sunucu seti (availability, payment, keycloak, web) için CN,
 #     notAfter, kalan gün yazar. Eksik dosya → yok/eksik, bozuk dosya → bozuk; çıkış kodu 0.
-#     Keycloak setinde PFX aranmaz (key + crt yeterli).
+#     Keycloak ve web setlerinde PFX aranmaz (key + crt yeterli).
 #   - --renew-before DAYS (varsayılan 30): yalnız kalan günü eşiğe eşit/altındaki sunucu setlerini
 #     yeniler (atomik key+crt[+pfx], SAN korunur). CA'ya dokunmaz; CA da eşiğin altındaysa uyarır ve
 #     --force önerir. Yenileme yoksa "yenileme gerekmiyor" der, çıkış 0. Yenileme olduysa son satır
-#     restart komutudur (Kestrel PFX'i, Keycloak PEM'i açılışta yükler).
-#   - --force: CA + üç sunucu setini yeniden üretir; CA da değiştiği için tüm taraflar
-#     (booking/payment/availability/keycloak/web) için restart hatırlatması basar.
+#     restart komutudur (Kestrel PFX'i, Keycloak PEM'i, nginx TLS'i açılışta yükler).
+#   - --force: CA + dört sunucu setini yeniden üretir; CA da değiştiği için tüm taraflar
+#     (booking/payment/availability/keycloak/web + nginx) için restart hatırlatması basar.
 #
 # Kalan gün `openssl x509 -checkend <saniye>` ile hesaplanır (date -d yok; BSD/macOS uyumlu).
 # Anahtar/parola/PFX içeriği ekrana yazılmaz; yalnız dosya adı, CN, tarih ve gün yazılır.
@@ -108,12 +110,13 @@ fi
 ca_key="$certs_dir/ca.key"
 ca_crt="$certs_dir/ca.crt"
 
-# Her sunucu seti birlikte değerlendirilir: availability/payment key+crt+pfx; keycloak key+crt
-# (P12-A: Keycloak PEM okur, PFX üretilmez).
+# Her sunucu seti birlikte değerlendirilir: availability/payment key+crt+pfx; keycloak/web key+crt
+# (P12-A: Keycloak PEM okur, P12-B: nginx PEM okur; PFX üretilmez).
 availability_outputs=("$certs_dir/availability.key" "$certs_dir/availability.crt" "$certs_dir/availability.pfx")
 payment_outputs=("$certs_dir/payment.key" "$certs_dir/payment.crt" "$certs_dir/payment.pfx")
 keycloak_outputs=("$certs_dir/keycloak.key" "$certs_dir/keycloak.crt")
-outputs=("$ca_key" "$ca_crt" "${availability_outputs[@]}" "${payment_outputs[@]}" "${keycloak_outputs[@]}")
+web_outputs=("$certs_dir/web.key" "$certs_dir/web.crt")
+outputs=("$ca_key" "$ca_crt" "${availability_outputs[@]}" "${payment_outputs[@]}" "${keycloak_outputs[@]}" "${web_outputs[@]}")
 
 all_present() {
   local file
@@ -171,7 +174,7 @@ days_left() {
 }
 
 # Bir sunucu setinin durumu: yok | eksik | bozuk | ok.
-# İkinci argüman "nopfx" ise set yalnız key + crt'den oluşur (Keycloak, P12-A); PFX aranmaz.
+# İkinci argüman "nopfx" ise set yalnız key + crt'den oluşur (Keycloak, P12-A; web, P12-B); PFX aranmaz.
 set_state() {
   local name="$1" with_pfx="${2:-pfx}"
   local key="$certs_dir/$name.key" crt="$certs_dir/$name.crt" pfx="$certs_dir/$name.pfx"
@@ -214,7 +217,7 @@ status_line() {
 }
 
 print_status() {
-  local ca_state availability_state payment_state keycloak_state
+  local ca_state availability_state payment_state keycloak_state web_state
   ca_state=ok
   if [[ ! -s "$ca_key" && ! -s "$ca_crt" ]]; then
     ca_state=yok
@@ -226,12 +229,14 @@ print_status() {
   availability_state="$(set_state availability)"
   payment_state="$(set_state payment)"
   keycloak_state="$(set_state keycloak nopfx)"
+  web_state="$(set_state web nopfx)"
 
   echo "gen-dev-certs: durum (CERTS_DIR=$certs_dir)"
   status_line CA "$ca_state" "$ca_crt"
   status_line availability "$availability_state" "$certs_dir/availability.crt"
   status_line payment "$payment_state" "$certs_dir/payment.crt"
   status_line keycloak "$keycloak_state" "$certs_dir/keycloak.crt"
+  status_line web "$web_state" "$certs_dir/web.crt"
 }
 
 ca_warning() {
@@ -242,7 +247,7 @@ ca_warning() {
   else
     echo "UYARI: CA sertifikasının kalan günü ($ca_days) eşiğe ($renew_before gün) eşit/altında; CA otomatik yenilenmez."
   fi
-  echo "       Bilinçli CA yenilemesi için --force kullanın (CA + üç sunucu seti yeniden üretilir)."
+  echo "       Bilinçli CA yenilemesi için --force kullanın (CA + dört sunucu seti yeniden üretilir)."
 }
 
 run_quiet() {
@@ -371,6 +376,7 @@ if [[ "$mode" == renew ]]; then
   renew_availability=0
   renew_payment=0
   renew_keycloak=0
+  renew_web=0
   if [[ "$(set_state availability)" != ok ]]; then
     renew_availability=1
   elif (( $(days_left "$certs_dir/availability.crt") <= renew_before )); then
@@ -386,8 +392,13 @@ if [[ "$mode" == renew ]]; then
   elif (( $(days_left "$certs_dir/keycloak.crt") <= renew_before )); then
     renew_keycloak=1
   fi
+  if [[ "$(set_state web nopfx)" != ok ]]; then
+    renew_web=1
+  elif (( $(days_left "$certs_dir/web.crt") <= renew_before )); then
+    renew_web=1
+  fi
 
-  if (( renew_availability == 0 && renew_payment == 0 && renew_keycloak == 0 )); then
+  if (( renew_availability == 0 && renew_payment == 0 && renew_keycloak == 0 && renew_web == 0 )); then
     if (( ca_short == 1 )); then ca_warning; fi
     echo "gen-dev-certs: yenileme gerekmiyor (eşik: $renew_before gün)."
     exit 0
@@ -413,6 +424,11 @@ if [[ "$mode" == renew ]]; then
     issue_server_cert keycloak "DNS:keycloak, DNS:localhost, IP:10.200.0.2" nopfx
     install_server_set keycloak nopfx
   fi
+  if (( renew_web == 1 )); then
+    # P12-B: nginx edge TLS PEM seti; PFX yok (nginx PEM okur).
+    issue_server_cert web "DNS:web, DNS:localhost, IP:10.200.0.2" nopfx
+    install_server_set web nopfx
+  fi
 
   echo "gen-dev-certs: yenilenen sunucu sertifikaları ($certs_dir):"
   restart_services=()
@@ -428,7 +444,11 @@ if [[ "$mode" == renew ]]; then
     status_line keycloak ok "$certs_dir/keycloak.crt"
     restart_services+=(keycloak)
   fi
-  echo "Restart gerekli (Kestrel PFX'i, Keycloak PEM'i açılışta yükler):"
+  if (( renew_web == 1 )); then
+    status_line web ok "$certs_dir/web.crt"
+    restart_services+=(nginx)
+  fi
+  echo "Restart gerekli (Kestrel PFX'i, Keycloak PEM'i, nginx TLS'i açılışta yükler):"
   echo "docker compose -f deploy/compose/compose.yaml --profile single up -d --force-recreate ${restart_services[*]}"
   exit 0
 fi
@@ -447,7 +467,10 @@ if all_present "${payment_outputs[@]}"; then payment_ready=1; fi
 keycloak_ready=0
 if all_present "${keycloak_outputs[@]}"; then keycloak_ready=1; fi
 
-if [[ "$force" -eq 0 && "$ca_ready" -eq 1 && "$availability_ready" -eq 1 && "$payment_ready" -eq 1 && "$keycloak_ready" -eq 1 ]]; then
+web_ready=0
+if all_present "${web_outputs[@]}"; then web_ready=1; fi
+
+if [[ "$force" -eq 0 && "$ca_ready" -eq 1 && "$availability_ready" -eq 1 && "$payment_ready" -eq 1 && "$keycloak_ready" -eq 1 && "$web_ready" -eq 1 ]]; then
   echo "gen-dev-certs: sertifikalar zaten var; --force ile yeniden üretilebilir."
   printf '  %s\n' "${outputs[@]}"
   exit 0
@@ -455,7 +478,7 @@ fi
 
 mkdir -p "$certs_dir"
 
-# CA yoksa veya --force verildiyse CA yenilenir; o zaman üç sunucu seti de yeniden imzalanır
+# CA yoksa veya --force verildiyse CA yenilenir; o zaman dört sunucu seti de yeniden imzalanır
 # (eski sunucu sertifikaları yeni CA ile doğrulanamaz).
 generate_ca=0
 if [[ "$force" -eq 1 || "$ca_ready" -eq 0 ]]; then generate_ca=1; fi
@@ -473,6 +496,11 @@ fi
 generate_keycloak=0
 if [[ "$force" -eq 1 || "$generate_ca" -eq 1 || "$keycloak_ready" -eq 0 ]]; then
   generate_keycloak=1
+fi
+
+generate_web=0
+if [[ "$force" -eq 1 || "$generate_ca" -eq 1 || "$web_ready" -eq 0 ]]; then
+  generate_web=1
 fi
 
 tmpdir="$(mktemp -d)"
@@ -509,12 +537,19 @@ if [[ "$generate_keycloak" -eq 1 ]]; then
   install_server_set keycloak nopfx
 fi
 
+if [[ "$generate_web" -eq 1 ]]; then
+  # P12-B: nginx edge TLS'i PEM ile sunar (ssl_certificate/ssl_certificate_key).
+  # SAN'lar: konteyner içi `web`, host `localhost` ve dış IP; PFX üretilmez.
+  issue_server_cert web "DNS:web, DNS:localhost, IP:10.200.0.2" nopfx
+  install_server_set web nopfx
+fi
+
 # Parola/anahtar içeriği yazdırılmaz; yalnız dosya adları.
 echo "gen-dev-certs: sertifikalar hazır ($certs_dir/):"
 printf '  %s\n' "${outputs[@]}"
 echo "Not: PFX parolasını .env içindeki GRPC_CERT_PASSWORD ile aynı tutun (iki PFX: availability + payment)."
 if [[ "$force" -eq 1 ]]; then
-  # P12-A: --force CA'yı da yeniler; PFX/PEM/CA açılışta okunduğu için tüm taraflar restart ister.
+  # P12-A/P12-B: --force CA'yı da yeniler; PFX/PEM/CA açılışta okunduğu için tüm taraflar restart ister.
   echo "Restart gerekli (CA + sertifika/CA'yı açılışta yükleyen tüm taraflar):"
-  echo "docker compose -f deploy/compose/compose.yaml --profile single up -d --force-recreate booking payment availability keycloak web"
+  echo "docker compose -f deploy/compose/compose.yaml --profile single up -d --force-recreate booking payment availability keycloak web nginx"
 fi

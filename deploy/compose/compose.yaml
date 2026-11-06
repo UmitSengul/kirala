@@ -288,8 +288,9 @@ services:
       # P7 (D-P7-7): arama read model'i; web iç ağdan çağırır.
       SEARCH_API_URL: http://search:8080
       # P6-B BFF: tarayıcı origin'i ve dış taşıma adresleri (D-P6-6).
-      # P12-A (D-P12A-4): AUTH_URL bilinçli olarak http kalır (edge/nginx :443 + redirect URI P12-B).
-      AUTH_URL: http://10.200.0.2:8080
+      # P12-B (D-P12B-4): tarayıcının gördüğü origin port'suz https (443); BFF `cookieSecure`'i
+      # şemadan türetir, `Origin`/`post_logout_redirect_uri` https olur. İç taşıma değişmez.
+      AUTH_URL: https://10.200.0.2
       # P12-A: dış adresler 8443 HTTPS (tarayıcı), iç token/JWKS 8443 HTTPS (`keycloak` SAN'lı).
       # ID token `iss` authorize isteğinin host'undan gelir (tarayıcı dış adresi);
       # token/JWKS iç adresten çekilse de beklenen issuer dış adrestir (INC-46).
@@ -315,10 +316,12 @@ services:
 
   nginx:
     image: nginx:1.29
-    # Yerel gelistirme HTTP; TLS desktop/P8 asamasinda eklenecek.
-    ports: ["8080:80"]
+    # P12-B: edge TLS 443; 8080→80 yalnız /healthz (200) ve diğer yollar için https 301.
+    ports: ["443:443", "8080:80"]
     volumes:
       - ../../infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro,Z
+      # P12-B: web.crt/web.key (dev CA ile imzalı, repoda değil) salt okunur.
+      - ../../deploy/certs:/certs:ro,Z
     depends_on: [keycloak, web]
 
 volumes:
