@@ -262,6 +262,40 @@ docker compose -f compose.yaml --profile single up -d keycloak
 - `down -v` **Postgres volume'ünü siler** (tüm rezervasyonlar + Keycloak). `init-single.sql` yeniden çalışır;
   istemci secret'ları yeniden üretilir → `keycloak-smoke` + `gen-dev-certs.sh --status` kontrolü önerilir.
 
+### P16: BFF oturum deposu (Redis, opak `sid`)
+
+BFF artık token'ları **tarayıcıya vermiyor**: login sonrası tek `kirala.sid` çerezi (43 karakter, opak,
+≤100 bayt) yazılır; access/refresh/id token'ları Redis'te `bff:session:{sid}` anahtarında tutulur
+(TTL = Keycloak `refresh_expires_in`, varsayılan 1800 sn, kalan süre yarıya inince kayan tazeleme).
+
+```bash
+cd deploy/compose
+docker compose -f compose.yaml --profile single up -d redis web     # REDIS_URL web'e enjekte edilir
+docker exec kirala-redis-1 redis-cli --scan --pattern 'bff:*'       # oturum anahtarları (değer basma!)
+```
+
+- **Refresh tek uçuşu:** `SET bff:refresh-lock:{sid} 1 NX PX 5000`. Kazanan grant'i yapar, kaybedenler
+  ≤3 sn yeni access token'ı bekler. Keycloak `maxReuse=0` olduğu için çift grant ikinciyi öldürürdü;
+  kilit bunu engeller (borç #46 çok örnekli web için de kapandı).
+- **Logout:** oturum anahtarı silinir + `end_session` (id_token_hint Redis'ten). Aynı `sid` sonrası **401**.
+  Access token'ın kendisi ≤300 sn geçerli kalır (bilinen sınır, borç #45).
+- **Redis kesintisi (fail-closed):** `/api/bookings` → **503 `auth.unavailable`**; sayfa 200 + hata paneli +
+  "Try again" (header "Sign in" gösterir). Redis dönünce **yeniden giriş** gerekir.
+- **Eski çerezler:** `kirala.at/rt/id` görülürse silinir, oturum yok sayılır → P16 dağıtımından sonra herkes
+  **bir kez** yeniden giriş yapar (bilinçli; sessiz downgrade yok).
+- **Smoke:** auth-smoke AC-4/AC-5 için Redis'e erişir; `REDIS_CLI` verin veya smoke'u desktop'ta koşun
+  (Docker 29'da `docker exec -T` yok; `-T` kullanmayın):
+  ```bash
+  # laptop'tan desktop'taki stack'e karşı:
+  REDIS_CLI='ssh -F /dev/null umit@10.200.0.2 docker -c default exec kirala-redis-1 redis-cli' \
+  WEB_URL=https://10.200.0.2 KC_URL=https://10.200.0.2:8443 KC_ADMIN_PASSWORD=change_me \
+  CA_FILE=deploy/certs/ca.crt ./scripts/auth-smoke.sh
+  # NOT: JSON değer yazan adımlar (atExp yaşlandırma) ssh üzerinden bozulabilir; güvenilir yol
+  # smoke'u desktop'ta ~/kirala içinde koşmak: REDIS_CLI="docker -c default exec kirala-redis-1 redis-cli"
+  # Redis kapalı senaryosu: docker stop kirala-redis-1 && REDIS_DOWN=1 ... ./scripts/auth-smoke.sh
+  ```
+- Yan etki: Redis flush/restart tüm BFF oturumlarını düşürür (kullanıcı yeniden giriş yapar); AOF açık.
+
 ## Sağlık
 ```bash
 docker compose -f compose.yaml ps                       # tümü "healthy" olmalı
@@ -375,6 +409,8 @@ curl -s -H 'Host: de.kirala.test' http://localhost:8080/de/items | grep -o '45,0
 | Postgres init çalışmadı | volume önceden var | `docker compose down -v` (veri kaybı!) |
 | Keycloak açılmıyor, logda `Unrecognized field "_comment"` / `Failed to run import` | `realm-kirala.json`'a Keycloak'un tanımadığı alan eklendi (strict JSON; INC-56) | O alanı kaldır (uyarıları JSON yerine runbook/security'de tut), `up -d --force-recreate keycloak` |
 | Giriş çalışıyor ama API istekleri **ilk denemede 401**, tekrarında 200 | Realm yeniden import edildi (imza anahtarı döndü); servis JWKS önbelleği bayat (INC-57) | İsteği tekrarla veya `docker compose restart booking payment availability` |
+| `/api/bookings` **503 `auth.unavailable`**, sayfada "could not be loaded" | Redis (BFF oturum deposu) kapalı/erişilemez (P16; fail-closed) | `docker compose ... up -d redis`; oturumlar Redis'te olduğu için **yeniden giriş** gerekir |
+| P16 sonrası herkes "çıkış yapmış" görünüyor | Eski `kirala.at/rt/id` çerezleri artık geçersiz (token'lar tarayıcıda tutulmuyor) | Beklenen: bir kez yeniden giriş; eski çerezler ilk istekte silinir |
 | Migration uygulanmadı | `MigrateOnStartup` kapalı | Env'i `true` yap veya `dotnet ef database update` |
 | Giriş "Invalid username or password" **ve/veya** rezervasyon oluşturma `503 availability.unavailable` (`auth.token_endpoint_status … 401`) | Keycloak konteyneri **yeniden oluşturuldu** (`up`/`--force-recreate`, `restart` değil): dev-file deposu sıfırlandı, realm yeniden içe aktarıldı → parolalar ve istemci secret'ları değişti (INC-54) | `.env`'deki `KEYCLOAK_BOOKING_*_SECRET` ile `./scripts/keycloak-smoke.sh` koş (parolaları `kirala_dev`'e sıfırlar, secret'ları eşitler). Kalıcı çözüm: borç #53 (`KC_DB=postgres`) |
 | Giriş **bazı kullanıcılarda** 502 (aynı tarayıcıda demo kullanıcı girebiliyor); nginx logunda `upstream sent too big header` | BFF callback üç büyük çerez yazar, yanıt başlığı `proxy_buffer_size` sınırına dayanır (INC-55) | `infra/nginx/nginx.conf` tamponlarını 16k'ya çıkar + `restart nginx`; ölçmek için `docker logs kirala-nginx-1 \| grep 'too big header'`. Kök çözüm borç #55 |

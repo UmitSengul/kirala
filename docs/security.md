@@ -70,5 +70,17 @@ bu dizini kopyalamaz.
 içindir; üretim realm'i bu dosyadan gelmez ve bu parola hiçbir ortamda kullanılmaz. İstemci secret'ları,
 TLS anahtarları ve `.env` değerleri bu istisnanın dışındadır — repoda durmaz.
 
+### BFF oturum deposu (P16)
+Tarayıcı yalnız opak `kirala.sid` çerezi taşır (32 rastgele bayt, HttpOnly/Secure/SameSite=Lax);
+access/refresh/id token'ları **Redis**'te `bff:session:{sid}` altında tutulur. Sonuçlar:
+token'lar tarayıcıya hiç inmez (XSS ile çalınacak cookie yok), logout oturumu anında siler (BFF üzerinden
+token kullanılamaz), refresh Redis kilidiyle tek uçuştur (rotasyon çakışması yok). Sınırlar:
+- Redis erişilebilen bir saldırgan oturum token'larını okuyabilir → Redis iç ağda, dışarıya publish edilmez;
+  `requirepass` yok (dev). Üretimde TLS + parola/ACL gerekir.
+- Oturum `sid`'i ele geçiren tarayıcı, çerez ömrü (≤1800 sn, kayan) boyunca oturumu kullanabilir; CSRF'e karşı
+  Origin kontrolü korunur.
+- Access token iptali hâlâ ≤300 sn (jti denylist yok — borç #45); BFF oturumu silinse de token kendi ömrünce
+  geçerlidir.
+
 ## Geo-IP
 Ham IP loglanmaz; yalnız ülke kodu işlenir. Dil IP'den türetilmez (ADR-0005).
