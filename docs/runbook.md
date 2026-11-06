@@ -152,6 +152,30 @@ docker compose -f deploy/compose/compose.yaml --profile single up -d --force-rec
 - Hata ayıklama: `curl -I --cacert deploy/certs/ca.crt https://10.200.0.2/` → 307 `/en`; `http://…:8080/`
   → 301; nginx loglarında TLS/izin hatası yok.
 
+### P13: iç hatlarda mTLS
+Booking → Availability (gRPC 8081) ve Booking → Payment (HTTPS 8080) artık **istemci sertifikası** ister.
+`gen-dev-certs.sh` altıncı set olarak `booking-client.key/.crt/.pfx` üretir (EKU `clientAuth`, CN `booking`,
+SAN yok; PFX parolası `GRPC_CERT_PASSWORD`):
+
+```bash
+GRPC_CERT_PASSWORD='<.env değeri>' ./scripts/gen-dev-certs.sh --status   # CA + 4 sunucu + booking-client
+GRPC_CERT_PASSWORD='<.env değeri>' ./scripts/gen-dev-certs.sh            # eksik booking-client setini üretir
+```
+
+- Compose: availability/payment `Mtls__Enabled=true`, `Mtls__CaPath=/certs/ca.crt`; booking
+  `Mtls__ClientCertPath=/certs/booking-client.pfx`, `Mtls__ClientCertPassword=${GRPC_CERT_PASSWORD}`.
+  Sertifika/CA yok/yanlışsa el sıkışma reddedilir (fail-closed); Booking çağrısı mevcut
+  `availability.unavailable` / `payment.unavailable` (503) eşlemesine düşer.
+- **JWT korunur:** mTLS taşıma katmanıdır; tokensız istek yine 401, yanlış `aud`/rol 403.
+- **Doğrulama:** `payment-smoke` istemci sertifikası sunar (`CLIENT_CERT`/`CLIENT_KEY`, varsayılan
+  `deploy/certs/booking-client.crt/.key`); `booking-smoke` Booking üzerinden iki hattı da kanıtlar.
+  Negatif (sertifikasız):
+  `curl --cacert deploy/certs/ca.crt https://10.200.0.2:5083/health` → **000/exit 56**;
+  `--cert booking-client.crt --key booking-client.key` → **200**.
+- `Mtls:Enabled` **yoksa** (test host'ları, laptop dev) eski davranış birebir korunur; testler etkilenmez.
+- Sınır: Availability istemci sertifikası yalnız `Mtls__ClientCertPath` env'inden okunur (borç #52);
+  Keycloak mTLS kapsam dışı (borç #51). CA rotasyonu (`--force`) sonrası booking+sunucular restart edilir.
+
 > **İmaj derleme (INC-27/28):** Docker Desktop köprü ağında dış DNS yok; `docker compose build`
 > BuildKit entitlement istediği için çalışmaz. İmajları host ağıyla derleyip etiketleyin:
 > ```bash

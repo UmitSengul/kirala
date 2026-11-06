@@ -19,6 +19,11 @@
   `Secure; HttpOnly; SameSite=Lax`, CSRF `Origin` https, Keycloak redirect/post-logout URI'ları https.
   HSTS bilinçli yok (dev, IP + özel CA). **Kalan:** servis-token endpoint'i iç ağda http (borç #49);
   Keycloak health legacy bayrağı (borç #48); gerçek alan adı/LE sertifikası üretim işi.
+  **P13 (borç #43 kapandı):** iç hatlarda **mTLS** — Booking → Availability (gRPC 8081) ve Booking → Payment
+  (HTTPS 8080) istemci sertifikası ister (`booking-client`, EKU `clientAuth`); sunucular yalnız dev CA
+  zincirine güvenir (fail-closed). Taşıma kimliği **JWT'yi ikame etmez**: `aud` + `service` rolü aynen
+  zorunludur (defense in depth). `Mtls:Enabled` kapalıyken (test host'ları) davranış değişmez.
+  **Kalan:** Keycloak mTLS yok (borç #51); Availability kanalı istemci sertifikasını yalnız env'den okur (borç #52).
   **Token ömrü ve iptal (P11, borç #38 kapandı):** access token **300 sn** (`exp-iat`, realm'de explicit);
   refresh token **tek kullanımlık rotasyon** (`revokeRefreshToken=true`, `refreshTokenMaxReuse=0`) — eski
   token replay'i `invalid_grant` ve oturum iptali üretir. BFF refresh'i **tek uçuş** (aynı tokenla paralel
@@ -46,7 +51,7 @@
 | Fiyat manipülasyonu | Fiyat istemciden alınmaz |
 | Webhook sahteciliği | HMAC + timestamp + replay penceresi |
 | İç çağrı sahteciliği | client-credentials + hedef audience + `service` rolü (P6-C1); Catalog/Search okuma bilinçli anonim |
-| İç ağda dinleme (gRPC) | TLS + özel dev CA, sertifika doğrulaması zorunlu (P8-A); eşikli yenileme (P10); JWKS https (P12-A) |
+| İç ağda dinleme (gRPC) | TLS + özel dev CA + **mTLS** (P13, clientAuth EKU); eşikli yenileme (P10); JWKS https (P12-A) |
 | Çift ödeme | Idempotency-Key + UNIQUE |
 | Aşırı istek | Nginx + servis kotası (429 + retry-after) |
 | Sır sızıntısı | user-secrets/env; repoda anahtar yok |
