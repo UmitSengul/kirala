@@ -1,6 +1,6 @@
 # 0017 — Keycloak HTTPS + iç JWKS güveni (P12-A, borç #42'nin ilk yarısı)
 
-> Durum: **TASLAK — onay bekliyor** (2026-11-06). Plan: `specs/plans/0017-plan.md` (D-P12A-*).
+> Durum: **KAPANDI** (2026-11-06 13:35; merge `e1943f2`, tag `p12a`). Plan: `specs/plans/0017-plan.md` (D-P12A-*).
 > Borç #42: "Tarayıcı edge'i HTTP (nginx 8080, Keycloak 8081)… Payment→Keycloak JWKS çağrıları hâlâ HTTP".
 > **Kapsam bölmesi:** P12-A = Keycloak HTTPS + iç JWKS CA güveni + BFF iç URL'leri. nginx :443, `AUTH_URL`
 > https, redirect URI'lar ve `Secure` çerez **P12-B**'de.
@@ -72,22 +72,42 @@ dev CA'ya güvenmesini sağlar; böylece `iss`, login formu ve JWKS https olur. 
 
 ## Revizyonlar
 - rev 1 (2026-11-06): ilk taslak.
+- rev 2 (2026-11-06): uygulama sapmaları — (a) Keycloak 26.0 HTTPS açıkken management arayüzünü de HTTPS
+  9000'e çeviriyor; imajda curl/openssl yok → `KC_LEGACY_OBSERVABILITY_INTERFACE=true` + healthcheck
+  `127.0.0.1:8081/health/ready` (host'a kapalı; borç #48). (b) Booking servis-token endpoint'i iç ağda
+  `http://keycloak:8081` kaldı (kapsam dışı; borç #49). (c) `DevCaTrust` politikası `CustomCaTrust` ile
+  bilinçli kopya (borç #47). (d) `--status` artık dört satır (0015 AC-1'i bu paketle genişledi).
 
 ## Definition of Done
-- [ ] AC-1…AC-7 kanıtlı; 297 test korunur; BFF build yeşil
-- [ ] Keycloak 8443 HTTPS + yalnız 8443 yayın; issuer https
-- [ ] Üç .NET servisi https JWKS + dev CA; negatif CA testi
-- [ ] BFF iç https + `NODE_EXTRA_CA_CERTS`; smoke'lar CA ile
-- [ ] `docs/runbook.md` + `docs/security.md` + `docs/projectstatus.md`
+- [x] AC-1…AC-7 kanıtlı; 297 test korunur; BFF build yeşil
+- [x] Keycloak 8443 HTTPS + yalnız 8443 yayın; issuer https
+- [x] Üç .NET servisi https JWKS + dev CA; negatif CA testi
+- [x] BFF iç https + `NODE_EXTRA_CA_CERTS`; smoke'lar CA ile
+- [x] `docs/runbook.md` + `docs/security.md` + `docs/projectstatus.md`
 
 ## Verification Evidence
-- (P12-A tamamlanınca doldurulacak)
+**Ajan kanıtı** (commit `fb49048`): 9 dosya; `bash -n` + `git diff --check` temiz; AC-1 geçici `CERTS_DIR`+
+`CERT_DAYS=2` (keycloak crt/key, SAN'lar, dört satır status, renew CA sabit, `--force` hepsi); AC-2 8443
+discovery `200 ssl_verify=0`, 8081 `000`, `docker port` 8081 yok; AC-3 token `iss=https://…:8443/…`,
+`auth-smoke` PASS; AC-4 booking/payment smoke PASS + yanlış `Auth__CaPath` → 401 `auth.invalid_token` +
+`auth.tls.handshake_failed`; AC-5 `NODE_EXTRA_CA_CERTS` boşken login 401, env ile PASS; AC-6 297/297 + build.
+
+**Lead bağımsız kanıtı**:
+- `curl --cacert ca.crt https://10.200.0.2:8443/...` → **200**, `ssl_verify_result=0`; `http://…:8081` →
+  bağlantı yok (`000`); `docker port keycloak` yalnız `8443`.
+- Direct-grant token (https + CA): `iss=https://10.200.0.2:8443/realms/kirala`, `aud=kirala-api`,
+  `azp=kirala-smoke`, `exp-iat=300`.
+- `keycloak-smoke` (https + CA) PASS; `auth-smoke` PASS (login→booking→refresh→logout, P11 adımları);
+  `booking-smoke` PASS; `payment-smoke` PASS (HTTPS + `CA_FILE`).
+- **Negatif:** `CA_FILE=payment.crt` ile `keycloak-smoke` → curl TLS doğrulama hatası (rc 60), `-k` yok.
+- `--status` dört satır; `--renew-before 30` no-op ve **10 dosya sha256 sabit**; CA 3650 / üç set 397.
+- Yüksüz tam koşu **297/297**, exit 0 (INC-51 tekrarı sonrası; bkz. projectstatus).
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon sayısı | |
-| Düzeltme turu sayısı | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon sayısı | 2 (health legacy, servis-token http, kopya, dört satır) |
+| Düzeltme turu sayısı | 0 (ajan teslimi doğrudan; lead yalnız doğrulama) |
+| Bulgu gerçek/gürültü | 3 gerçek sapma (health, servis-token, kopya), 1 belge genişlemesi |
+| Regresyon | 0 (297/297, 4 smoke PASS) |
+| Kaçan hata | 0 (https/CA negatifleri + canlı smoke'larla kapatıldı) |

@@ -50,33 +50,37 @@ GRPC_CERT_PASSWORD='<parola>' ./scripts/gen-dev-certs.sh      # deploy/certs/{ca
   ayrı mount noktası kullanın (ör. `/wrong-ca/ca.crt`) ve `Payment__CaPath`'ı ona çevirin.
 
 ### P10: sertifika rotasyonu (durum + eşikli yenileme)
-Sunucu sertifikaları 397 gün. Süre dolduğunda Availability/Payment **healthy görünür** ama TLS el sıkışması
-başarısız olur (Booking tarafında 503). P10 bunu görünür ve kademeli yapar:
+Sunucu sertifikaları 397 gün (availability, payment, keycloak). Süre dolduğunda Availability/Payment
+**healthy görünür** ama TLS el sıkışması başarısız olur (Booking tarafında 503); Keycloak 8443 ise
+el sıkışmayı reddeder. P10 bunu görünür ve kademeli yapar:
 
 ```bash
-# 1) Durum (salt okunur; CN, notAfter, kalan gün). GRPC_CERT_PASSWORD gerekir: PFX bu parolayla doğrulanır.
+# 1) Durum (salt okunur; CN, notAfter, kalan gün). GRPC_CERT_PASSWORD gerekir: PFX'ler bu parolayla doğrulanır.
 GRPC_CERT_PASSWORD='<.env değeri>' ./scripts/gen-dev-certs.sh --status
 
 # 2) Eşikli yenileme: yalnız kalan günü <= 30 (varsayılan) olan SUNUCU setleri yenilenir; CA'ya dokunulmaz.
 GRPC_CERT_PASSWORD='<.env değeri>' ./scripts/gen-dev-certs.sh --renew-before 30
 
-# 3) Çıktının son satırındaki restart (Kestrel PFX'i açılışta yükler):
-docker compose -f deploy/compose/compose.yaml --profile single up -d --force-recreate availability payment
+# 3) Çıktının son satırındaki restart (Kestrel PFX'i / Keycloak PEM'i açılışta yükler):
+docker compose -f deploy/compose/compose.yaml --profile single up -d --force-recreate <yenilenen setler>
 ```
 
 - Yenileme yoksa `yenileme gerekmiyor (eşik: N gün)` der, hiçbir dosyaya dokunmaz (idempotent), çıkış 0.
   `--renew-before 0` yalnız süresi geçmişleri yeniler; tam eşik (`<=`) yenilenir.
 - CA'nın kalan günü de eşiğin altındaysa `UYARI ... --force` yazar; CA'yı **kendiliğinden yenilemez**.
-  Planlı CA rotasyonu: `--force` (CA + iki set) → `up -d --force-recreate availability payment booking`
-  (Booking `/certs/ca.crt`'yi yeniden okumalı). CA süresi **dolmuşsa** `--renew-before` yalnız uyarır;
-  yenilenen zincir geçersiz olacağı için mutlaka `--force` kullanın.
+  Planlı CA rotasyonu: `--force` (CA + üç set) →
+  `up -d --force-recreate booking payment availability keycloak web`
+  (Booking/Payment/Availability `/certs/ca.crt`'yi, web `NODE_EXTRA_CA_CERTS`'i, Keycloak PEM'i yeniden okur).
+  CA süresi **dolmuşsa** `--renew-before` yalnız uyarır; yenilenen zincir geçersiz olacağı için mutlaka
+  `--force` kullanın.
 - Doğrulama: `payment` için `echo | openssl s_client -connect 10.200.0.2:5083 -CAfile deploy/certs/ca.crt
   2>/dev/null | openssl x509 -noout -serial` → `deploy/certs/payment.crt` serial'i ile aynı olmalı
   (10.200.0.2 IP SAN'ında).
   `availability` host'a yayınlanmadığı için yalnız ağ içinden doğrulanır:
   `docker exec kirala-availability-1 sh -c 'echo | openssl s_client -connect availability:8081 -servername availability -CAfile /certs/ca.crt 2>/dev/null | openssl x509 -noout -serial'`;
   ya da `booking-smoke` PASS.
-- `--status` eksik dosyada `yok/eksik`, bozukta `bozuk` yazar; her durumda çıkış 0 (bilgilendirici).
+- `--status` dört satır yazar (CA + availability + payment + keycloak); eksik dosyada `yok/eksik`,
+  bozukta `bozuk`; her durumda çıkış 0 (bilgilendirici).
 - Dev/test seam'leri (üretimde kullanılmaz): `CERTS_DIR` (varsayılan `deploy/certs`), `CERT_DAYS`
   (varsayılan 397; **açıkça verilirse CA da** o günle üretilir — varsayılanda CA 3650).
 - Sınır: set dosya dosya `mv` ile taşınır (her dosya atomik, setin tamamı tek işlem değil); süreç tam ortada
@@ -88,7 +92,7 @@ docker compose -f deploy/compose/compose.yaml --profile single up -d --force-rec
 Bu dosya `keycloak-smoke.sh` tarafından `PUT /admin/realms/kirala` ile uygulanır (ek araç yok):
 
 ```bash
-KC_URL=http://10.200.0.2:8081 KC_ADMIN_PASSWORD=change_me ./scripts/keycloak-smoke.sh
+KC_URL=https://10.200.0.2:8443 KC_ADMIN_PASSWORD=change_me CA_FILE=deploy/certs/ca.crt ./scripts/keycloak-smoke.sh
 ```
 
 - **Rotasyon:** her refresh yeni refresh token üretir; eskisi geçersizdir. Eski token yeniden kullanılırsa
@@ -101,6 +105,30 @@ KC_URL=http://10.200.0.2:8081 KC_ADMIN_PASSWORD=change_me ./scripts/keycloak-smo
 - **Geçiş notu:** realm ayarları mevcut oturumları etkiler; dev'de bir kez yeniden login gerekebilir.
 - **Doğrulama:** `scripts/auth-smoke.sh` P11 adımları (realm GET, `exp-iat=300`, rotasyon replay, logout-sonrası
   refresh, iki paralel istek → 201/201 + tek yeni rt çerezi) ve `keycloak-smoke.sh` PASS.
+
+### P12-A: Keycloak HTTPS + iç JWKS güveni
+Keycloak artık **HTTPS 8443**'te (dev CA ile imzalı PEM); 8081 yalnız konteyner içi backchannel/health için
+açık, **host'a yayınlanmaz**. `iss`, login formu ve tarayıcı yönlendirmeleri `https://10.200.0.2:8443` kullanır.
+Sertifika üçüncü set olarak `gen-dev-certs.sh` ile üretilir (`keycloak.key/crt`, SAN `keycloak`, `localhost`,
+`10.200.0.2`; PFX yok):
+
+```bash
+GRPC_CERT_PASSWORD='<.env değeri>' ./scripts/gen-dev-certs.sh --status   # CA + availability + payment + keycloak
+GRPC_CERT_PASSWORD='<.env değeri>' ./scripts/gen-dev-certs.sh            # eksik keycloak setini üretir
+```
+
+- Booking/Payment/Availability JWT doğrulaması JWKS'i **https://keycloak:8443** + yalnız dev CA
+  (`Auth__CaPath=/certs/ca.crt`) üzerinden yapar; CA yok/yanlışsa doğrulama başarısız olur, insecure'e düşmez
+  (log: `auth.tls.ca_missing|ca_invalid|handshake_failed`).
+- BFF iç token/JWKS çağrıları `https://keycloak:8443`; web `NODE_EXTRA_CA_CERTS=/certs/ca.crt` okur.
+  Tarayıcı 8443'e gider; sertifika dev CA ile imzalı olduğu için tarayıcıda **CA'ya güven** (veya bir kez uyarıyı geç).
+- Smoke'lar CA ister: `CA_FILE=deploy/certs/ca.crt` (`-k` yok):
+  `keycloak-smoke`, `auth-smoke`, `booking-smoke`, `payment-smoke`.
+- **Health sapması (Keycloak 26.0):** HTTPS açıkken management arayüzü de HTTPS 9000'e döner; imajda
+  curl/openssl yok. Bu yüzden `KC_LEGACY_OBSERVABILITY_INTERFACE=true` + healthcheck `127.0.0.1:8081/health/ready`.
+  Keycloak 26.6+ ile `KC_HTTP_MANAGEMENT_SCHEME=http` ve legacy bayrak kaldırılmalı (borç #48).
+- **Kalan (P12-B):** nginx :443, `AUTH_URL` https, redirect URI'lar, `Secure` çerez. Ayrıca servis-token
+  endpoint'i hâlâ `http://keycloak:8081` (iç ağ; borç #49).
 
 > **İmaj derleme (INC-27/28):** Docker Desktop köprü ağında dış DNS yok; `docker compose build`
 > BuildKit entitlement istediği için çalışmaz. İmajları host ağıyla derleyip etiketleyin:

@@ -10,8 +10,12 @@
   köklerine güvenilmez. `UnsafeUseInsecureChannelCallCredentials` yalnız in-process test kanalında.
   **P8-B (borç #41 kapandı):** Booking → Payment da TLS'tir (`payment` sertifikası, aynı dev CA);
   istemci yalnız CA'ya güvenir, cleartext istek TLS hatası alır. `payment-smoke` `CA_FILE` olmadan çalışmaz (`-k` yok).
-  **Açık (borç #42):** tarayıcı edge'i (nginx 8080 / Keycloak 8081) ve Payment→Keycloak JWKS çağrıları hâlâ HTTP;
-  P8-C'de TLS'e alınacak.
+  **P12-A (borç #42'nin ilk yarısı):** Keycloak artık **HTTPS 8443** (dev CA ile imzalı PEM); 8081 yalnız
+  konteyner içi (host'a kapalı). Booking/Payment/Availability JWKS/discovery'yi `https://keycloak:8443` +
+  yalnız dev CA (`Auth__CaPath`) ile çeker; BFF iç token/JWKS çağrıları https + `NODE_EXTRA_CA_CERTS`.
+  CA yok/yanlışsa doğrulama başarısız olur, insecure'e düşmez (log: `auth.tls.*`).
+  **Açık (P12-B):** tarayıcı edge'i hâlâ HTTP (nginx 8080); `AUTH_URL` https, redirect URI'lar ve `Secure`
+  çerez P12-B'de. Servis-token endpoint'i iç ağda http (borç #49); Keycloak health legacy bayrağı (borç #48).
   **Token ömrü ve iptal (P11, borç #38 kapandı):** access token **300 sn** (`exp-iat`, realm'de explicit);
   refresh token **tek kullanımlık rotasyon** (`revokeRefreshToken=true`, `refreshTokenMaxReuse=0`) — eski
   token replay'i `invalid_grant` ve oturum iptali üretir. BFF refresh'i **tek uçuş** (aynı tokenla paralel
@@ -39,7 +43,7 @@
 | Fiyat manipülasyonu | Fiyat istemciden alınmaz |
 | Webhook sahteciliği | HMAC + timestamp + replay penceresi |
 | İç çağrı sahteciliği | client-credentials + hedef audience + `service` rolü (P6-C1); Catalog/Search okuma bilinçli anonim |
-| İç ağda dinleme (gRPC) | TLS + özel dev CA, sertifika doğrulaması zorunlu (P8-A); eşikli yenileme (P10) |
+| İç ağda dinleme (gRPC) | TLS + özel dev CA, sertifika doğrulaması zorunlu (P8-A); eşikli yenileme (P10); JWKS https (P12-A) |
 | Çift ödeme | Idempotency-Key + UNIQUE |
 | Aşırı istek | Nginx + servis kotası (429 + retry-after) |
 | Sır sızıntısı | user-secrets/env; repoda anahtar yok |

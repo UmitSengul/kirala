@@ -67,6 +67,9 @@ sertifikalarını yeniler (CA korunur), yenileme sonrası restart gerektiğini s
   CA 3650 / sunucu 397 değişmedi); `--renew-before` eksik/bozuk seti de onarır; `--force` ile
   `--status`/`--renew-before` birlikte kullanılamaz (çıkış 2); CA uyarısı `<=` sınırında tetiklenir.
 
+- rev 3 (2026-11-06): `--status`/`--renew-before` artık dördüncü bir seti (`keycloak` PEM, PFX yok) de
+  kapsar (P12-A / spec 0017); AC-1'deki "üç satır" ifadesi genişledi.
+
 ## Definition of Done
 - [x] AC-1…AC-6 kanıtlı; 297 test korunur
 - [x] `--status`/`--renew-before`/`CERTS_DIR`/`CERT_DAYS` yardım metninde
