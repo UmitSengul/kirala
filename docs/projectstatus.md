@@ -494,7 +494,7 @@
 | 52 | Booking→Availability istemci sertifikası yalnız env'den okunuyor (`Mtls__ClientCertPath`) | `appsettings`/JSON ile verilen sertifika bu çağrı yerinde okunmaz | Booking `Program.cs` kapsama alınınca IConfiguration'a geçir |
 | 53 | Keycloak dev-file deposu kalıcı değil: container **yeniden oluşturulunca** H2 sıfırlanıyordu | **Kapandı (P15)**: `KC_DB=postgres` (keycloak DB/rolü) + realm JSON'da sabit kullanıcı ID'leri ve dev parolası; recreate/down-up/DB reset sonrası giriş ve rezervasyon sahipliği korunuyor | Kalan: üretim realm yönetimi ve istemci secret'larının otomatik rotasyonu (borç #37) |
 | 55 | BFF üç JWT'yi çerezde taşıyor (`kirala.at/id/rt`); callback yanıt başlığı ~4 KB ve nginx tamponuna yakın | INC-55: tampon 16k'ya çıkarıldı ama sınır hâlâ tavana bağlı; daha büyük token (fazla rol/grup/claim) yine 502 üretebilir | P15+: sunucu tarafı oturum (Redis) veya `kirala.id` çerezini kaldırıp yalnız `at`+`rt` tutmak; çerez boyutu için AC |
-| 54 | P14 paketindeki düz `docker build -t kirala-booking .` bu repoda çalışmıyor (Dockerfile servis dizininde) | Yalnız paket metni; runbook'taki doğru komutlar geçerli | Paket şablonunda imaj komutunu `-f src/.../Dockerfile` biçiminde ver |
+| 54 | P14 paketindeki düz `docker build -t kirala-booking .` bu repoda çalışmıyor (Dockerfile servis dizininde) | **Kapandı (2026-11-06)**: `docs/agent-brief.md` §3.1 "İmaj derleme" — doğru `-f src/.../Dockerfile` biçimi, `--network=host` ve `frontend` bağlamı yazılı; paketler artık bu bölüme işaret eder | — |
 
 ---
 
