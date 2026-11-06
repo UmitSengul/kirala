@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# P5-A Payment smoke (paket §5). Compose "payment" servisi ayaktayken koşulur.
+# P5-A/P8-B Payment smoke (paket §5). Compose "payment" servisi ayaktayken koşulur.
 #
 #   docker compose -f deploy/compose/compose.yaml --profile single up -d --build
 #   docker compose -f deploy/compose/compose.yaml ps          # payment healthy olmalı
-#   KC_ADMIN_PASSWORD=change_me scripts/payment-smoke.sh
+#   KC_ADMIN_PASSWORD=change_me CA_FILE=deploy/certs/ca.crt scripts/payment-smoke.sh
+#
+# P8-B: Payment 8080 yalnız HTTPS. BASE_URL https ise CA_FILE **zorunludur** (public dev CA'sı;
+# deploy/certs/ca.crt); tüm Payment çağrıları --cacert ile doğrulanır. -k / insecure yasaktır.
+# Keycloak çağrıları P8-C'ye kadar HTTP kalır; CA_FILE onlara uygulanmaz.
 #
 # P6-C1: Payment iş uçları servis token'ı ister (aud=payment-api, rol=service). Betik
 # `booking-payment` istemcisiyle client_credentials token'ı alır; secret repoda yoktur,
@@ -17,7 +21,8 @@
 # NOT: docker sandbox'ta yok; bu betik lead tarafından desktop'ta koşulacak.
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-http://localhost:5083}"
+BASE_URL="${BASE_URL:-https://localhost:5083}"
+CA_FILE="${CA_FILE:-}"
 KC_URL="${KC_URL:-http://10.200.0.2:8081}"
 KC_REALM="${KC_REALM:-kirala}"
 KC_CLIENT_ID="${KC_CLIENT_ID:-booking-payment}"
@@ -26,6 +31,32 @@ KC_ADMIN_PASSWORD="${KC_ADMIN_PASSWORD:-admin}"
 BOOKING_PAYMENT_SECRET="${BOOKING_PAYMENT_SECRET:-}"
 
 command -v jq >/dev/null 2>&1 || { echo "FAIL: jq gerekli" >&2; exit 1; }
+
+# P8-B: https'te CA doğrulaması zorunlu; `-k` yok. http:// yalnız negatif test/geri uyum içindir.
+use_ca=0
+case "$BASE_URL" in
+  https://*)
+    [[ -n "$CA_FILE" ]] || { echo "FAIL: CA_FILE gerekli: https ($BASE_URL)" >&2; exit 1; }
+    [[ -r "$CA_FILE" ]] || { echo "FAIL: CA_FILE okunamıyor: $CA_FILE" >&2; exit 1; }
+    use_ca=1
+    ;;
+  http://*)
+    ;;
+  *)
+    echo "FAIL: BASE_URL http:// veya https:// olmalı: $BASE_URL" >&2
+    exit 1
+    ;;
+esac
+
+# Yalnız Payment çağrıları TLS doğrulamalıdır; Keycloak (P8-C'ye kadar HTTP) curl ile kalır.
+# Dizi yerine bayrak: eski bash sürümlerinde boş dizi + `set -u` sorun çıkarmasın.
+payment_curl() {
+  if [[ "$use_ca" -eq 1 ]]; then
+    curl -sS --cacert "$CA_FILE" "$@"
+  else
+    curl -sS "$@"
+  fi
+}
 
 new_uuid() {
   if command -v uuidgen >/dev/null 2>&1; then
@@ -66,7 +97,7 @@ assert_status() {
 call() {
   local name="$1"
   shift
-  curl -sS -o "$TMP_DIR/$name.json" -w '%{http_code}' \
+  payment_curl -o "$TMP_DIR/$name.json" -w '%{http_code}' \
     -H "Authorization: Bearer $ACCESS_TOKEN" "$@"
 }
 
@@ -124,7 +155,7 @@ ACCESS_TOKEN="$(jq -r '.access_token // empty' <<<"$token_resp")"
 echo "ok  token                       client_credentials ($KC_CLIENT_ID)"
 
 # AC-20/AC-27: tokensız iş ucu 401 auth.unauthenticated + WWW-Authenticate.
-unauth_status="$(curl -sS -o "$TMP_DIR/unauthenticated.json" -w '%{http_code}' \
+unauth_status="$(payment_curl -o "$TMP_DIR/unauthenticated.json" -w '%{http_code}' \
   -D "$TMP_DIR/unauthenticated.headers" \
   -X POST "$BASE_URL/api/payments/authorize" \
   -H 'Content-Type: application/json' \
@@ -138,7 +169,7 @@ grep -qi '^www-authenticate: Bearer' "$TMP_DIR/unauthenticated.headers" \
   || fail "tokensız authorize: WWW-Authenticate: Bearer yok"
 echo "ok  token'sız authorize         401 auth.unauthenticated + WWW-Authenticate"
 
-health_status="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/health")"
+health_status="$(payment_curl -o /dev/null -w '%{http_code}' "$BASE_URL/health")"
 assert_status 200 "$health_status" "health" "-"
 echo "ok  health                 200"
 

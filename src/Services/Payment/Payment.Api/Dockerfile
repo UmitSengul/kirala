@@ -17,7 +17,9 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app ./
 
-ENV ASPNETCORE_URLS=http://+:8080 \
+# P8-B (D-P8B-2): iç API yalnız HTTPS dinler; PFX yolu/parolası compose'dan env ile gelir.
+# Sertifika verilmezse Kestrel başlamaz (fail-closed), cleartext'e düşmez.
+ENV ASPNETCORE_URLS=https://+:8080 \
     ASPNETCORE_ENVIRONMENT=Production \
     DOTNET_NOLOGO=1
 
