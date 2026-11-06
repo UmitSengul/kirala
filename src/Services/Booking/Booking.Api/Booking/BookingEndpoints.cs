@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Kirala.Auth;
 
@@ -24,6 +25,7 @@ public static class BookingEndpoints
     public static IEndpointRouteBuilder MapBookingEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapPost("/api/bookings", CreateBooking).RequireAuthorization(AuthPolicies.Customer);
+        app.MapGet("/api/bookings", ListBookings).RequireAuthorization(AuthPolicies.Customer);
         app.MapGet("/api/bookings/{id}", GetBooking).RequireAuthorization();
         app.MapPost("/api/bookings/{id}/cancel", CancelBooking).RequireAuthorization();
         return app;
@@ -83,6 +85,32 @@ public static class BookingEndpoints
         return creation.Replayed
             ? Results.Ok(response)
             : Results.Created($"/api/bookings/{creation.Booking.Id}", response);
+    }
+
+    /// <summary>
+    /// AC-1…AC-4 (P14): çağıranın kendi rezervasyonları, yeniden eskiye. <c>limit</c> yoksa 50;
+    /// 1…100 dışı/geçersiz değer <c>request.invalid</c> (sessiz kırpma yok).
+    /// </summary>
+    private static async Task<IResult> ListBookings(
+        HttpContext context,
+        BookingService service,
+        CancellationToken cancellationToken)
+    {
+        var principalError = ReadPrincipal(context, out var customerId);
+        if (principalError is not null)
+        {
+            return principalError;
+        }
+
+        var limitError = ReadLimit(context.Request, out var limit);
+        if (limitError is not null)
+        {
+            return limitError;
+        }
+
+        var bookings = await service.ListAsync(customerId, limit, cancellationToken);
+
+        return Results.Ok(bookings.Select(BookingResponse.From).ToArray());
     }
 
     private static async Task<IResult> GetBooking(
@@ -162,6 +190,30 @@ public static class BookingEndpoints
         return Guid.TryParse(subject, out customerId) && customerId != Guid.Empty
             ? null
             : Problems.FromCode(AuthErrors.InvalidPrincipal, context);
+    }
+
+    /// <summary>
+    /// D-P14-2: <c>limit</c> yoksa 50; varsa tam olarak bir değer ve 1…100 aralığında olmalı.
+    /// Kültürden bağımsız <c>int.TryParse</c> (invariant).
+    /// </summary>
+    private static IResult? ReadLimit(HttpRequest request, out int limit)
+    {
+        limit = 50;
+
+        if (!request.Query.TryGetValue("limit", out var values))
+        {
+            return null;
+        }
+
+        if (values.Count != 1
+            || !int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            || parsed is < 1 or > 100)
+        {
+            return Problems.RequestInvalid("limit", "invalid");
+        }
+
+        limit = parsed;
+        return null;
     }
 
     private static IResult? ReadIdempotencyKey(HttpRequest request, out Guid idempotencyKey)

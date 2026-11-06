@@ -94,6 +94,30 @@
       "lateReturned": "Late return"
     }
   },
+  "bookings": {
+    "title": "My bookings",
+    "empty": "You have not booked any gear yet.",
+    "cancel": "Cancel booking",
+    "cancelling": "Cancelling…",
+    "cancelled": "Cancelled",
+    "error": "Bookings could not be loaded. Please try again.",
+    "cancelError": "Cancellation failed. Please try again.",
+    "retry": "Try again",
+    "sessionExpired": "Your session expired. Please sign in again.",
+    "signIn": "Sign in",
+    "signInPrompt": "Sign in to see your bookings.",
+    "itemFallback": "Item",
+    "status": {
+      "pendingPayment": "Pending payment",
+      "confirmed": "Confirmed",
+      "pickedUp": "Picked up",
+      "returned": "Returned",
+      "completed": "Completed",
+      "cancelled": "Cancelled",
+      "expired": "Expired",
+      "lateReturned": "Late return"
+    }
+  },
   "states": {
     "emptyTitle": "No gear yet",
     "emptyText": "Try another city or date range.",

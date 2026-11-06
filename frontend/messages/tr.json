@@ -94,6 +94,30 @@
       "lateReturned": "Geç iade"
     }
   },
+  "bookings": {
+    "title": "Rezervasyonlarım",
+    "empty": "Henüz bir rezervasyonun yok.",
+    "cancel": "Rezervasyonu iptal et",
+    "cancelling": "İptal ediliyor…",
+    "cancelled": "İptal edildi",
+    "error": "Rezervasyonlar yüklenemedi. Lütfen tekrar dene.",
+    "cancelError": "İptal başarısız. Lütfen tekrar dene.",
+    "retry": "Tekrar dene",
+    "sessionExpired": "Oturumunun süresi doldu. Lütfen tekrar giriş yap.",
+    "signIn": "Giriş yap",
+    "signInPrompt": "Rezervasyonlarını görmek için giriş yap.",
+    "itemFallback": "Ürün",
+    "status": {
+      "pendingPayment": "Ödeme bekliyor",
+      "confirmed": "Onaylandı",
+      "pickedUp": "Teslim alındı",
+      "returned": "İade edildi",
+      "completed": "Tamamlandı",
+      "cancelled": "İptal edildi",
+      "expired": "Süresi doldu",
+      "lateReturned": "Geç iade"
+    }
+  },
   "states": {
     "emptyTitle": "Henüz ekipman yok",
     "emptyText": "Başka bir şehir veya tarih aralığı dene.",
