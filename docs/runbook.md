@@ -127,8 +127,30 @@ GRPC_CERT_PASSWORD='<.env değeri>' ./scripts/gen-dev-certs.sh            # eksi
 - **Health sapması (Keycloak 26.0):** HTTPS açıkken management arayüzü de HTTPS 9000'e döner; imajda
   curl/openssl yok. Bu yüzden `KC_LEGACY_OBSERVABILITY_INTERFACE=true` + healthcheck `127.0.0.1:8081/health/ready`.
   Keycloak 26.6+ ile `KC_HTTP_MANAGEMENT_SCHEME=http` ve legacy bayrak kaldırılmalı (borç #48).
-- **Kalan (P12-B):** nginx :443, `AUTH_URL` https, redirect URI'lar, `Secure` çerez. Ayrıca servis-token
-  endpoint'i hâlâ `http://keycloak:8081` (iç ağ; borç #49).
+- **P12-B tamamlandı:** nginx :443 + `AUTH_URL` https + redirect URI'lar + `Secure` çerez (aşağıda).
+  Servis-token endpoint'i hâlâ `http://keycloak:8081` (iç ağ; borç #49); Keycloak health legacy bayrağı (borç #48).
+
+### P12-B: tarayıcı edge TLS (nginx :443)
+Tarayıcı artık **https://10.200.0.2** (443). nginx TLS'i sonlandırır (TLS1.2/1.3, `web.crt/web.key`); web
+konteyneri iç ağda HTTP kalır. `http://10.200.0.2:8080` yalnız `/healthz` 200 döner, diğer yollar **301** https.
+
+```bash
+GRPC_CERT_PASSWORD='<.env değeri>' ./scripts/gen-dev-certs.sh --status   # CA + availability + payment + keycloak + web
+GRPC_CERT_PASSWORD='<.env değeri>' ./scripts/gen-dev-certs.sh            # eksik web setini üretir
+docker compose -f deploy/compose/compose.yaml --profile single up -d --force-recreate nginx web
+```
+
+- `AUTH_URL=https://10.200.0.2`; BFF `cookieSecure` şemadan türediği için çerezler `Secure` olur.
+  Keycloak `kirala-web` redirect URI'ları ve `post.logout.redirect.uris` https içerir.
+- **Tarayıcı:** dev CA'ya güvenin (yoksa sertifika uyarısı). Eski `:8080` yer imleri tek 301 ile https'e geçer;
+  `Secure` çerez http üzerinden gönderilmez (normal).
+- Smoke'lar https web + CA ister: `CA_FILE=deploy/certs/ca.crt WEB_URL=https://10.200.0.2
+  BOOKING_URL=http://10.200.0.2:5082 KC_ADMIN_PASSWORD=change_me ./scripts/auth-smoke.sh`;
+  `keycloak-smoke`/`booking-smoke`/`payment-smoke` P12-A komutlarıyla PASS.
+- HSTS **yok** (dev; IP + özel CA). Yeni Keycloak istemci alanları için `keycloak-smoke` artık
+  `kirala-web`'i JSON'dan senkronlar (INC-52); başka istemci alanları değişirse GET ile doğrulayın.
+- Hata ayıklama: `curl -I --cacert deploy/certs/ca.crt https://10.200.0.2/` → 307 `/en`; `http://…:8080/`
+  → 301; nginx loglarında TLS/izin hatası yok.
 
 > **İmaj derleme (INC-27/28):** Docker Desktop köprü ağında dış DNS yok; `docker compose build`
 > BuildKit entitlement istediği için çalışmaz. İmajları host ağıyla derleyip etiketleyin:

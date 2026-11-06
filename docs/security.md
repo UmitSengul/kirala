@@ -14,8 +14,11 @@
   konteyner içi (host'a kapalı). Booking/Payment/Availability JWKS/discovery'yi `https://keycloak:8443` +
   yalnız dev CA (`Auth__CaPath`) ile çeker; BFF iç token/JWKS çağrıları https + `NODE_EXTRA_CA_CERTS`.
   CA yok/yanlışsa doğrulama başarısız olur, insecure'e düşmez (log: `auth.tls.*`).
-  **Açık (P12-B):** tarayıcı edge'i hâlâ HTTP (nginx 8080); `AUTH_URL` https, redirect URI'lar ve `Secure`
-  çerez P12-B'de. Servis-token endpoint'i iç ağda http (borç #49); Keycloak health legacy bayrağı (borç #48).
+  **P12-B (borç #42 kapandı):** tarayıcı edge'i **https** — nginx `:443` TLS'i sonlandırır (TLS1.2/1.3),
+  `:8080` yalnız `/healthz` + https **301**. `AUTH_URL=https://10.200.0.2`; oturum çerezleri
+  `Secure; HttpOnly; SameSite=Lax`, CSRF `Origin` https, Keycloak redirect/post-logout URI'ları https.
+  HSTS bilinçli yok (dev, IP + özel CA). **Kalan:** servis-token endpoint'i iç ağda http (borç #49);
+  Keycloak health legacy bayrağı (borç #48); gerçek alan adı/LE sertifikası üretim işi.
   **Token ömrü ve iptal (P11, borç #38 kapandı):** access token **300 sn** (`exp-iat`, realm'de explicit);
   refresh token **tek kullanımlık rotasyon** (`revokeRefreshToken=true`, `refreshTokenMaxReuse=0`) — eski
   token replay'i `invalid_grant` ve oturum iptali üretir. BFF refresh'i **tek uçuş** (aynı tokenla paralel
