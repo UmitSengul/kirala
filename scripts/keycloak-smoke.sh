@@ -194,9 +194,11 @@ else
 fi
 
 # Secret yalnız env'den; verilmezse mevcut secret korunur (ekrana yazılmaz).
+# INC-48: Keycloak'ta `PUT /clients/{id}/client-secret` diye bir uç YOKTUR (404 döner).
+# Belirli bir secret'ı yazmanın yolu client temsilini kısmi güncellemektir (`PUT /clients/{id}` + `secret`).
 if [[ -n "${KEYCLOAK_BOOKING_PAYMENT_SECRET:-}" ]]; then
-  secret_body="$(jq -cn --arg v "$KEYCLOAK_BOOKING_PAYMENT_SECRET" '{type: "secret", value: $v}')"
-  req PUT "/admin/realms/$REALM/clients/$booking_client_uuid/client-secret" "$secret_body"
+  secret_body="$(jq -cn --arg v "$KEYCLOAK_BOOKING_PAYMENT_SECRET" '{secret: $v}')"
+  req PUT "/admin/realms/$REALM/clients/$booking_client_uuid" "$secret_body"
   [[ "$status" == "204" ]] || die "booking-payment secret ayarlanamadı (HTTP $status): $(last_error)"
   ok "istemci secret'ı env'den ayarlandı: booking-payment"
 else
