@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Booking.Api.Auth.Client;
 using Booking.Api.Booking.Ports;
 using Microsoft.Extensions.Logging;
 
@@ -75,6 +76,14 @@ public sealed class PaymentHttpClient(HttpClient httpClient, ILogger<PaymentHttp
             logger.LogWarning("payment.authorize zaman aşımı: booking={BookingId}", bookingId);
             return new PaymentOutcome.Unavailable();
         }
+        catch (ServiceTokenUnavailableException exception)
+        {
+            logger.LogWarning(
+                exception,
+                "auth.token_unavailable operation=authorize booking={BookingId}",
+                bookingId);
+            return new PaymentOutcome.Unavailable();
+        }
         catch (HttpRequestException exception)
         {
             logger.LogWarning(
@@ -127,6 +136,14 @@ public sealed class PaymentHttpClient(HttpClient httpClient, ILogger<PaymentHttp
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("payment.capture zaman aşımı: payment={PaymentId}", paymentId);
+            return new CaptureOutcome.Unavailable();
+        }
+        catch (ServiceTokenUnavailableException exception)
+        {
+            logger.LogWarning(
+                exception,
+                "auth.token_unavailable operation=capture payment={PaymentId}",
+                paymentId);
             return new CaptureOutcome.Unavailable();
         }
         catch (HttpRequestException exception)
@@ -192,6 +209,14 @@ public sealed class PaymentHttpClient(HttpClient httpClient, ILogger<PaymentHttp
             logger.LogWarning("payment.refund zaman aşımı: payment={PaymentId}", paymentId);
             return new RefundOutcome.Unavailable();
         }
+        catch (ServiceTokenUnavailableException exception)
+        {
+            logger.LogWarning(
+                exception,
+                "auth.token_unavailable operation=refund payment={PaymentId}",
+                paymentId);
+            return new RefundOutcome.Unavailable();
+        }
         catch (HttpRequestException exception)
         {
             logger.LogWarning(exception, "payment.refund erişilemedi: payment={PaymentId}", paymentId);
@@ -238,6 +263,14 @@ public sealed class PaymentHttpClient(HttpClient httpClient, ILogger<PaymentHttp
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogWarning("payment.void zaman aşımı: payment={PaymentId}", paymentId);
+            return new VoidOutcome.Unavailable();
+        }
+        catch (ServiceTokenUnavailableException exception)
+        {
+            logger.LogWarning(
+                exception,
+                "auth.token_unavailable operation=void payment={PaymentId}",
+                paymentId);
             return new VoidOutcome.Unavailable();
         }
         catch (HttpRequestException exception)
