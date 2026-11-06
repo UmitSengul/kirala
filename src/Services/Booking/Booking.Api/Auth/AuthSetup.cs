@@ -54,7 +54,9 @@ public static class AuthSetup
         var parameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
-            ValidIssuer = auth.Issuer,
+            // D-P6-6 rev 3: iç issuer (konteyner) ve dış issuer (tarayıcı/smoke) aynı realm'in
+            // token'larıdır; imza anahtarları ortaktır, yalnız `iss` metni farklıdır.
+            ValidIssuers = auth.Issuers,
             ValidateAudience = true,
             ValidAudience = auth.Audience,
             ValidateLifetime = true,

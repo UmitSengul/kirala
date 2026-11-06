@@ -4,6 +4,7 @@ using Booking.Api.Booking;
 using Booking.Tests.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace Booking.Tests;
 
@@ -356,6 +357,40 @@ public class AuthTests(BookingFixture fixture)
 
         Assert.Equal(subject, stored.CustomerId);
         Assert.NotNull(stored.HoldId);
+    }
+
+    /// <summary>
+    /// D-P6-6 rev 3: iki issuer kabul edilir — iç adres (JWKS) ve dış adres (tarayıcı/smoke).
+    /// Aynı realm'in imza anahtarları ortaktır; yalnız <c>iss</c> metni farklıdır.
+    /// </summary>
+    [Fact]
+    public async Task AC_2_ikinci_issuer_kabul()
+    {
+        const string externalIssuer = "http://10.200.0.2:8081/realms/kirala";
+
+        var catalog = new FakeCatalog();
+        var availability = new FakeAvailability();
+        var payment = new FakePayment();
+        var itemId = catalog.AddItem();
+        var subject = Guid.NewGuid();
+        var start = BookingFixture.Now.AddHours(1);
+
+        using var factory = NewFactory(catalog, availability, payment)
+            .WithWebHostBuilder(builder => builder.ConfigureAppConfiguration((_, configuration) =>
+                configuration.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Auth:Issuers:0"] = TestTokens.Issuer,
+                    ["Auth:Issuers:1"] = externalIssuer,
+                })));
+
+        using var client = factory.CreateClient();
+        using var response = await client.SendAsync(BookingHttp.CreateWithToken(
+            "DE",
+            TestTokens.CreateWithIssuer(externalIssuer, subject.ToString(), "customer"),
+            Guid.NewGuid().ToString(),
+            BookingHttp.CreateBody(itemId, start, start.AddHours(2))));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
     private WebApplicationFactory<Program> NewFactory(

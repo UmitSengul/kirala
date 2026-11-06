@@ -5,8 +5,15 @@ public sealed class AuthOptions
 {
     public const string SectionName = "Auth";
 
-    /// <summary>Tek issuer (D-P6-6): <c>http://keycloak:8081/realms/kirala</c>; compose env ile dolar.</summary>
-    public string Issuer { get; init; } = string.Empty;
+    /// <summary>
+    /// Kabul edilen issuer'lar (D-P6-6 rev 3): ilk eleman JWKS/discovery adresidir (iç adres),
+    /// kalanlar yalnız <c>iss</c> doğrulaması içindir (tarayıcı/smoke dış adresi). Tek elemanlı
+    /// yapılandırma (<c>Auth:Issuer</c>) geriye dönük uyumludur.
+    /// </summary>
+    public IReadOnlyList<string> Issuers { get; init; } = [];
+
+    /// <summary>JWKS/discovery için birincil issuer (ilk eleman).</summary>
+    public string Issuer => Issuers.Count > 0 ? Issuers[0] : string.Empty;
 
     /// <summary>Keycloak access token <c>aud</c> değeri.</summary>
     public string Audience { get; init; } = string.Empty;
@@ -22,9 +29,22 @@ public sealed class AuthOptions
     {
         var section = configuration.GetSection(SectionName);
 
+        var issuers = section.GetSection("Issuers").GetChildren()
+            .Select(child => child.Value?.Trim() ?? string.Empty)
+            .Where(value => value.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        // Geriye dönük: Auth:Issuer tek değer olarak verilebilir (appsettings, test host'ları).
+        var single = section["Issuer"]?.Trim();
+        if (issuers.Count == 0 && !string.IsNullOrEmpty(single))
+        {
+            issuers.Add(single);
+        }
+
         var options = new AuthOptions
         {
-            Issuer = section["Issuer"]?.Trim() ?? string.Empty,
+            Issuers = issuers,
             Audience = section["Audience"]?.Trim() ?? string.Empty,
             TestSigningKeyPem = section["TestSigningKeyPem"],
         };
@@ -32,8 +52,8 @@ public sealed class AuthOptions
         if (options.Issuer.Length == 0)
         {
             throw new InvalidOperationException(
-                "Auth:Issuer tanımlı değil. Compose (Auth__Issuer) veya yerel geliştirme için "
-                + "appsettings Auth:Issuer doldurulmalı; JWT doğrulaması issuer olmadan çalışmaz.");
+                "Auth:Issuers (veya Auth:Issuer) tanımlı değil. Compose (Auth__Issuers__0, Auth__Issuers__1) "
+                + "veya yerel geliştirme için appsettings doldurulmalı; JWT doğrulaması issuer olmadan çalışmaz.");
         }
 
         if (options.Audience.Length == 0)
