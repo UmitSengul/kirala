@@ -2,12 +2,15 @@
 # P2-B — kirala realm smoke testi (idempotent kurulum + doğrulama).
 #
 # Kullanım:
-#   KC_URL=http://localhost:8081 \
+#   KC_URL=https://10.200.0.2:8443 \
 #   KC_ADMIN_PASSWORD=... \
+#   CA_FILE=deploy/certs/ca.crt \
 #   ./scripts/keycloak-smoke.sh
 #
 # Ortam değişkenleri:
-#   KC_URL             varsayılan http://localhost:8081
+#   KC_URL             varsayılan https://10.200.0.2:8443 (P12-A: Keycloak HTTPS)
+#   CA_FILE            varsayılan <repo>/deploy/certs/ca.crt; zorunlu, tüm Keycloak
+#                      çağrıları --cacert ile doğrulanır (`-k` yasak)
 #   KC_ADMIN_USER      varsayılan admin
 #   KC_ADMIN_PASSWORD  varsayılan admin (gerçek ortamda env ile geçin)
 #   KC_DEMO_PASSWORD   varsayılan kirala_dev
@@ -28,7 +31,7 @@
 # script çalışma anında admin API'den okur.
 set -euo pipefail
 
-KC_URL="${KC_URL:-http://localhost:8081}"
+KC_URL="${KC_URL:-https://10.200.0.2:8443}"
 KC_ADMIN_USER="${KC_ADMIN_USER:-admin}"
 KC_ADMIN_PASSWORD="${KC_ADMIN_PASSWORD:-admin}"
 KC_DEMO_PASSWORD="${KC_DEMO_PASSWORD:-kirala_dev}"
@@ -36,9 +39,22 @@ KC_DEMO_PASSWORD="${KC_DEMO_PASSWORD:-kirala_dev}"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REALM_FILE="${REALM_FILE:-$ROOT/infra/keycloak/realm-kirala.json}"
 COMPOSE_ENV_FILE="${COMPOSE_ENV_FILE:-$ROOT/deploy/compose/.env}"
+CA_FILE="${CA_FILE:-$ROOT/deploy/certs/ca.crt}"
 BASE="${KC_URL%/}"
 
 [[ -f "$REALM_FILE" ]] || { echo "✗ realm dosyası yok: $REALM_FILE" >&2; exit 1; }
+
+# P12-A (D-P12A-5): Keycloak HTTPS; dev CA zorunlu. Eksik CA'da sessiz düşüş yok, `-k` yasak.
+if [[ ! -r "$CA_FILE" ]]; then
+  echo "✗ CA dosyası okunamıyor: $CA_FILE" >&2
+  echo "  CA_FILE ile dev CA'yı verin (örn. deploy/certs/ca.crt); -k/insecure kullanılmaz." >&2
+  exit 1
+fi
+
+# Tüm Keycloak çağrıları aynı CA ile doğrulanır (P12-A).
+kc_curl() {
+  curl -sS --cacert "$CA_FILE" "$@"
+}
 
 REALM="$(jq -r '.realm' "$REALM_FILE")"
 tmp="$(mktemp -d)"
@@ -145,13 +161,13 @@ req() {
   if [[ -n "$data" ]]; then
     curl_args+=(-H 'Content-Type: application/json' --data-binary "$data")
   fi
-  status="$(curl "${curl_args[@]}" "$BASE$path")" || die "Keycloak'a erişilemedi: $method $path"
+  status="$(kc_curl "${curl_args[@]}" "$BASE$path")" || die "Keycloak'a erişilemedi: $method $path"
 }
 
 ok "hedef: $BASE (realm: $REALM)"
 
 # 1) Admin token (master / admin-cli)
-admin_resp="$(curl -sS -X POST "$BASE/realms/master/protocol/openid-connect/token" \
+admin_resp="$(kc_curl -X POST "$BASE/realms/master/protocol/openid-connect/token" \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   --data-urlencode 'grant_type=password' \
   --data-urlencode 'client_id=admin-cli' \
@@ -334,7 +350,7 @@ ensure_service_client() {
   ok "$client_id: confidential, service account açık, standart/direct flow kapalı"
 
   # Client-credentials + JWT: aud ⊇ <audience>, roles ⊇ service.
-  client_token_resp="$(curl -sS -X POST "$BASE/realms/$REALM/protocol/openid-connect/token" \
+  client_token_resp="$(kc_curl -X POST "$BASE/realms/$REALM/protocol/openid-connect/token" \
     -H 'Content-Type: application/x-www-form-urlencoded' \
     --data-urlencode 'grant_type=client_credentials' \
     --data-urlencode "client_id=$client_id" \
@@ -362,7 +378,7 @@ ensure_service_client booking-availability availability-api KEYCLOAK_BOOKING_AVA
 demo_user="$(jq -r '.users[] | select((.realmRoles // []) | index("customer")) | .username' "$REALM_FILE" | head -1)"
 [[ -n "$demo_user" ]] || die "customer rolüne sahip kullanıcı JSON'da yok"
 
-token_resp="$(curl -sS -X POST "$BASE/realms/$REALM/protocol/openid-connect/token" \
+token_resp="$(kc_curl -X POST "$BASE/realms/$REALM/protocol/openid-connect/token" \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   --data-urlencode 'grant_type=password' \
   --data-urlencode 'client_id=kirala-smoke' \

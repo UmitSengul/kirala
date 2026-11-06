@@ -22,6 +22,13 @@ public sealed class AuthOptions
     public string Audience { get; init; } = string.Empty;
 
     /// <summary>
+    /// P12-A (D-P12A-3): discovery/JWKS hattının güveneceği dev CA PEM yolu (<c>Auth:CaPath</c>).
+    /// Boşsa mevcut davranış korunur (sistem güveni); doluysa yalnız bu CA'ya güvenilir ve
+    /// sistem kökleri devre dışıdır. Test host'ları bu değeri vermez.
+    /// </summary>
+    public string? CaPath { get; init; }
+
+    /// <summary>
     /// Yalnız Development/Testing'de dolu olabilir: test host'unun ürettiği public anahtar (PEM).
     /// Production'da doluysa startup hatası verilir (test anahtarı sızmasın, D-P6-3).
     /// </summary>
@@ -49,6 +56,7 @@ public sealed class AuthOptions
         {
             Issuers = issuers,
             Audience = section["Audience"]?.Trim() ?? string.Empty,
+            CaPath = section["CaPath"]?.Trim(),
             TestSigningKeyPem = section["TestSigningKeyPem"],
         };
 
