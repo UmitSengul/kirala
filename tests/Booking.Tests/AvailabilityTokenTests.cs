@@ -14,15 +14,15 @@ namespace Booking.Tests;
 /// P6-C2 (AC-33): Booking'in <b>gerçek</b> gRPC kanalı (<see cref="AvailabilityGrpcChannel"/>) her
 /// çağrıda <c>authorization: Bearer &lt;token&gt;</c> metadata'sı taşır; token sağlayıcı
 /// <c>Availability</c> istemcisini kullanır. Kanaldan geçen istek TestServer handler'ında gözlenir.
+/// <para>
+/// Host sınıf başına bir kez açılır (migration maliyeti test başına ödenmez).
+/// </para>
 /// </summary>
 [Collection("booking-db")]
-public sealed class AvailabilityTokenTests : IAsyncLifetime
+public sealed class AvailabilityTokenTests(AvailabilityTokenFixture fixture)
+    : IClassFixture<AvailabilityTokenFixture>
 {
-    private AvailabilityTestHost _availability = null!;
-
-    public async Task InitializeAsync() => _availability = await AvailabilityTestHost.StartAsync();
-
-    public async Task DisposeAsync() => await _availability.DisposeAsync();
+    private readonly AvailabilityTestHost _availability = fixture.Host;
 
     [Fact]
     public async Task AC_33_gRPC_metadata_bearer()
@@ -122,4 +122,14 @@ public sealed class AvailabilityTokenTests : IAsyncLifetime
             return base.SendAsync(request, cancellationToken);
         }
     }
+}
+
+/// <summary>AC-33 sınıf fikstürü: gerçek Availability host'u bir kez açılır (migration maliyeti).</summary>
+public sealed class AvailabilityTokenFixture : IAsyncLifetime
+{
+    public AvailabilityTestHost Host { get; private set; } = null!;
+
+    public async Task InitializeAsync() => Host = await AvailabilityTestHost.StartAsync();
+
+    public async Task DisposeAsync() => await Host.DisposeAsync();
 }

@@ -198,6 +198,24 @@ public sealed class AvailabilityAuthTests(AvailabilityFixture fixture) : IAsyncL
         Assert.Equal(StatusCode.PermissionDenied, exception.StatusCode);
     }
 
+    /// <summary>
+    /// AC-31 audience izolasyonu: <c>service</c> rolü var ama <c>aud=kirala-api</c> →
+    /// <c>PermissionDenied</c>. Rol kontrolü tek başına yetmez; audience assertion'ı zorunludur.
+    /// </summary>
+    [Fact]
+    public async Task AC_31_Service_rolu_ama_yanlis_aud_permission_denied()
+    {
+        using var channel = ServiceTokenChannel.Create(
+            _factory,
+            TestServiceTokens.CreateWithAudience("kirala-api", "booking-availability", "service"));
+        var client = new AvailabilityService.AvailabilityServiceClient(channel);
+
+        var call = client.CheckAvailabilityAsync(CheckRequest(Guid.NewGuid()), Deadline());
+        var exception = await Assert.ThrowsAsync<RpcException>(() => call.ResponseAsync);
+
+        Assert.Equal(StatusCode.PermissionDenied, exception.StatusCode);
+    }
+
     /// <summary>AC-32: süresi geçmiş token <c>Unauthenticated</c>; iş kuralı çalışmaz.</summary>
     [Fact]
     public async Task AC_32_Suresi_gecmis_unauthenticated()
