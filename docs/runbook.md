@@ -296,6 +296,32 @@ docker exec kirala-redis-1 redis-cli --scan --pattern 'bff:*'       # oturum ana
   ```
 - Yan etki: Redis flush/restart tüm BFF oturumlarını düşürür (kullanıcı yeniden giriş yapar); AOF açık.
 
+### P17: kısmi iade (Payment)
+
+İade artık **kalan bakiye** üzerinden çalışır: `payments.refunded_amount` kümülatif iadeyi tutar,
+durum `Captured → PartiallyRefunded → Refunded`. `POST /api/payments/{id}/refund` gövdesinde `amount`
+**opsiyonel**: boş → kalan bakiye; `<= 0` → **400 `amount.invalid`**; kalanı aşan tutar →
+**409 `refund.exceeds_amount`**; yanlış durumda iade → 409 `payment.invalid_transition`.
+
+```bash
+# servis token'ı (booking-payment) + istemci sertifikası; Payment mTLS ister
+curl --cacert deploy/certs/ca.crt --cert deploy/certs/booking-client.crt --key deploy/certs/booking-client.key \
+  -X POST https://10.200.0.2:5083/api/payments/<paymentId>/refund \
+  -H "Authorization: Bearer <service-token>" -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $(uuidgen)" -d '{"amount":10.00,"reason":"other"}'
+# tutarsız iade → kalan bakiye:  -d '{"reason":"customer_cancelled"}'
+```
+
+- **Idempotency:** aynı anahtar aynı iadeyi döndürür (çift düşmez); aynı anahtar farklı tutarla →
+  409 `idempotency.conflict`.
+- **Yarış:** iki paralel iade toplamı `Amount`'ı aşamaz; kaybeden 409 alır (koşullu güncelleme).
+- **Sağlayıcı hatası:** hiçbir durum değişmez (503 `payment.unavailable`); aynı anahtarla tekrar denenebilir.
+- **Olay:** `payment.refunded` v1 payload'ı `amount` (+ bu iade), `refundedAmount` (kümülatif),
+  `remainingAmount` (kalan) taşır — hepsi `{amount,currency}`.
+- **Booking etkisi:** Booking tutar göndermez → kalan bakiye = tam iade; `booking-smoke` bunu doğrular.
+- **Smoke:** `KC_ADMIN_PASSWORD=change_me CA_FILE=deploy/certs/ca.crt ./scripts/payment-smoke.sh`
+  (kısmi → kalan → replay → 409 akışı).
+
 ## Sağlık
 ```bash
 docker compose -f compose.yaml ps                       # tümü "healthy" olmalı

@@ -1,6 +1,6 @@
 # 0023 — Kısmi iade (Payment) — P17
 
-> Durum: **TASLAK — onay bekliyor** (2026-11-06). Plan: `specs/plans/0023-plan.md` (D-P17-*).
+> Durum: **KAPANDI (2026-11-06 22:20)** — merge `ac129b7`, tag `p17`. Plan: `specs/plans/0023-plan.md` (D-P17-*).
 > Borç: #25. Önceki spec: `0007-payment.md` (rev 2: yalnız tam iade — D-P5-3). Sözleşme:
 > `docs/contracts/openapi/payment.yaml`, `docs/contracts/events/payment-refunded.v1.json`.
 
@@ -74,3 +74,35 @@ değişmez (boş tutar = kalan bakiye).
 - İki kısmi iade (30+30) sonra kalan 40 → tutsuz iade 40.
 - Aynı anahtar aynı gövde (replay), aynı anahtar farklı tutar (409 `idempotency.conflict`).
 - Para birimi: USD ödemede iade tutarı da USD (gövdede currency yok).
+
+## Verification Evidence (2026-11-06 22:00–22:20)
+- **Testler:** `Payment.Tests` **52/52** (44 → 52; +8). Tam süit **309/309** (Booking 107, Payment 52,
+  Availability 66, Catalog 64, Search 16, Messaging 4). `dotnet ef migrations has-pending-model-changes` →
+  "No changes".
+- **Migration:** `20261106204500_AddRefundedAmountAndPartialRefund` canlı `payment` DB'sine `MigrateOnStartup`
+  ile uygulandı (`Applying migration ...`); `payments.refunded_amount` kolonu ve check constraint mevcut.
+- **Canlı (payment-smoke, desktop):** authorize 201 → capture 200 → **kısmi iade 10.00 → 200
+  `PartiallyRefunded` + `refundedAmount=10`** → **kalan iade (tutsuz) → 200 `Refunded` + `refundedAmount=45`**
+  → replay 200 (aynı refundId) → **aşan iade 0.01 → 409 `refund.exceeds_amount`** → GET 200 `Refunded`.
+- **DB:** `refunds` satırları 10.00 + 35.00 (kümülatif 45.00), `payments.refunded_amount` 45.00; outbox
+  `payment.refunded` payload'ı `amount`/`refundedAmount`/`remainingAmount` (Money) doğru; yayınlanmamış
+  refunded olay **0** (82/82 published).
+- **Regresyon:** `booking-smoke` **PASS** (Booking tutar göndermiyor → kalan bakiye = tam iade; davranış aynı).
+
+### DoD
+- [x] `RefundedAmount` + `PartiallyRefunded` + migration (AC-1/AC-2)
+- [x] Tutsuz iade = kalan bakiye (AC-3); idempotency replay/conflict (AC-4)
+- [x] Paralel 60+60 tek kazanır, kayıp güncelleme yok (AC-5); geçersizler 400/409/404 (AC-6)
+- [x] Sağlayıcı hatasında değişmezlik + retry (AC-7); olay/şema güncel (AC-8)
+- [x] Regresyon: 309/309 + smoke'lar (AC-9)
+
+### Sapmalar / bilinçli sınırlar
+- Olayda `refundedAmount`/`remainingAmount` **Money** (`{amount,currency}`) olarak modellendi (Kural 4);
+  düz sayı değil.
+- `refund.exceeds_amount` HTTP kodu **400 → 409** (sözleşme + smoke güncellendi; eski test beklentisi
+  zayıflatılmadan değiştirildi).
+- Yarış kaybedeni için plan "doğrudan 409" diyordu; bakiye yeten eşzamanlı iadeleri haksız reddetmemek için
+  **en fazla 3 taze deneme** eklendi (60+60'ta sonuç yine tek 200 / tek 409).
+- `refund.partial_not_allowed` sabiti geriye uyum için duruyor, **artık üretilmiyor**.
+- `payment-smoke` kısmi iade + kalan iade + 409 adımlarına güncellendi (lead).
+- Gerçek PSP kısmi iade desteği simülatörde varsayılıyor; gerçek sağlayıcıya geçişte doğrulanmalı (yeni borç notu).

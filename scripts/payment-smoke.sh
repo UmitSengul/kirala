@@ -20,8 +20,9 @@
 # Token/secret ekrana yazılmaz. Başta tokensız çağrının 401 döndüğü doğrulanır.
 #
 # Beklenen: tokensız 401 auth.unauthenticated → authorize 201 → aynı anahtar 200 (aynı id) → decline 402 → capture 200 →
-#           capture replay 200 → refund 200 → refund replay 200 (aynı refundId) →
-#           aşan iade 400 refund.exceeds_amount → GET 200 "Refunded".
+#           capture replay 200 → kısmi iade 200 (PartiallyRefunded, refundedAmount) →
+#           kalan iade 200 (Refunded) → replay 200 (aynı refundId, çift düşmez) →
+#           aşan iade 409 refund.exceeds_amount → GET 200 "Refunded".
 #
 # NOT: docker sandbox'ta yok; bu betik lead tarafından desktop'ta koşulacak.
 set -euo pipefail
@@ -102,6 +103,7 @@ AUTHORIZE_KEY="${AUTHORIZE_KEY:-$(new_uuid)}"
 DECLINE_KEY="${DECLINE_KEY:-$(new_uuid)}"
 CAPTURE_KEY="${CAPTURE_KEY:-$(new_uuid)}"
 REFUND_KEY="${REFUND_KEY:-$(new_uuid)}"
+REFUND_REMAIN_KEY="${REFUND_REMAIN_KEY:-$(new_uuid)}"
 OVERPAY_BOOKING_ID="${OVERPAY_BOOKING_ID:-$(new_uuid)}"
 OVERPAY_CUSTOMER_ID="${OVERPAY_CUSTOMER_ID:-$(new_uuid)}"
 OVERPAY_AUTHORIZE_KEY="${OVERPAY_AUTHORIZE_KEY:-$(new_uuid)}"
@@ -140,6 +142,14 @@ json_status() {
 
 json_code() {
   grep -o '"code":"[^"]*"' "$1" | head -n 1 | cut -d '"' -f 4
+}
+
+# P17: Payment yanıtındaki refundedAmount (`{"amount":10.00,...}` veya düz sayı) → normalize edilmiş sayı.
+json_refunded_amount() {
+  local raw
+  raw="$(grep -o '"refundedAmount":[^,}]*' "$1" | head -n 1 | grep -o '[0-9.]\+' | head -n 1)"
+  [[ -n "$raw" ]] || return 1
+  awk -v value="$raw" 'BEGIN { printf "%g", value }'
 }
 
 authorize_body() {
@@ -249,16 +259,37 @@ assert_status 200 "$capture_replay_status" "capture replay" "$(cat "$TMP_DIR/cap
   || fail "capture replay: status Captured değil: $(cat "$TMP_DIR/capture-replay.json")"
 echo "ok  capture replay         200 status=Captured"
 
-refund_status="$(call refund -X POST "$BASE_URL/api/payments/$PAYMENT_ID/refund" \
+# P17/AC-1: kısmi iade kabul edilir; ödeme PartiallyRefunded + refundedAmount artar.
+partial_status="$(call refund-partial -X POST "$BASE_URL/api/payments/$PAYMENT_ID/refund" \
   -H 'Content-Type: application/json' \
   -H "Idempotency-Key: $REFUND_KEY" \
+  --data '{"amount":10.00,"reason":"customer_cancelled"}')"
+assert_status 200 "$partial_status" "partial refund" "$(cat "$TMP_DIR/refund-partial.json")"
+REFUND_ID="$(json_id "$TMP_DIR/refund-partial.json")"
+[[ -n "$REFUND_ID" ]] || fail "partial refund: yanıtta id yok"
+
+partial_get_status="$(call refund-partial-get "$BASE_URL/api/payments/$PAYMENT_ID")"
+assert_status 200 "$partial_get_status" "partial refund GET" "$(cat "$TMP_DIR/refund-partial-get.json")"
+[[ "$(json_status "$TMP_DIR/refund-partial-get.json")" == "PartiallyRefunded" ]] \
+  || fail "partial refund: status PartiallyRefunded değil: $(cat "$TMP_DIR/refund-partial-get.json")"
+[[ "$(json_refunded_amount "$TMP_DIR/refund-partial-get.json")" == "10" ]] \
+  || fail "partial refund: refundedAmount 10 değil: $(cat "$TMP_DIR/refund-partial-get.json")"
+echo "ok  partial refund         200 id=$REFUND_ID status=PartiallyRefunded refunded=10.00"
+
+# P17/AC-3: tutarsız iade kalan bakiyeyi (35.00) kapatır.
+remain_status="$(call refund-remain -X POST "$BASE_URL/api/payments/$PAYMENT_ID/refund" \
+  -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $REFUND_REMAIN_KEY" \
   --data '{"reason":"customer_cancelled"}')"
-assert_status 200 "$refund_status" "refund" "$(cat "$TMP_DIR/refund.json")"
-REFUND_ID="$(json_id "$TMP_DIR/refund.json")"
-[[ -n "$REFUND_ID" ]] || fail "refund: yanıtta id yok"
-[[ "$(json_status "$TMP_DIR/refund.json")" == "Refunded" ]] \
-  || fail "refund: status Refunded değil: $(cat "$TMP_DIR/refund.json")"
-echo "ok  refund                 200 id=$REFUND_ID status=Refunded"
+assert_status 200 "$remain_status" "remaining refund" "$(cat "$TMP_DIR/refund-remain.json")"
+
+refund_get_status="$(call refund-get "$BASE_URL/api/payments/$PAYMENT_ID")"
+assert_status 200 "$refund_get_status" "refund GET" "$(cat "$TMP_DIR/refund-get.json")"
+[[ "$(json_status "$TMP_DIR/refund-get.json")" == "Refunded" ]] \
+  || fail "remaining refund: status Refunded değil: $(cat "$TMP_DIR/refund-get.json")"
+[[ "$(json_refunded_amount "$TMP_DIR/refund-get.json")" == "45" ]] \
+  || fail "remaining refund: refundedAmount 45 değil: $(cat "$TMP_DIR/refund-get.json")"
+echo "ok  remaining refund       200 status=Refunded refunded=45.00"
 
 refund_replay_status="$(call refund-replay -X POST "$BASE_URL/api/payments/$PAYMENT_ID/refund" \
   -H 'Content-Type: application/json' \
@@ -284,10 +315,10 @@ overpay_refund_status="$(call overpay-refund -X POST "$BASE_URL/api/payments/$OV
   -H 'Content-Type: application/json' \
   -H "Idempotency-Key: $OVERPAY_REFUND_KEY" \
   --data '{"amount":45.01,"reason":"other"}')"
-assert_status 400 "$overpay_refund_status" "overpay refund" "$(cat "$TMP_DIR/overpay-refund.json")"
+assert_status 409 "$overpay_refund_status" "overpay refund" "$(cat "$TMP_DIR/overpay-refund.json")"
 [[ "$(json_code "$TMP_DIR/overpay-refund.json")" == "refund.exceeds_amount" ]] \
   || fail "overpay refund: code refund.exceeds_amount değil: $(cat "$TMP_DIR/overpay-refund.json")"
-echo "ok  overpay refund         400 refund.exceeds_amount"
+echo "ok  overpay refund         409 refund.exceeds_amount"
 
 get_status="$(call get "$BASE_URL/api/payments/$PAYMENT_ID")"
 assert_status 200 "$get_status" "get" "$(cat "$TMP_DIR/get.json")"
