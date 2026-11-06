@@ -1,6 +1,6 @@
 # 0016 — Token ömrü, refresh rotasyonu ve logout iptali (P11, borç #38)
 
-> Durum: **TASLAK — onay bekliyor** (2026-11-06). Plan: `specs/plans/0016-plan.md` (D-P11-*).
+> Durum: **KAPANDI** (2026-11-06 12:45; merge `cb9f2e2`, tag `p11`). Plan: `specs/plans/0016-plan.md` (D-P11-*).
 > Borç #38: "Servis token'ı iptal/revocation yok; token ömrü boyunca geçerli".
 
 ## Intent
@@ -75,21 +75,44 @@ rotasyona çevirir, BFF'te tek uçuş ekler ve logout'un refresh token'ı gerçe
 
 ## Revizyonlar
 - rev 1 (2026-11-06): ilk taslak.
+- rev 2 (2026-11-06): uygulama sapmaları — AC-1 kontrolü `auth-smoke` içine kondu (`keycloak-smoke.sh`
+  yazma izni dışındaydı, kendisi PASS); AC-4 logout'u ile mevcut AC-15 logout'u aynı Keycloak oturumunu
+  paylaşıyor (ikinci logout da 302 + çerez silme verdi); worktree'de `frontend/node_modules` hardlink kopya
+  (Turbopack symlink'i reddetti; commit dışı). AC-5 kanıtı iki yanıtın `Set-Cookie: kirala.rt` değerinin
+  birebir aynı olmasıyla güçlendirildi.
 
 ## Definition of Done
-- [ ] AC-1…AC-7 kanıtlı; 297 test korunur; frontend build yeşil
-- [ ] `realm-kirala.json` alanları + `keycloak-smoke` PUT sonrası canlı doğrulama
-- [ ] BFF tek uçuş + rotasyon + logout iptali canlı kanıt (auth-smoke yeni adımlar)
-- [ ] `docs/security.md` + `docs/runbook.md` + `docs/projectstatus.md` (#38 kapanışı, kalan pencere borcu)
+- [x] AC-1…AC-7 kanıtlı; 297 test korunur; frontend build yeşil
+- [x] `realm-kirala.json` alanları + `keycloak-smoke` PUT sonrası canlı doğrulama
+- [x] BFF tek uçuş + rotasyon + logout iptali canlı kanıt (auth-smoke yeni adımlar)
+- [x] `docs/security.md` + `docs/runbook.md` + `docs/projectstatus.md` (#38 kapanışı, kalan pencere borcu)
 
 ## Verification Evidence
-- (P11 tamamlanınca doldurulacak)
+**Ajan kanıtı** (commit `38675e6`): yalnız 3 dosya; realm 6 alan; `auth-smoke` 3× PASS; keycloak-smoke,
+booking-smoke, payment-smoke PASS; `dotnet test` 297/297 (desktop, paylaşılan Postgres/Rabbit/Mongo);
+`tsc --noEmit` 0; `next build` OK. Canlı realm GET: `{accessTokenLifespan:300, accessCodeLifespan:60,
+revokeRefreshToken:true, refreshTokenMaxReuse:0, ssoSessionIdleTimeout:1800, ssoSessionMaxLifespan:36000}`.
+
+**Lead bağımsız kanıtı** (kendi komutları, script'in iç mantığından bağımsız):
+- Realm GET (admin API): 6 alan birebir yukarıdaki değerlerde.
+- Direct-grant probe: `exp-iat=300`; refresh → yeni rt (≠ eski); eski rt replay → `invalid_grant`;
+  reuse sonrası yeni rt → `invalid_grant` (oturum iptal edildi).
+- Keycloak logout (refresh_token grant, 204) sonrası aynı rt → `invalid_grant`.
+- `keycloak-smoke.sh` PASS — realm PUT 204 + istemci/rol/token kontrolleri.
+- `auth-smoke.sh` PASS — AC-1/2/3/4/5 satırları + AC-10…AC-16 korunmuş; BFF logout 302 + 3 çerez silme,
+  logout sonrası güncel rt `invalid_grant`, paralel 2 istek 201/201 + tek yeni rt çerezi, `exp-iat=300`.
+- **Mutasyon:** `proxy.ts`'te tek uçuş kaldırıldı (`refreshTokensSingleFlight` → `refreshTokens`) ve web
+  imajı yeniden derlendi → `auth-smoke` AC-5 **401 `auth.invalid_token`** ile kırmızı; kod geri alınıp
+  imaj yeniden derlenince aynı adım **201/201** yeşil.
+- `booking-smoke` PASS, `payment-smoke` PASS (HTTPS + `CA_FILE`).
+- Tam süit lead koşusu: **297/297** (4+16+66+44+64+103), exit 0.
+- Çıktılarda token/secret değeri yok; yalnız kod, hata adı, `exp-iat`, varlık bilgisi.
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon sayısı | |
-| Düzeltme turu sayısı | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon sayısı | 2 (rev 2: AC-1 yeri, çift logout, node_modules) |
+| Düzeltme turu sayısı | 0 (ajan teslimi doğrudan; lead yalnız mutasyon + doküman) |
+| Bulgu gerçek/gürültü | 2 gerçek (AC-1 konumu, çift logout semantiği), 1 süreç notu (node_modules hardlink) |
+| Regresyon | 0 (297/297, 4 smoke PASS) |
+| Kaçan hata | 0 (logout/rotasyon/parallel canlı kanıtlandı; tek uçuş mutasyonla sınandı) |

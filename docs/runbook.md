@@ -82,6 +82,26 @@ docker compose -f deploy/compose/compose.yaml --profile single up -d --force-rec
 - Sınır: set dosya dosya `mv` ile taşınır (her dosya atomik, setin tamamı tek işlem değil); süreç tam ortada
   ölürse key/crt eşleşmeyebilir — o durumda `--force` ile yeniden üretin.
 
+### P11: oturum/token iptali (ömür + refresh rotasyonu)
+`infra/keycloak/realm-kirala.json` explicit değerler: `accessTokenLifespan=300`, `accessCodeLifespan=60`,
+`revokeRefreshToken=true`, `refreshTokenMaxReuse=0`, `ssoSessionIdleTimeout=1800`, `ssoSessionMaxLifespan=36000`.
+Bu dosya `keycloak-smoke.sh` tarafından `PUT /admin/realms/kirala` ile uygulanır (ek araç yok):
+
+```bash
+KC_URL=http://10.200.0.2:8081 KC_ADMIN_PASSWORD=change_me ./scripts/keycloak-smoke.sh
+```
+
+- **Rotasyon:** her refresh yeni refresh token üretir; eskisi geçersizdir. Eski token yeniden kullanılırsa
+  token endpoint **400 `invalid_grant`** döner ve Keycloak oturumu iptal eder (yenilenen token da ölür).
+  Bu yüzden BFF `proxy.ts` **tek uçuş** kullanır: aynı refresh tokenla paralel 401'ler tek grant paylaşır
+  (`SHA-256` anahtarlı in-memory Map). Tek uçuş kaldırılırsa `auth-smoke` AC-5 **kırmızı** verir (kanıtlanmış).
+- **Logout:** `end_session` + üç çerez silme; o oturumun refresh token'ı anında geçersizleşir (canlı kanıt:
+  logout sonrası refresh → 400 `invalid_grant`).
+- **Kalan pencere:** logout sonrası access token **≤300 sn** daha kabul edilir (stateless JWT; jti denylist yok — borç #45).
+- **Geçiş notu:** realm ayarları mevcut oturumları etkiler; dev'de bir kez yeniden login gerekebilir.
+- **Doğrulama:** `scripts/auth-smoke.sh` P11 adımları (realm GET, `exp-iat=300`, rotasyon replay, logout-sonrası
+  refresh, iki paralel istek → 201/201 + tek yeni rt çerezi) ve `keycloak-smoke.sh` PASS.
+
 > **İmaj derleme (INC-27/28):** Docker Desktop köprü ağında dış DNS yok; `docker compose build`
 > BuildKit entitlement istediği için çalışmaz. İmajları host ağıyla derleyip etiketleyin:
 > ```bash

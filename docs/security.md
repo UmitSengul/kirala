@@ -12,6 +12,12 @@
   istemci yalnız CA'ya güvenir, cleartext istek TLS hatası alır. `payment-smoke` `CA_FILE` olmadan çalışmaz (`-k` yok).
   **Açık (borç #42):** tarayıcı edge'i (nginx 8080 / Keycloak 8081) ve Payment→Keycloak JWKS çağrıları hâlâ HTTP;
   P8-C'de TLS'e alınacak.
+  **Token ömrü ve iptal (P11, borç #38 kapandı):** access token **300 sn** (`exp-iat`, realm'de explicit);
+  refresh token **tek kullanımlık rotasyon** (`revokeRefreshToken=true`, `refreshTokenMaxReuse=0`) — eski
+  token replay'i `invalid_grant` ve oturum iptali üretir. BFF refresh'i **tek uçuş** (aynı tokenla paralel
+  401'ler tek grant paylaşır; yoksa rotasyon rastgele logout üretir). Logout `end_session` oturumu kapatır;
+  o oturumun refresh token'ı anında ölür. **Kalan risk (borç #45):** logout sonrası access token en fazla
+  300 sn daha geçerlidir; anında iptal jti denylist gerektirir ve kapsam dışıdır.
   **Rotasyon (P10, borç #40 kapandı):** `--status` kalan günü raporlar (PFX doğrulaması için parola ister);
   `--renew-before 30` yalnız süresi yaklaşan **sunucu** setlerini yeniler (CA korunur) ve restart hatırlatır.
   CA rotasyonu bilinçli `--force` işidir; `--renew-before` CA'yı kendiliğinden yenilemez.
