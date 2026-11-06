@@ -66,6 +66,14 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
       # Health uçları management portunda (9000) açılır; imajda curl yok.
       KC_HEALTH_ENABLED: "true"
+      # Tarayıcının gördüğü adres: `iss`, login formu ve redirect'ler bu host'u kullanır.
+      # Konteynerler token/JWKS'i `keycloak:8081` iç adresinden çağırır; Keycloak
+      # host eşleşmese de sunar, ürettiği URL'ler dış adrestir (INC-46/47).
+      KC_HOSTNAME: http://10.200.0.2:8081
+      KC_HOSTNAME_STRICT: "false"
+      # Backchannel (token/JWKS) çağrıları konteyner içi adı kullanır: `iss` ve
+      # keşif belgesi iç çağrıda iç adresi, tarayıcıda dış adresi gösterir (INC-47).
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     ports: ["8081:8081"]
     volumes:
       - ../../infra/keycloak:/opt/keycloak/data/import:ro,Z
@@ -212,7 +220,9 @@ services:
       CATALOG_API_URL: http://catalog:8080
       # P6-B BFF: tarayıcı origin'i ve dış taşıma adresleri (D-P6-6).
       AUTH_URL: http://10.200.0.2:8080
-      AUTH_KEYCLOAK_ISSUER: http://keycloak:8081/realms/kirala
+      # ID token `iss` authorize isteğinin host'undan gelir (tarayıcı dış adresi);
+      # token/JWKS iç adresten çekilse de beklenen issuer dış adrestir (INC-46).
+      AUTH_KEYCLOAK_ISSUER: http://10.200.0.2:8081/realms/kirala
       AUTH_CLIENT_ID: kirala-web
       AUTH_AUTHORIZE_URL: http://10.200.0.2:8081/realms/kirala/protocol/openid-connect/auth
       AUTH_TOKEN_URL: http://keycloak:8081/realms/kirala/protocol/openid-connect/token
