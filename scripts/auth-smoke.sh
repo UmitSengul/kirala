@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # P6-B — BFF oturumu uçtan uca smoke (gerçek Keycloak login formu).
 #
-# Kullanım (laptop dev; Keycloak desktop'ta, HTTPS + dev CA):
-#   WEB_URL=http://localhost:3000 BOOKING_URL=http://10.200.0.2:5082 \
+# Kullanım (laptop dev; Keycloak + edge desktop'ta, HTTPS + dev CA):
+#   WEB_URL=https://10.200.0.2 BOOKING_URL=http://10.200.0.2:5082 \
 #   KC_ADMIN_PASSWORD=change_me CA_FILE=deploy/certs/ca.crt ./scripts/auth-smoke.sh
 #
 # Ortam değişkenleri:
-#   WEB_URL              varsayılan http://localhost:3000
+#   WEB_URL              varsayılan https://10.200.0.2 (P12-B edge TLS; port yok)
+#   WEB_HTTP_URL         varsayılan http://10.200.0.2:8080 (P12-B http→https 301 testi)
 #   BOOKING_URL          varsayılan http://localhost:5082
 #   KC_URL               varsayılan https://10.200.0.2:8443 (P12-A)
-#   CA_FILE              varsayılan <repo>/deploy/certs/ca.crt; zorunlu, tüm Keycloak
-#                        çağrıları --cacert ile doğrulanır (`-k` yasak); BFF tarafı değişmez
+#   CA_FILE              varsayılan <repo>/deploy/certs/ca.crt; zorunlu, Keycloak **ve web**
+#                        çağrıları --cacert ile doğrulanır (`-k` yasak); BFF iç çağrıları değişmez
 #   KC_ADMIN_USER        varsayılan admin
 #   KC_ADMIN_PASSWORD    varsayılan admin (canlıda env ile geçin)
 #   KC_USER              varsayılan demo@kirala.test
@@ -18,14 +19,16 @@
 #   KC_STRANGER          varsayılan support@kirala.test
 #   KC_STRANGER_PASSWORD varsayılan KC_USER_PASSWORD
 #
-# Kapsam: AC-10…AC-16 + P11/AC-1…AC-5. Adımlar:
+# Kapsam: AC-10…AC-16 + P11/AC-1…AC-5 + P12-B/AC-2/AC-3. Adımlar:
 #   1) `kirala-smoke` secret'ı admin API'den okunur; direct grant ile token.
 #      P11/AC-1: realm token/oturum ayarları; P11/AC-3: refresh rotasyonu + reuse iptali.
 #   2) Booking: token'sız 401, token'lı 201, başka sub 404.
+#      P12-B/AC-2: http:8080 → 301 https; http /healthz 200.
 #   3) BFF login: 302 + S256 + state/nonce/PKCE çerezleri + returnTo sınırları.
 #      Bozuk state → 400; bozuk kod → 401.
 #      Keycloak login formu ayrıştırılır, kullanıcı/parola POST edilir, callback
 #      oturum çerezlerini yazar; gövdede token yoktur. P11/AC-2: exp-iat=300.
+#      P12-B/AC-3: https origin + oturum çerezlerinde Secure/HttpOnly/SameSite=Lax.
 #   4) BFF proxy: 201/401/403; access çerezi bozukken refresh ile 201; refresh
 #      başarısızsa 401 + çerez silme.
 #      P11/AC-5: iki paralel istek tek refresh grant'i paylaşır.
@@ -37,7 +40,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-WEB_URL="${WEB_URL:-http://localhost:3000}"
+WEB_URL="${WEB_URL:-https://10.200.0.2}"
+WEB_HTTP_URL="${WEB_HTTP_URL:-http://10.200.0.2:8080}"
 BOOKING_URL="${BOOKING_URL:-http://localhost:5082}"
 KC_URL="${KC_URL:-https://10.200.0.2:8443}"
 CA_FILE="${CA_FILE:-$ROOT/deploy/certs/ca.crt}"
@@ -57,14 +61,27 @@ if [[ ! -r "$CA_FILE" ]]; then
   exit 1
 fi
 
-# Tüm Keycloak çağrıları aynı CA ile doğrulanır (P12-A); BFF/Booking çağrıları değişmez.
+# Tüm Keycloak çağrıları aynı CA ile doğrulanır (P12-A); P12-B'de web çağrıları da.
 kc_curl() {
   curl -sS --cacert "$CA_FILE" "$@"
 }
 
+# P12-B (D-P12B-5): edge https; web çağrıları da dev CA ile doğrulanır (`-k` yok).
+web_curl() {
+  curl -sS --cacert "$CA_FILE" "$@"
+}
+
 WEB_BASE="${WEB_URL%/}"
+WEB_HTTP_BASE="${WEB_HTTP_URL%/}"
 BOOKING_BASE="${BOOKING_URL%/}"
 KC_BASE="${KC_URL%/}"
+
+# P12-B sınır değeri: WEB_URL http iken (AUTH_URL https) `Secure` çerez tarayıcıda
+# gönderilmez. Sessiz geçme: net uyarı; https'te Secure zorunlu olarak doğrulanır.
+WEB_IS_HTTPS=0
+if [[ "$WEB_BASE" == https://* ]]; then
+  WEB_IS_HTTPS=1
+fi
 
 # DE pazarındaki seed ürünlerden biri; her koşuda farklı ürün + farklı gün/saat
 # seçilir ki art arda koşular önceki rezervasyonlarla çakışmasın (availability.conflict).
@@ -207,6 +224,13 @@ call() {
   local name="$1"
   shift
   curl -sS -o "$TMP_DIR/$name.json" -w '%{http_code}' "$@"
+}
+
+# P12-B: BFF (web) çağrıları da dev CA ile doğrulanır; `-k` yasak.
+web_call() {
+  local name="$1"
+  shift
+  web_curl -o "$TMP_DIR/$name.json" -w '%{http_code}' "$@"
 }
 
 # --- Zaman aralıkları: gelecekte, çakışmayan üç ayrı gün ---
@@ -376,12 +400,29 @@ assert_status 404 "$stranger_get" "booking yabancı GET" "$TMP_DIR/direct-strang
 assert_code "$TMP_DIR/direct-stranger.json" "booking.not_found" "booking yabancı GET"
 ok "booking yabancı GET               404 booking.not_found"
 
+# --- 2b) P12-B/AC-2: edge http→https + healthz ---
+# http olduğu için CA gerekmez; `-k` yine yok.
+HTTP_HEADERS="$TMP_DIR/edge-http.headers"
+http_edge_status="$(curl -sS -I -D "$HTTP_HEADERS" -o /dev/null -w '%{http_code}' "$WEB_HTTP_BASE/")"
+case "$http_edge_status" in
+  301|308) ;;
+  *) fail "edge http→https: beklenen 301/308, gelen $http_edge_status ($WEB_HTTP_BASE/)" ;;
+esac
+http_edge_location="$(header_value "$HTTP_HEADERS" location)"
+[[ "$http_edge_location" == "$WEB_BASE/"* ]] \
+  || fail "edge http→https: Location beklenmiyor: '$http_edge_location' (beklenen $WEB_BASE/…)"
+ok "edge http→https                  $http_edge_status → $http_edge_location"
+
+http_health_status="$(curl -sS -o /dev/null -w '%{http_code}' "$WEB_HTTP_BASE/healthz")"
+assert_status 200 "$http_health_status" "edge http /healthz"
+ok "edge http /healthz               200"
+
 # --- 3) BFF login: AC-10 ---
 JAR="$TMP_DIR/jar"
 : > "$JAR"
 LOGIN_HEADERS="$TMP_DIR/login.headers"
 
-login_status="$(curl -sS -c "$JAR" -b "$JAR" -D "$LOGIN_HEADERS" \
+login_status="$(web_curl -c "$JAR" -b "$JAR" -D "$LOGIN_HEADERS" \
   -o "$TMP_DIR/login.body" -w '%{http_code}' \
   "$WEB_BASE/api/auth/login?returnTo=/en/items/$SMOKE_ITEM_ID")"
 assert_status 302 "$login_status" "BFF login" "$TMP_DIR/login.body"
@@ -411,7 +452,7 @@ ok "BFF login                         302 + S256 + state/nonce/verifier (httpOnl
 check_return_to() {
   local value="$1" expected="$2" jar="$TMP_DIR/rt-jar" state encoded decoded
   : > "$jar"
-  curl -sS -c "$jar" -b "$jar" -o /dev/null \
+  web_curl -c "$jar" -b "$jar" -o /dev/null \
     --get --data-urlencode "returnTo=$value" "$WEB_BASE/api/auth/login"
   state="$(cookie_value "$jar" kirala.state)"
   encoded="${state#*.}"
@@ -429,8 +470,8 @@ ok "returnTo sınırları               yerel yol korunur, // ve dış URL redde
 # AC-11: state uyuşmazlığı → 400 auth.state_mismatch.
 BAD_STATE_JAR="$TMP_DIR/bad-state-jar"
 : > "$BAD_STATE_JAR"
-curl -sS -c "$BAD_STATE_JAR" -b "$BAD_STATE_JAR" -o /dev/null "$WEB_BASE/api/auth/login"
-bad_state_status="$(curl -sS -c "$BAD_STATE_JAR" -b "$BAD_STATE_JAR" \
+web_curl -c "$BAD_STATE_JAR" -b "$BAD_STATE_JAR" -o /dev/null "$WEB_BASE/api/auth/login"
+bad_state_status="$(web_curl -c "$BAD_STATE_JAR" -b "$BAD_STATE_JAR" \
   -o "$TMP_DIR/bad-state.json" -w '%{http_code}' \
   "$WEB_BASE/api/auth/callback?code=bogus&state=wrong")"
 assert_status 400 "$bad_state_status" "BFF callback bozuk state" "$TMP_DIR/bad-state.json"
@@ -440,9 +481,9 @@ ok "BFF callback bozuk state          400 auth.state_mismatch"
 # AC-11: state doğru ama kod geçersiz → token exchange 401 auth.login_failed.
 BAD_CODE_JAR="$TMP_DIR/bad-code-jar"
 : > "$BAD_CODE_JAR"
-curl -sS -c "$BAD_CODE_JAR" -b "$BAD_CODE_JAR" -o /dev/null "$WEB_BASE/api/auth/login"
+web_curl -c "$BAD_CODE_JAR" -b "$BAD_CODE_JAR" -o /dev/null "$WEB_BASE/api/auth/login"
 BAD_CODE_STATE="$(cookie_value "$BAD_CODE_JAR" kirala.state)"
-bad_code_status="$(curl -sS -c "$BAD_CODE_JAR" -b "$BAD_CODE_JAR" \
+bad_code_status="$(web_curl -c "$BAD_CODE_JAR" -b "$BAD_CODE_JAR" \
   -o "$TMP_DIR/bad-code.json" -w '%{http_code}' \
   "$WEB_BASE/api/auth/callback?code=bogus&state=$BAD_CODE_STATE")"
 assert_status 401 "$bad_code_status" "BFF callback bozuk kod" "$TMP_DIR/bad-code.json"
@@ -499,7 +540,7 @@ CALLBACK_URL="$(header_value "$POST_HEADERS" location)"
 ok "Keycloak login POST               302 → BFF callback"
 
 CALLBACK_HEADERS="$TMP_DIR/callback.headers"
-callback_status="$(curl -sS -c "$JAR" -b "$JAR" -D "$CALLBACK_HEADERS" \
+callback_status="$(web_curl -c "$JAR" -b "$JAR" -D "$CALLBACK_HEADERS" \
   -o "$TMP_DIR/callback.body" -w '%{http_code}' "$CALLBACK_URL")"
 assert_status 302 "$callback_status" "BFF callback" "$TMP_DIR/callback.body"
 CALLBACK_LOCATION="$(header_value "$CALLBACK_HEADERS" location)"
@@ -524,6 +565,20 @@ for cookie in kirala.state kirala.nonce kirala.verifier; do
 done
 ok "BFF callback                      302 returnTo + httpOnly at/rt/id, token gövdesiz"
 
+# P12-B/AC-3: https origin'de oturum çerezleri `Secure`; HttpOnly + SameSite=Lax korunur.
+# (En az kirala.at/kirala.rt; id de aynı seçeneklerle yazılır.)
+if (( WEB_IS_HTTPS == 1 )); then
+  for cookie in kirala.at kirala.rt; do
+    grep -qi "^set-cookie: $cookie=.*Secure" "$CALLBACK_HEADERS" \
+      || fail "BFF callback: $cookie Set-Cookie Secure değil (https origin: $WEB_BASE)"
+    grep -qi "^set-cookie: $cookie=.*SameSite=Lax" "$CALLBACK_HEADERS" \
+      || fail "BFF callback: $cookie SameSite=Lax değil"
+  done
+  ok "BFF callback çerezleri            Secure + HttpOnly + SameSite=Lax (origin: $WEB_BASE)"
+else
+  echo "uyarı: WEB_URL https değil ($WEB_BASE); AUTH_URL https iken Secure çerez http üzerinden gönderilmez — edge https kullanın."
+fi
+
 # P11/AC-2: BFF login sonrası access token ömrü tam 300 sn.
 BFF_ACCESS="$(cookie_value "$JAR" kirala.at)"
 [[ -n "$BFF_ACCESS" ]] || fail "AC-2 BFF: kirala.at çerezi yok"
@@ -532,7 +587,7 @@ assert_access_lifespan "$BFF_ACCESS" "AC-2 BFF login access token"
 # Item detayı DE pazarındaki seed ürünü gösterir; pazar çerezi gerçek UI'daki
 # MarketSwitcher ile aynı biçimde eklenir (X-Market alt alan adı yokken).
 add_cookie "$JAR" market DE
-ITEM_STATUS="$(curl -sS -c "$JAR" -b "$JAR" -o "$TMP_DIR/item.html" -w '%{http_code}' \
+ITEM_STATUS="$(web_curl -c "$JAR" -b "$JAR" -o "$TMP_DIR/item.html" -w '%{http_code}' \
   "$WEB_BASE/en/items/$SMOKE_ITEM_ID")"
 assert_status 200 "$ITEM_STATUS" "oturumlu item sayfası"
 grep -q "data-item-id=\"$SMOKE_ITEM_ID\"" "$TMP_DIR/item.html" \
@@ -541,7 +596,7 @@ ok "oturumlu item sayfası            200"
 
 # --- 4) BFF proxy: AC-13 ---
 BFF_KEY="$(new_uuid)"
-bff_create_status="$(call bff-create -X POST "$WEB_BASE/api/bookings" \
+bff_create_status="$(web_call bff-create -X POST "$WEB_BASE/api/bookings" \
   -H "Origin: $WEB_BASE" \
   -H 'Content-Type: application/json' \
   -H 'X-Market: DE' \
@@ -555,13 +610,13 @@ BFF_ID="$(jq -r '.id // empty' "$TMP_DIR/bff-create.json")"
   || fail "BFF create: status Confirmed değil"
 ok "BFF create                        201 Confirmed"
 
-bff_get_status="$(call bff-get -b "$JAR" -c "$JAR" "$WEB_BASE/api/bookings/$BFF_ID")"
+bff_get_status="$(web_call bff-get -b "$JAR" -c "$JAR" "$WEB_BASE/api/bookings/$BFF_ID")"
 assert_status 200 "$bff_get_status" "BFF get" "$TMP_DIR/bff-get.json"
 [[ "$(jq -r '.id // empty' "$TMP_DIR/bff-get.json")" == "$BFF_ID" ]] \
   || fail "BFF get: id eşleşmiyor"
 ok "BFF get                           200 aynı id"
 
-bff_cancel_status="$(call bff-cancel -X POST -H "Origin: $WEB_BASE" \
+bff_cancel_status="$(web_call bff-cancel -X POST -H "Origin: $WEB_BASE" \
   -b "$JAR" -c "$JAR" "$WEB_BASE/api/bookings/$BFF_ID/cancel")"
 assert_status 200 "$bff_cancel_status" "BFF cancel" "$TMP_DIR/bff-cancel.json"
 [[ "$(jq -r '.status // empty' "$TMP_DIR/bff-cancel.json")" == "Cancelled" ]] \
@@ -571,7 +626,7 @@ ok "BFF cancel                        200 Cancelled"
 # AC-13: oturum çerezi yok → 401 (yarıda kalmaz).
 EMPTY_JAR="$TMP_DIR/empty-jar"
 : > "$EMPTY_JAR"
-empty_status="$(call bff-empty -X POST "$WEB_BASE/api/bookings" \
+empty_status="$(web_call bff-empty -X POST "$WEB_BASE/api/bookings" \
   -H "Origin: $WEB_BASE" \
   -H 'Content-Type: application/json' \
   -H 'X-Market: DE' \
@@ -583,7 +638,7 @@ assert_bff_problem "$TMP_DIR/bff-empty.json" "auth.unauthenticated" "BFF oturums
 ok "BFF oturumsuz                     401 auth.unauthenticated"
 
 # AC-16: Origin uyuşmazlığı → 403 auth.csrf.
-csrf_status="$(call bff-csrf -X POST "$WEB_BASE/api/bookings" \
+csrf_status="$(web_call bff-csrf -X POST "$WEB_BASE/api/bookings" \
   -H "Origin: https://evil.test" \
   -H 'Content-Type: application/json' \
   -H 'X-Market: DE' \
@@ -599,7 +654,7 @@ NO_ACCESS_JAR="$TMP_DIR/no-access-jar"
 cp "$JAR" "$NO_ACCESS_JAR"
 remove_cookie "$NO_ACCESS_JAR" kirala.at
 remove_cookie "$NO_ACCESS_JAR" kirala.rt
-no_access_status="$(call bff-no-access -X POST "$WEB_BASE/api/bookings" \
+no_access_status="$(web_call bff-no-access -X POST "$WEB_BASE/api/bookings" \
   -H "Origin: $WEB_BASE" \
   -H 'Content-Type: application/json' \
   -H 'X-Market: DE' \
@@ -614,7 +669,7 @@ ok "BFF access çerezi yok             401 auth.unauthenticated"
 REFRESH_JAR="$TMP_DIR/refresh-jar"
 cp "$JAR" "$REFRESH_JAR"
 set_cookie_value "$REFRESH_JAR" kirala.at "invalid.jwt.token"
-refresh_status="$(call bff-refresh -X POST "$WEB_BASE/api/bookings" \
+refresh_status="$(web_call bff-refresh -X POST "$WEB_BASE/api/bookings" \
   -H "Origin: $WEB_BASE" \
   -H 'Content-Type: application/json' \
   -H 'X-Market: DE' \
@@ -633,7 +688,7 @@ cp "$JAR" "$BAD_REFRESH_JAR"
 set_cookie_value "$BAD_REFRESH_JAR" kirala.at "invalid.jwt.token"
 set_cookie_value "$BAD_REFRESH_JAR" kirala.rt "invalid.refresh.token"
 BAD_REFRESH_HEADERS="$TMP_DIR/bad-refresh.headers"
-bad_refresh_status="$(curl -sS -b "$BAD_REFRESH_JAR" -c "$BAD_REFRESH_JAR" \
+bad_refresh_status="$(web_curl -b "$BAD_REFRESH_JAR" -c "$BAD_REFRESH_JAR" \
   -D "$BAD_REFRESH_HEADERS" -o "$TMP_DIR/bff-bad-refresh.json" -w '%{http_code}' \
   -X POST "$WEB_BASE/api/bookings" \
   -H "Origin: $WEB_BASE" \
@@ -668,12 +723,12 @@ PAR_A_HEADERS="$TMP_DIR/par-a.headers"
 PAR_B_HEADERS="$TMP_DIR/par-b.headers"
 
 # Aynı anda başlat: ikisi de aynı (geçerli) refresh token'ı taşır.
-curl -sS -b "$PAR_A_JAR" -c "$PAR_A_JAR" -D "$PAR_A_HEADERS" \
+web_curl -b "$PAR_A_JAR" -c "$PAR_A_JAR" -D "$PAR_A_HEADERS" \
   -o "$TMP_DIR/par-a.json" -w '%{http_code}' -X POST "$WEB_BASE/api/bookings" \
   -H "Origin: $WEB_BASE" -H 'Content-Type: application/json' -H 'X-Market: DE' \
   -H "Idempotency-Key: $(new_uuid)" --data "$PAR_A_BODY" > "$TMP_DIR/par-a.status" &
 PAR_A_PID=$!
-curl -sS -b "$PAR_B_JAR" -c "$PAR_B_JAR" -D "$PAR_B_HEADERS" \
+web_curl -b "$PAR_B_JAR" -c "$PAR_B_JAR" -D "$PAR_B_HEADERS" \
   -o "$TMP_DIR/par-b.json" -w '%{http_code}' -X POST "$WEB_BASE/api/bookings" \
   -H "Origin: $WEB_BASE" -H 'Content-Type: application/json' -H 'X-Market: DE' \
   -H "Idempotency-Key: $(new_uuid)" --data "$PAR_B_BODY" > "$TMP_DIR/par-b.status" &
@@ -714,7 +769,7 @@ AC4_JAR="$TMP_DIR/ac4-jar"
 cp "$REFRESH_JAR" "$AC4_JAR"
 set_cookie_value "$AC4_JAR" kirala.rt "$CURRENT_RT"
 AC4_HEADERS="$TMP_DIR/ac4-logout.headers"
-ac4_logout_status="$(curl -sS -b "$AC4_JAR" -c "$AC4_JAR" -D "$AC4_HEADERS" \
+ac4_logout_status="$(web_curl -b "$AC4_JAR" -c "$AC4_JAR" -D "$AC4_HEADERS" \
   -o /dev/null -w '%{http_code}' -X POST \
   -H "Origin: $WEB_BASE" "$WEB_BASE/api/auth/logout")"
 assert_status 302 "$ac4_logout_status" "AC-4 BFF logout"
@@ -741,7 +796,7 @@ ok "AC-4 logout sonrası güncel rt: 400 invalid_grant (oturum iptal edildi)"
 
 # --- 5) Logout (AC-15) ---
 LOGOUT_HEADERS="$TMP_DIR/logout.headers"
-logout_status="$(curl -sS -b "$JAR" -c "$JAR" -D "$LOGOUT_HEADERS" \
+logout_status="$(web_curl -b "$JAR" -c "$JAR" -D "$LOGOUT_HEADERS" \
   -o /dev/null -w '%{http_code}' -X POST \
   -H "Origin: $WEB_BASE" "$WEB_BASE/api/auth/logout")"
 assert_status 302 "$logout_status" "BFF logout"
