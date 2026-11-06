@@ -1,6 +1,6 @@
 # 0011 — Arama arayüzü (P7)
 
-> Durum: **TASLAK — onay bekliyor** (2026-11-06). Plan: `specs/plans/0011-plan.md` (D-P7-*).
+> Durum: **UYGULANDI** (2026-11-06; merge `632ddf0`, tag `p7`). Plan: `specs/plans/0011-plan.md` (D-P7-*).
 > Bu dilim, P4'te bırakılan "arama API'si var, arayüzü yok" boşluğunu kapatır.
 
 ## Intent
@@ -63,20 +63,36 @@ Search API'sine bağlar, sonuç/sayfalama/boş/hata durumlarını gösterir ve d
 - rev 1 (2026-11-06): ilk taslak.
 
 ## Definition of Done
-- [ ] AC-1…AC-8 kanıtlı; `tsc` + `next build` temiz; yeni npm bağımlılığı yok
-- [ ] `messages/{en,de,tr,ru}.json` yeni `search` anahtarlarıyla güncel; hardcoded metin yok (`grep -n 'İstanbul' frontend/src`)
-- [ ] Sayfalama `q` koruyor; boş/hata/uzun-sorgu durumları ayrı ayrı gösteriliyor
-- [ ] Canlı doğrulama: compose `10.200.0.2:8080` üzerinden arama + sayfalama + boş durum
-- [ ] `search-smoke.sh` regresyonsuz PASS; mevcut sayfalar 200
+- [x] AC-1…AC-8 kanıtlı; `tsc` 0, `next build` başarılı; yeni npm bağımlılığı yok
+- [x] `messages/{en,de,tr,ru}.json` yeni `search` anahtarlarıyla güncel (`noResultsText` dahil); `grep 'İstanbul'` boş
+- [x] Sayfalama `q` koruyor; boş/hata/uzun-sorgu/sonuçsuz/aralık-dışı durumları ayrı ayrı gösteriliyor
+- [x] Canlı doğrulama: compose `10.200.0.2:8080` üzerinden arama + sayfalama + boş durum + hata (yanlış port) + geri dönüş
+- [x] `search-smoke.sh` regresyonsuz PASS; mevcut sayfalar 200
 
 ## Verification Evidence
-- (P7 tamamlanınca doldurulacak)
+- `npx tsc --noEmit` → 0; `npm run build` → başarılı, `/ [locale]/search` dinamik rota (lead bağımsız koştu).
+- AC-1: `DE` çereziyle `/en/search?q=kamera` → **200**, `data-search-count="1"`, başlık **Kamera**.
+- AC-2: `/en/search` (boş q) → **200**, `count="9"`, ipucu metni görünür.
+- AC-3: `?q=zzz-yok-boyle-urun` → **200**, `data-search-state="no-results"`, "No gear matched your search."
+- AC-4: `?page=2` (boş q, 9 ürün, sayfa boyu 6) → 3 ürün (Grill, Lautsprecher, Schlafsack) + `prev` → `?page=1`;
+  `q=kamera&page=abc` → "Page 1 of 1"; `q=kamera&page=999` → `out-of-range` + `?q=kamera` ilk sayfa;
+  `q=kamera&page=2` çıktısında tüm sayfalama bağlantıları `q=kamera` koruyor.
+- AC-5: 101 karakter → **200** + `too-long`; 100 karakter → API'ye gidiyor (`no-results`). API kapalıyken 101
+  karakter yine `too-long` (fetch **yok**), kısa sorgu `unavailable` → ayrım kanıtlandı.
+- AC-6: `SEARCH_API_URL=http://search:5999` ile web yeniden başlatıldı → `?q=kamera&page=2` **200** +
+  `data-search-state="unavailable"` + "Search is temporarily unavailable." + retry linki **aynı URL**;
+  sonra env geri alındı, web healthy, arama yine 1 sonuç.
+- AC-7: ana sayfa formu `action="/en/search" method="get"`, İstanbul **0**; de/tr/ru `/search` h1: "Ausrüstung suchen",
+  "Ekipman ara", "Поиск снаряжения".
+- AC-8: `/en`, `/en/items`, `/en/items/{id}` **200**; oturumsuz `/api/auth/login` **302** (mevcut davranış);
+  `search-smoke.sh` **PASS**.
+- Not: ekran görüntüsü alınamadı (borç #36); kanıt HTML/curl düzeyinde.
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon sayısı | |
-| Düzeltme turu sayısı | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon sayısı | 1 |
+| Düzeltme turu sayısı | 1 (sayfa boyu 6 + `noResultsText`) |
+| Bulgu gerçek/gürültü | 1 gerçek (AC-4 canlıda üretilemiyordu: API varsayılan sayfa boyu 20) / 1 gürültü (metin ödünç) |
+| Regresyon | 0 |
+| Kaçan hata | 0 |

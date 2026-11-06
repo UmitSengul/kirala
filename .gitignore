@@ -23,3 +23,6 @@ Thumbs.db
 .nuget-packages/
 .dotnet-home/
 .npm-cache/
+
+# tsc --noEmit üretimi (frontend)
+*.tsbuildinfo

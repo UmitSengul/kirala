@@ -32,7 +32,7 @@
 | P6 | BFF oturumu + minimal rezervasyon UI'ı (P6-B) | ✅ merge `dbcf745`+`553c3ae`, tag `p6b`; `auth-smoke` PASS (dev + compose), 3 mutasyon kırmızı |
 | P6 | Servis kimliği: Booking → Payment client-credentials + audience/rol (P6-C1) | ✅ merge `3e66520`, tag `p6c1`; 285/285 + canlı 3 smoke PASS |
 | P6 | Servis kimliği: Booking → Availability gRPC (aud=availability-api, rol service) (P6-C2) | ✅ merge `62763b0`, tag `p6c2`; 297/297 + canlı 401/403 kanıtı |
-| P7 | Arama arayüzü: `/search` sayfası, gerçek form, sayfalama, 4 dil (P7) | 🟡 kod+build hazır (`feature/0011-search-ui`, 6 commit); canlı doğrulama desktop bekliyor (INC-49) |
+| P7 | Arama arayüzü: `/search` sayfası, gerçek form, sayfalama, 4 dil (P7) | ✅ merge `632ddf0`, tag `p7`; canlı 8/8 AC (arama, sayfalama, boş/hata/uzun) |
 | P6 | A2 fix: KC_HOSTNAME kaldırıldı, çift issuer (D-P6-6 rev 3) | ✅ merge `8cae8b8`, tag `p6a2`; 268/268 + canlı smoke PASS |
 | P7–P8 | Arama UI'ı, Notification, Gateway, TLS | ⬜ |
 
@@ -356,6 +356,7 @@
 - **Belirti:** `sync-desktop.sh` → `ssh: connect to host 10.200.0.2 port 22: Connection timed out`; ping `10.200.0.2` %100 kayıp, VPN gateway `10.200.0.1` sağlıklı.
 - **Kök neden:** Desktop makine kapalı/uykuda (INC-45 tekrarı); istemci tarafı ve VPN sağlam.
 - **Çözüm:** P7 kodu `feature/0011-search-ui` dalında duruyor; yerel kapılar yeşil (`tsc` 0, `next build` başarılı, 4 dil JSON, `grep 'İstanbul'` boş). Canlı doğrulama (imaj derleme + `10.200.0.2:8080` curl) ve merge, desktop dönünce yapılacak. Kod değişikliği yok; merge edilmedi.
+- **Çözüm (tamamlandı 09:40):** Ağ ~10 dk sonra döndü; sync + web imajı derlendi, P7'nin 8 AC'si canlıda doğrulandı ve merge edildi (tag `p7`). Kod değişmedi.
 - **Ders:** Merge kapısı canlı kanıt istiyorsa ağ durumu işi bloke eder; dalı hazır tutup beklemek, kanıtsız merge'den doğrudur.
 
 ---
@@ -418,7 +419,8 @@
 8. **P6-B kapandı (2026-11-06 06:48):** BFF (Auth Code + PKCE S256, httpOnly çerezler, refresh-once, Origin CSRF), minimal rezervasyon UI'ı ve `auth-smoke.sh`; merge `dbcf745` + issuer düzeltmesi `553c3ae`, tag `p6b`. Kanıt: laptop dev `auth-smoke` PASS, compose `10.200.0.2:8080` üzerinden `auth-smoke` PASS (gerçek Keycloak login formu), 3 mutasyon (çerez/Origin/state) beklenen adımda kırmızı. INC-46 (iss authorize host'u) ve INC-47 (refresh iss + backchannel dynamic) kapandı.
 9. **P6-C1 kapandı (2026-11-06 08:00):** Booking → Payment artık client-credentials (`booking-payment`, `aud=payment-api`, rol `service`); ortak `Kirala.Auth` kütüphanesi; token cache (exp-60 sn, tek uçuş). **285/285**, merge `3e66520`, tag `p6c1`. Canlı: `keycloak-smoke` + `payment-smoke` (tokensız 401 dahil) + `booking-smoke` PASS; kullanıcı token'ı Payment'ta 403. INC-48 (client secret ucu) kapandı.
 10. **P6-C2 kapandı (2026-11-06 09:15):** Availability gRPC yüzeyi `aud=availability-api` + rol `service` ister; Booking kanalı `CallCredentials` ile `authorization: Bearer` gönderir; Keycloak `booking-availability` istemcisi. **297/297**, merge `62763b0`, tag `p6c2`. Canlı: `keycloak-smoke` (iki servis istemcisi), `booking-smoke` PASS; tokensız gRPC **401** + `www-authenticate`, kullanıcı token'ı **403**. Sapma: h2c için `UnsafeUseInsecureChannelCallCredentials` (borç #39).
-   **Sonra:** P7 arama UI'ı; borç #39 (TLS/mTLS), #36 (ekran görüntüsü), #25/#26 (iade), #37 (secret senkronu), #38 (revocation).
+11. **P7 kapandı (2026-11-06 09:40):** `/search` sayfası (RSC), `lib/search.ts` (ayrık sonuç tipi), gerçek ana sayfa formu, `q`-koruyan sayfalama, 4 dil metinleri, compose `SEARCH_API_URL`. **297 .NET testi korundu**; `tsc` 0 + `next build` başarılı; bağımlılık yok. Canlı: 8/8 AC — arama (DE 1 sonuç), boş sorgu (9), sonuçsuz, sayfa 2 (3 ürün), 101 karakter `too-long` (fetch yok), API kapalıyken 200 + hata paneli + retry, 4 dil, regresyon 200/302. Merge `632ddf0`, tag `p7`. INC-49 (desktop kesintisi) bu turda yaşandı, ağ dönünce doğrulama yapıldı.
+   **Sonra:** borçlar — #39 (TLS/mTLS), #36 (ekran görüntüsü), #37 (secret senkronu), #38 (revocation), #25/#26 (iade dilimleri).
 8. **Sonra:** P7 arama UI'ı; P6-C servis kimliği (borç #35); vergi, teslimde capture, kısmi iade (#25), iade çökme penceresi (#26).
 
 ---
