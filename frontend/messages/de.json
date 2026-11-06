@@ -94,6 +94,30 @@
       "lateReturned": "Verspätete Rückgabe"
     }
   },
+  "bookings": {
+    "title": "Meine Buchungen",
+    "empty": "Du hast noch keine Ausrüstung gebucht.",
+    "cancel": "Buchung stornieren",
+    "cancelling": "Wird storniert…",
+    "cancelled": "Storniert",
+    "error": "Buchungen konnten nicht geladen werden. Bitte versuche es erneut.",
+    "cancelError": "Stornierung fehlgeschlagen. Bitte versuche es erneut.",
+    "retry": "Erneut versuchen",
+    "sessionExpired": "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
+    "signIn": "Anmelden",
+    "signInPrompt": "Melde dich an, um deine Buchungen zu sehen.",
+    "itemFallback": "Artikel",
+    "status": {
+      "pendingPayment": "Zahlung ausstehend",
+      "confirmed": "Bestätigt",
+      "pickedUp": "Abgeholt",
+      "returned": "Zurückgegeben",
+      "completed": "Abgeschlossen",
+      "cancelled": "Storniert",
+      "expired": "Abgelaufen",
+      "lateReturned": "Verspätete Rückgabe"
+    }
+  },
   "states": {
     "emptyTitle": "Noch keine Ausrüstung",
     "emptyText": "Versuche eine andere Stadt oder einen anderen Zeitraum.",

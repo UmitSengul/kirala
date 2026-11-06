@@ -1,6 +1,7 @@
 using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace Booking.Api.Booking;
@@ -26,6 +27,22 @@ public sealed class BookingService(
         CreateBookingRequest request,
         CancellationToken cancellationToken = default)
         => _createSaga.CreateAsync(request, cancellationToken);
+
+    /// <summary>
+    /// D-P14-1: müşterinin rezervasyonları yeniden eskiye; eşit <c>CreatedAt</c>'te <c>Id</c> azalan
+    /// ikincil sıra ile deterministik. <c>AsNoTracking</c>; yalnız liste okuması.
+    /// </summary>
+    public async Task<IReadOnlyList<Booking>> ListAsync(
+        Guid customerId,
+        int limit,
+        CancellationToken cancellationToken = default)
+        => await db.Bookings
+            .AsNoTracking()
+            .Where(booking => booking.CustomerId == customerId)
+            .OrderByDescending(booking => booking.CreatedAt)
+            .ThenByDescending(booking => booking.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
 
     /// <summary>Yalnız müşterinin kendi kaydı; başkasınınki <c>booking.not_found</c> (AC-9).</summary>
     public async Task<Result<Booking>> GetAsync(

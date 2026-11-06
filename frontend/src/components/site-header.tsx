@@ -8,6 +8,7 @@ import { resolveMarket } from "@/lib/market";
 export async function SiteHeader({ locale }: { locale: string }) {
   const t = await getTranslations({ locale, namespace: "nav" });
   const tAuth = await getTranslations({ locale, namespace: "auth" });
+  const tBookings = await getTranslations({ locale, namespace: "bookings" });
   const market = await resolveMarket();
   const session = await getSession();
 
@@ -20,6 +21,7 @@ export async function SiteHeader({ locale }: { locale: string }) {
         <nav className="hidden gap-6 text-sm text-[var(--muted)] md:flex" aria-label="Main">
           <Link href="/">{t("discover")}</Link>
           <Link href="/search">{t("search")}</Link>
+          {session.signedIn ? <Link href="/bookings">{tBookings("title")}</Link> : null}
           <Link href="/#how">{t("how")}</Link>
           <Link href="/#vendor">{t("vendor")}</Link>
         </nav>
