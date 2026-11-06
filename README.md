@@ -23,9 +23,10 @@
 | P4 | Search tüketicisi: Mongo read model, inbox, DLQ + replay (P4-B) | ✅ 11 test |
 | P4 | Arama API'si (`/api/search/items`) + compose smoke (P4-C) | ✅ 16 test |
 | P6 | Booking JWT kimliği: `sub`, roller, sahiplik, token'lı smoke (P6-A) + çift issuer (P6-A2) | ✅ 94 test |
+| P6 | BFF oturumu (Auth Code + PKCE), proxy, rezervasyon UI'ı (P6-B) | ✅ `auth-smoke` dev + compose |
 
 **Kanıt:** `dotnet test Kirala.slnx` → **268/268** (Catalog 64 + Availability 57 + Payment 33 + Booking 94 + Messaging 4 + Search 16);
-Booking ve Payment smoke'ları desktop'ta PASS; outbox'lar canlıda RabbitMQ'ya yayınlanıyor, reaper eski `pending_payment` kayıtlarını topluyor. Ayrıntılı kayıt ve
+Booking, Payment, Search ve `auth-smoke` (BFF, gerçek Keycloak formu) smoke'ları PASS; outbox'lar canlıda RabbitMQ'ya yayınlanıyor, reaper eski `pending_payment` kayıtlarını topluyor. Ayrıntılı kayıt ve
 olay günlüğü: `docs/projectstatus.md`.
 
 Açık uçlar (bilinçli):

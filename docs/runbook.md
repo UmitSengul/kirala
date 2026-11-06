@@ -5,6 +5,13 @@
 cd deploy/compose
 cp .env.example .env
 docker compose -f compose.yaml --profile single up -d     # tek Postgres + uygulama servisleri
+
+# Keycloak NOT: dev'de kalıcı DB yok (H2, volume yok). `docker compose up --force-recreate keycloak`
+# realm'i yeniden içe aktarır → kullanıcı parolaları ve imza anahtarları yenilenir. Sonrasında:
+#   1) KC_URL=http://10.200.0.2:8081 KC_ADMIN_PASSWORD=change_me ./scripts/keycloak-smoke.sh
+#   2) booking'i yeniden başlat (JWKS/keşif önbelleği): docker compose --profile single up -d --force-recreate booking
+# Kimlik adresleri: KC_HOSTNAME=http://10.200.0.2:8081 (tarayıcı), KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true
+# (konteyner içi token/JWKS); BFF AUTH_KEYCLOAK_ISSUER dış adres, AUTH_TOKEN_URL/JWKS iç adres (INC-46/47).
 # veya (uygulama servisleri henüz yalnız "single" topolojisinde)
 docker compose -f compose.yaml -f compose.db-split.yaml --profile split up -d
 ```

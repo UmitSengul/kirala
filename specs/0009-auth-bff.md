@@ -1,6 +1,6 @@
 # 0009 — Kimlik: JWT ile müşteri, BFF oturumu (P6)
 
-> Durum: **P6-A uygulandı ve P6-A2 hotfix'i merge edildi** (rev 3, 2026-11-06; merge `8cae8b8`, tag `p6a2`) — P6-B uygulanıyor (plan: `specs/plans/0009-plan.md`, D-P6-*).
+> Durum: **P6-A + P6-A2 + P6-B uygulandı** (rev 3, 2026-11-06; tag `p6a`/`p6a2`/`p6b`) — tüm AC'ler kapandı; UI ekran görüntüsü borç #36 (plan: `specs/plans/0009-plan.md`, D-P6-*).
 > Bu dilim, P3'te bilerek bırakılan kimlik borcunu (#15) kapatır: `X-Customer-Id` başlığı
 > **kaldırılır**, müşteri kimliği yalnız Keycloak token'ının `sub` claim'inden gelir ve
 > tarayıcı token'ı hiç görmez (BFF oturum çerezi).
@@ -100,12 +100,12 @@ başlığından), "rezervasyonlarım" listesi (Booking'de list ucu yok), sosyal 
 
 ## Definition of Done
 - [x] P6-A: AC-1…AC-9 + AC-18 testli/canlı smoke'lı ve yeşil (268/268; AC-2 ikinci issuer dahil)
-- [ ] P6-B: AC-10…AC-17 smoke'lı ve yeşil
+- [x] P6-B: AC-10…AC-17 smoke'lı ve yeşil (`auth-smoke` laptop dev + compose)
 - [x] Mevcut 257 test korunur (Booking testleri gerçek RS256 test issuer'ı kullanır)
-- [ ] Sınır değerler testte
-- [ ] `booking.yaml` sözleşmesi + `docs/security.md` uyumlu
-- [ ] Mutasyon kanıtı (her paket en az bir): auth'u kaldır → AC-1 kırmızı; sahiplik filtresini kaldır → AC-6 kırmızı; BFF çerez kontrolünü kaldır → AC-13 kırmızı
-- [ ] Kanıt paketi tamam
+- [x] Sınır değerler testte (state/returnTo/Origin/refresh yolları; BFF için `auth-smoke` adımları)
+- [x] `booking.yaml` sözleşmesi + `docs/security.md` uyumlu (BFF: `auth.*` problem kodları, çerez politikası)
+- [x] Mutasyon kanıtı: auth'u kaldır → AC-1 kırmızı; sahiplik filtresini kaldır → AC-6 kırmızı; BFF çerez kontrolü → AC-13 kırmızı; Origin kontrolü → AC-16 kırmızı; `state` eşleşmesi → AC-11 kırmızı
+- [x] Kanıt paketi tamam (ekran görüntüsü hariç — borç #36)
 
 ## Verification Evidence
 - Build/test çıktısı: P6-A — `dotnet build` 0 hata; `dotnet test Kirala.slnx` **267/267** (Booking 93).
@@ -115,7 +115,14 @@ başlığından), "rezervasyonlarım" listesi (Booking'de list ucu yok), sosyal 
   canlı `iss=http://keycloak:8081/realms/kirala`, DB `customer_id` = token `sub`. `auth-smoke.sh` P6-B'de.
 - P6-A2 (D-P6-6 rev 3): `KC_HOSTNAME` kaldırıldı; Booking iki issuer kabul eder (iç `keycloak:8081`, dış `10.200.0.2:8081`).
   268/268, merge `8cae8b8`, tag `p6a2`; booking imajı main'den derlenip yeniden başlatıldı, `keycloak-smoke` + `booking-smoke` **PASS**.
-- Canlı BFF akışı: P6-B.
+- P6-B: `next build` + `tsc --noEmit` temiz; `scripts/auth-smoke.sh` laptop dev'te **PASS** ve compose
+  (`WEB_URL=http://10.200.0.2:8080`) üzerinden **PASS** — gerçek Keycloak login formu, PKCE S256, httpOnly
+  `kirala.at/rt/id`, gövdede token yok, 401→refresh→201, CSRF 403, logout `end_session`.
+- P6-B mutasyonları (lead koştu): çerez kontrolü kaldırıldı → `BFF oturumsuz` kırmızı (401 yerine
+  `auth.invalid_token`); Origin kontrolü kaldırıldı → `BFF CSRF` kırmızı (201 döndü); `state` eşleşmesi
+  kaldırıldı → `BFF callback bozuk state` kırmızı (401). Her mutasyon geri alındı, smoke yeniden PASS.
+- Compose kimlik yapılandırması: `KC_HOSTNAME=http://10.200.0.2:8081` + `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true`;
+  BFF `AUTH_KEYCLOAK_ISSUER` dış adres, token/JWKS iç adres (INC-46/47). `booking-smoke` + `keycloak-smoke` PASS.
 - Ekran görüntüsü (UI): item detay — giriş öncesi/sonrası + rezervasyon sonucu
 
 ## Scorecard

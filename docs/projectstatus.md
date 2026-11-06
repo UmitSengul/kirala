@@ -29,11 +29,11 @@
 | P4 | Search tüketicisi: Mongo read model, inbox, DLQ + replay (P4-B) | ✅ 11 test (252/252) |
 | P4 | Arama API'si + compose smoke (P4-C) | ✅ 16 test (257/257) |
 | P6 | Booking JWT kimliği: `sub`, roller, sahiplik, token'lı smoke (P6-A) | ✅ 93 Booking testi (267/267) |
-| P6 | BFF oturumu + minimal rezervasyon UI'ı (P6-B) | 🟡 kod+build hazır; smoke desktop bekliyor |
+| P6 | BFF oturumu + minimal rezervasyon UI'ı (P6-B) | ✅ merge `dbcf745`+`553c3ae`, tag `p6b`; `auth-smoke` PASS (dev + compose), 3 mutasyon kırmızı |
 | P6 | A2 fix: KC_HOSTNAME kaldırıldı, çift issuer (D-P6-6 rev 3) | ✅ merge `8cae8b8`, tag `p6a2`; 268/268 + canlı smoke PASS |
 | P7–P8 | Arama UI'ı, Notification, Gateway, TLS | ⬜ |
 
-**Kapılar:** `dotnet test Kirala.slnx` → **268/268** (Catalog 64 + Availability 57 + Payment 33 + Booking 94 + Messaging 4 + Search 16); Booking smoke (token'lı, gerçek Payment ile) **PASS** (401 → 201 → 200 replay → 409 → 404 yabancı → 200 iptal); Payment smoke **PASS** (`:5083`); Search smoke **PASS** (`:5086`); canlı olay→indeks→arama zinciri doğrulandı; canlı outbox: Payment'ta 3 olayın tamamı, Booking'te tüm satırlar `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11, Payment idempotency index → AC-12, Payment outbox transaction'ı → AC-4, Payment kısmi-iade guard'ı → AC-8, Payment capture-after-void → AC-6, Booking `.RequireAuthorization()` → AC-1, sahiplik `CustomerId` filtresi → AC-6 (P6-A) — hepsi kırmızı verdi. Canlı kimlik: `iss=http://keycloak:8081/realms/kirala` (KC_HOSTNAME), DB `customer_id` = token `sub`; `X-Customer-Id` kodda yok.
+**Kapılar:** `dotnet test Kirala.slnx` → **268/268** (Catalog 64 + Availability 57 + Payment 33 + Booking 94 + Messaging 4 + Search 16); Booking smoke (token'lı, gerçek Payment ile) **PASS**; `auth-smoke` **PASS** (laptop dev + compose `10.200.0.2:8080`, gerçek Keycloak formu) (401 → 201 → 200 replay → 409 → 404 yabancı → 200 iptal); Payment smoke **PASS** (`:5083`); Search smoke **PASS** (`:5086`); canlı olay→indeks→arama zinciri doğrulandı; canlı outbox: Payment'ta 3 olayın tamamı, Booking'te tüm satırlar `published_at` dolu; canlı reaper: 21 dk eski `pending_payment` → `cancelled|pending_timeout`, olay yayınlandı. Mutasyon: Availability `ex_holds_period` (P2), Booking unique index → AC-4, Booking transaction → AC-11, Payment idempotency index → AC-12, Payment outbox transaction'ı → AC-4, Payment kısmi-iade guard'ı → AC-8, Payment capture-after-void → AC-6, Booking `.RequireAuthorization()` → AC-1, sahiplik `CustomerId` filtresi → AC-6 (P6-A) — hepsi kırmızı verdi. Canlı kimlik: `iss=http://keycloak:8081/realms/kirala` (KC_HOSTNAME), DB `customer_id` = token `sub`; `X-Customer-Id` kodda yok.
 
 **Çalışan ortam:** Kod laptop'ta (`~/Belgeler/.../kirala`), çalıştırma desktop'ta (`umit@10.200.0.2:~/kirala`).
 - Desktop: 5 Postgres DB (`catalog`, `availability`, `booking`, `payment`, `keycloak`), Redis 8, RabbitMQ 4, Keycloak 26 (healthy, `kirala` realm yüklü), nginx 1.29.
@@ -330,6 +330,19 @@
 - **Çözüm:** Ağ dönene kadar bekle; testleri tekrar koş. Kod değişikliği yok. (Bu satır yazıldığında ağ hâlâ yok.)
 - **Ders:** Çok sayıda test aynı anda 500/DB hatası veriyorsa önce altyapıyı (ping/ssh/DB) kontrol et; tek tek teste bakmak yanıltır.
 
+### INC-46 — Compose BFF callback 401: ID token `iss` token endpoint'inden değil authorize host'undan (2026-11-06 06:35)
+- **Belirti:** Laptop dev'te `auth-smoke` PASS; aynı imaj compose'da (`WEB_URL=http://10.200.0.2:8080`) callback'te `401 auth.login_failed`.
+- **Kök neden:** Compose `AUTH_KEYCLOAK_ISSUER=http://keycloak:8081/...` (iç) idi; ama ID token **authorize isteği sırasında** üretildiği için `iss` tarayıcının gittiği dış adrestir (`10.200.0.2:8081`). Ölçüm: dış authorize → iç token exchange ile alınan ID token `iss=http://10.200.0.2:8081/realms/kirala`, `nonce` doğru.
+- **Çözüm:** Compose `AUTH_KEYCLOAK_ISSUER` de dış adres (token/JWKS iç adreste kalır). Plan D-P6-6'daki "compose: iç" varsayımı yanlıştı, düzeltildi.
+- **Ders:** `iss`, token'ı hangi endpoint'in döndürdüğüne değil, oturumun hangi host'ta başladığına bağlı; ID token'ı "token endpoint host'u" varsayarak doğrulamak yanıltır.
+
+### INC-47 — Refresh `invalid_grant`: Keycloak refresh token `iss`'ini istek host'una göre doğruluyor (2026-11-06 06:40)
+- **Belirti:** INC-46 düzeltmesinden sonra compose smoke `BFF refresh` adımında `401 auth.invalid_token`; elle ölçümde **iç** token endpoint'ine yapılan refresh `400 invalid_grant: Invalid token issuer. Expected 'http://keycloak:8081/realms/kirala'`, **dış** endpoint'e aynı token'la refresh `200`.
+- **Kök neden:** Keycloak (26) refresh token'ın `iss`'ini isteğin host'undan türetilen issuer ile karşılaştırıyor. Dışarıda alınan refresh token içeride tüketilemiyor. Konteynerler host'a yayınlanan portlara erişemediği için (INC-43) iç adres tek yol.
+- **Çözüm:** `KC_HOSTNAME=http://10.200.0.2:8081` (dış) + `KC_HOSTNAME_STRICT=false` + `KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true`. Ölçülen sonuç: dış keşif `issuer`/`jwks` dış; **iç** keşif `issuer` dış **ama `jwks_uri` iç** (`http://keycloak:8081/...`). Böylece: tarayıcı formu/`iss` dış, iç exchange+refresh `200`, Booking keşfi iç JWKS'e gidiyor.
+- **Yan bulgu:** Keycloak dev'de kalıcı DB'si yok (H2, volume yok) → her yeniden oluşturmada realm yeniden içe aktarılır: **kullanıcı parolaları ve imza anahtarları yenilenir**. Sonrasında `keycloak-smoke` (parolalar) + Booking'in yeniden başlatılması (JWKS/keşif önbelleği) gerekir. Runbook'a eklendi.
+- **Ders:** `KC_HOSTNAME`'i "iss'i sabitle" aracı sanmak yetmez; refresh token doğrulaması ve iç `jwks_uri` ayrı ayrı ölçülmeli. `KC_HOSTNAME_BACKCHANNEL_DYNAMIC`, konteyner→host trafiği kapalıyken doğru araç.
+
 ---
 
 ## 4. Açık borçlar ve riskler
@@ -371,6 +384,7 @@
 | 33 | `ClockSkew = TimeSpan.Zero` (P6-A, 1 sn geçmiş token sınırı için) | Keycloak/Booking saat kayması >0 ise geçerli token 401 olabilir | NTP/ortam kontrolü; gerekirse 30 sn skew + AC revizyonu |
 | 34 | İki issuer (iç `keycloak:8081` + dış `10.200.0.2:8081`) | Yapılandırma iki yerde; üretimde tek alan adı olmalı | P8: gerçek alan adı + TLS; `Auth:Issuers` tek elemana iner |
 | 35 | Servisler arası kimlik yok (Booking→Payment/Availability/Catalog) | İç ağda çağrı sahtelenebilir; yalnız ağ sınırı korur | P6-C: client-credentials + audience (ayrı spec) |
+| 36 | UI ekran görüntüsü alınamadı (ortamda tarayıcı yok) | AC-17 görsel kanıtı eksik; davranış `auth-smoke` ile kanıtlı | Kullanıcı tarayıcısından manuel ekran görüntüsü |
 
 ---
 
@@ -383,7 +397,8 @@
 5. **P5 kapandı (2026-11-05):** Booking gerçek Payment'a bağlı (`Payments__Mode=real`), capture + iptalde tam iade; 234/234, iki canlı smoke PASS, tag `p5a`/`p5b`.
 6. **P6-A kapandı (2026-11-06):** Booking JWT (`sub`, roller, sahiplik), `X-Customer-Id` kaldırıldı; **267/267**, token'lı `booking-smoke` PASS, tag `p6a`. Canlı: `KC_HOSTNAME` tek `iss`, DB `customer_id` = `sub`.
 7. **P6-A2 kapandı (2026-11-06 06:35):** `KC_HOSTNAME` kaldırıldı, `Auth:Issuers` (iç+dış), `AC_2_ikinci_issuer_kabul`; tam süit **268/268**, merge `8cae8b8`, tag `p6a2`. Canlı: booking imajı main'den yeniden derlendi, `keycloak-smoke` PASS, `booking-smoke` PASS (401/201/replay/409/404/404/200/200). `iss` iki adresten de kabul.
-   **P6-B sırada:** BFF OIDC + proxy + form + `auth-smoke.sh` kodu hazır (`tsc`/`next build` temiz); `auth-smoke` + 3 mutasyon + `next dev` + merge bekliyor.
+8. **P6-B kapandı (2026-11-06 06:48):** BFF (Auth Code + PKCE S256, httpOnly çerezler, refresh-once, Origin CSRF), minimal rezervasyon UI'ı ve `auth-smoke.sh`; merge `dbcf745` + issuer düzeltmesi `553c3ae`, tag `p6b`. Kanıt: laptop dev `auth-smoke` PASS, compose `10.200.0.2:8080` üzerinden `auth-smoke` PASS (gerçek Keycloak login formu), 3 mutasyon (çerez/Origin/state) beklenen adımda kırmızı. INC-46 (iss authorize host'u) ve INC-47 (refresh iss + backchannel dynamic) kapandı.
+   **Sonra:** P6-C servis kimliği (borç #35); UI ekran görüntüleri tarayıcısız ortamda alınamadı (borç #36); P7 arama UI'ı.
 8. **Sonra:** P7 arama UI'ı; P6-C servis kimliği (borç #35); vergi, teslimde capture, kısmi iade (#25), iade çökme penceresi (#26).
 
 ---
