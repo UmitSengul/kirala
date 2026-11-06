@@ -63,19 +63,25 @@ iptal akışını ekler; #36 ekran görüntüsü kanıtını da tamamlar.
 - rev 1 (2026-11-06): ilk taslak.
 
 ## Definition of Done
-- [ ] AC-1…AC-7 kanıtlı; 301 test
-- [ ] `GET /api/bookings` + 4 test (401, sahiplik, sıralama/limit, boş)
-- [ ] `/[locale]/bookings` sayfası + iptal + header bağlantısı + 4 dil
-- [ ] `docs/runbook.md` kısa not; `docs/projectstatus.md` kapanış; #36 için ekran görüntüsü hazır
+- [x] AC-1…AC-7 kanıtlı; 301 test
+- [x] `GET /api/bookings` + 4 test (401, sahiplik, sıralama/limit, boş)
+- [x] `/[locale]/bookings` sayfası + iptal + header bağlantısı + 4 dil
+- [x] `docs/runbook.md` kısa not; `docs/projectstatus.md` kapanış; sayfa #36 ekran görüntüsüne hazır
 
 ## Verification Evidence
-- (P14 tamamlanınca doldurulacak)
+- **Test:** `dotnet test Kirala.slnx` (DB+Rabbit+Mongo env ile) **301/301**, exit 0 — Booking **107** (4 yeni), Catalog 64, Availability 66, Payment 44, Search 16, Messaging 4. Lead'in bağımsız koşusu da 301/301.
+- **Frontend:** `npx tsc --noEmit` exit 0; `npm run build` exit 0; çıktıda `ƒ /[locale]/bookings`.
+- **Canlı API** (`http://10.200.0.2:5082`): tokensız `401 auth.unauthenticated`; demo token `200` (dizi); `limit=0|101|abc` → `400 request.invalid`; `limit=1|100` → `200`; support kullanıcı (customer değil) `403 auth.forbidden`.
+- **Canlı sayfa** (`https://10.200.0.2`, gerçek Keycloak formu + BFF çerezi): oturumlu `200` — satır `Kamera` / `Nov 12, 2026` / `Confirmed` / **€45.00** / `/en/items/…` linki + `data-booking-cancel`; oturumsuz `200` + giriş bağlantısı (`returnTo=%2Fen%2Fbookings`); `tr/bookings` `200` "Rezervasyonlarım"; header'da `href="/en/bookings"`; geçersiz access çerezi → "oturum süresi doldu" paneli.
+- **İptal (canlı):** ajan doğrulamasında Confirmed satırda BFF `POST /api/bookings/{id}/cancel` (Origin ile) `200` → satır `Cancelled`, düğme yok, yeniden çekimde kalıcı.
+- **Smoke:** `booking-smoke` **PASS** (10/10), `auth-smoke` **PASS** (BFF create/get/cancel, CSRF, refresh, logout).
+- **Sapmalar/olay:** paketteki düz `docker build` komutu geçersiz (borç #54); canlı doğrulama sırasında stack yeniden oluşturulunca Keycloak realm'i sıfırlandı → giriş/secret kırıldı, `keycloak-smoke` ile onarıldı (**INC-54**, kalıcı çözüm borç #53).
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon sayısı | |
-| Düzeltme turu sayısı | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon sayısı | 1 |
+| Düzeltme turu sayısı | 1 (ajan ilk test koşusunu env'siz çalıştırdı; doğru env ile tekrar → 301/301) |
+| Bulgu gerçek/gürültü | 2 gerçek (INC-54 Keycloak sıfırlanması, borç #54 imaj komutu) / 0 gürültü |
+| Regresyon | 0 (301/301, iki smoke PASS, tsc+build 0) |
+| Kaçan hata | 0 (limit sınırları, sahiplik, iç alan sızmaması ve oturum/boş/hata panelleri canlı doğrulandı) |

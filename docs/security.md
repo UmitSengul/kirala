@@ -39,6 +39,7 @@
 | Kaynak | Kural |
 |---|---|
 | Kendi rezervasyonu | `sub` eşleşmeli; değilse 404 |
+| Rezervasyon listesi (`GET /api/bookings`, P14) | Politika `Customer`; sorgu `customer_id = sub` ile filtrelenir, başkasının satırı listede yok; `limit` 1…100 dışı → 400 (sessiz kırpma yok) |
 | Satıcı ekipmanı | `vendor_id` eşleşmeli |
 | Pazar verisi | `market_id` eşleşmeli |
 | Admin uçları | `role=admin` + audit log |

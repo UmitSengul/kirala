@@ -187,6 +187,34 @@ GRPC_CERT_PASSWORD='<.env değeri>' ./scripts/gen-dev-certs.sh            # eksi
 > ```
 > Sonra `docker compose ... up -d` hazır imajları kullanır.
 
+### P14: rezervasyonlarım sayfası
+`https://10.200.0.2/<dil>/bookings` (tr/de/en/ru) — oturum açıkken kullanıcının **kendi** rezervasyonları
+yeniden eskiye listelenir; header'da "Bookings/Rezervasyonlarım" bağlantısı görünür.
+
+- Uç: `GET /api/bookings` `Authorization: Bearer <user token>` (politika `Customer`).
+  `limit` yoksa **50**; `1…100` dışı ya da sayı olmayan değer **400 `request.invalid`** (sessiz kırpma yok).
+  Satırlar `BookingResponse`: `id, status, itemId, market, currency, period{start,end}, total{amount,currency}`;
+  `customerId/holdId/paymentReference` gibi iç alanlar dönmez. Sıra: `createdAt desc, id desc`.
+- Sayfa **BFF GET ucu kullanmaz**: sunucu bileşeni `kirala.at` çerezini Bearer olarak Booking'e doğrudan gönderir
+  (`BOOKING_API_URL`). Oturum yoksa giriş bağlantısı (`returnTo=/<dil>/bookings`), access token süresi dolmuşsa
+  "oturum süresi doldu" paneli (yeniden giriş), diğer hatalarda hata paneli + "tekrar dene".
+- Ürün adı Catalog'dan `market+itemId` başına **tek** çağrıyla alınır; Catalog hatasında yer tutucu gösterilir (sayfa düşmez).
+- **İptal:** yalnız `PendingPayment`/`Confirmed` satırlarda düğme; mevcut BFF `POST /api/bookings/{id}/cancel`
+  (Origin/CSRF + refresh orada) → başarıda `router.refresh()`; satır `Cancelled` olur, düğme kaybolur.
+- Demo giriş: `demo@kirala.test` / `kirala_dev` (`support@…` müşteri değil → liste 403).
+
+Elle doğrulama:
+```bash
+# token (kirala-smoke istemcisi, direct grant)
+TOKEN=$(curl -s --cacert deploy/certs/ca.crt -X POST https://10.200.0.2:8443/realms/kirala/protocol/openid-connect/token \
+  -d client_id=kirala-smoke -d client_secret="$SMOKE_SECRET" \
+  -d username=demo@kirala.test -d password=kirala_dev -d grant_type=password | jq -r .access_token)
+curl -s -H "Authorization: Bearer $TOKEN" http://10.200.0.2:5082/api/bookings | jq          # 200 + dizi
+curl -s -o /dev/null -w '%{http_code}\n' http://10.200.0.2:5082/api/bookings               # 401 (tokensız)
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $TOKEN" \
+  'http://10.200.0.2:5082/api/bookings?limit=101'                                          # 400
+```
+
 ## Sağlık
 ```bash
 docker compose -f compose.yaml ps                       # tümü "healthy" olmalı
@@ -299,10 +327,12 @@ curl -s -H 'Host: de.kirala.test' http://localhost:8080/de/items | grep -o '45,0
 | Healthcheck hiç geçmiyor | Compose `$` interpolasyonu | Healthcheck'te `$$` kullan (INC-17) |
 | Postgres init çalışmadı | volume önceden var | `docker compose down -v` (veri kaybı!) |
 | Migration uygulanmadı | `MigrateOnStartup` kapalı | Env'i `true` yap veya `dotnet ef database update` |
+| Giriş "Invalid username or password" **ve/veya** rezervasyon oluşturma `503 availability.unavailable` (`auth.token_endpoint_status … 401`) | Keycloak konteyneri **yeniden oluşturuldu** (`up`/`--force-recreate`, `restart` değil): dev-file deposu sıfırlandı, realm yeniden içe aktarıldı → parolalar ve istemci secret'ları değişti (INC-54) | `.env`'deki `KEYCLOAK_BOOKING_*_SECRET` ile `./scripts/keycloak-smoke.sh` koş (parolaları `kirala_dev`'e sıfırlar, secret'ları eşitler). Kalıcı çözüm: borç #53 (`KC_DB=postgres`) |
 
-## Sertifika (opsiyonel)
-Yerel geliştirme **HTTP** ile yapılır; mkcert gerekmez. TLS yalnızca desktop/P8 aşamasında:
-`scripts/dev-certs` → `infra/nginx/certs/`, sonra Nginx'e 443 server bloğu eklenir.
+## Sertifikalar
+Dev CA ve setler `scripts/gen-dev-certs.sh` ile üretilir (P8-A/P8-B/P10/P12-A/P12-B/P13): sunucu setleri
+`availability`, `payment`, `keycloak`, `web` + istemci seti `booking-client`; `deploy/certs` **repoya girmez**.
+`--status` ile kalan gün, `--renew-before DAYS` ile eşikli yenileme. Ayrıntılar yukarıdaki P10/P13 bölümlerinde.
 
 ## Log / trace
 P6'da Jaeger + OTel eklenecek; şimdilik `docker compose logs -f <servis>`.
