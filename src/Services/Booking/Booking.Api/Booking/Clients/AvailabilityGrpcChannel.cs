@@ -1,7 +1,5 @@
-using System.Net.Security;
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
 using Booking.Api.Auth.Client;
+using Booking.Api.Transport;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Microsoft.Extensions.Logging;
@@ -33,9 +31,6 @@ public static class AvailabilityGrpcChannel
     private const string CaMissingEvent = "availability.tls.ca_missing";
     private const string CaInvalidEvent = "availability.tls.ca_invalid";
 
-    // D-P8-4: CA sorunu yalnız bir kez loglanır (kanal singleton; çağrı başına gürültü yok).
-    private static int _caProblemLogged;
-
     /// <summary>
     /// Verilen adrese TLS'li ve token'lı kanal kurar. <paramref name="caPath"/> yalnız dev CA'yı
     /// içeren PEM dosyasıdır; dosya yok/bozuksa <b>burada hata verilmez</b> (D-P8-4): doğrulama
@@ -52,11 +47,11 @@ public static class AvailabilityGrpcChannel
         ArgumentNullException.ThrowIfNull(tokenProvider);
         ArgumentException.ThrowIfNullOrWhiteSpace(caPath);
 
-        var roots = LoadRootCa(caPath, logger);
+        var roots = CustomCaTrust.LoadRootCa(caPath, CaMissingEvent, CaInvalidEvent, logger);
 
         var handler = new SocketsHttpHandler();
         handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
-            roots is not null && ValidateCertificate(roots, certificate, errors);
+            roots is not null && CustomCaTrust.ValidateCertificate(roots, certificate, errors);
 
         return GrpcChannel.ForAddress(address, new GrpcChannelOptions
         {
@@ -101,92 +96,4 @@ public static class AvailabilityGrpcChannel
 
             metadata.Add("authorization", "Bearer " + token);
         });
-
-    /// <summary>D-P8-3 rev 2: sistem zinciri hataları beklenen; zincir yalnız verilen CA ile kurulur.</summary>
-    private static bool ValidateCertificate(
-        X509Certificate2Collection roots,
-        X509Certificate? certificate,
-        SslPolicyErrors errors)
-    {
-        // Name-mismatch veya sertifika yokluğu kesin ret. ChainErrors beklenen (özel CA sistemde yok).
-        if (certificate is not X509Certificate2 leaf
-            || errors.HasFlag(SslPolicyErrors.RemoteCertificateNotAvailable)
-            || errors.HasFlag(SslPolicyErrors.RemoteCertificateNameMismatch))
-        {
-            return false;
-        }
-
-        try
-        {
-            using var chain = new X509Chain();
-            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
-            chain.ChainPolicy.CustomTrustStore.AddRange(roots);
-            // Dev CA'da CRL/OCSP yok; sistem depolarına veya ağa düşme yok.
-            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-            chain.ChainPolicy.VerificationFlags = X509VerificationFlags.NoFlag;
-
-            return chain.Build(leaf);
-        }
-        catch (CryptographicException)
-        {
-            return false;
-        }
-    }
-
-    private static X509Certificate2Collection? LoadRootCa(string caPath, ILogger? logger)
-    {
-        try
-        {
-            if (!File.Exists(caPath))
-            {
-                LogCaProblem(logger, CaMissingEvent, caPath);
-                return null;
-            }
-
-            var pem = File.ReadAllText(caPath);
-            if (string.IsNullOrWhiteSpace(pem))
-            {
-                LogCaProblem(logger, CaInvalidEvent, caPath);
-                return null;
-            }
-
-            var roots = new X509Certificate2Collection();
-            roots.ImportFromPem(pem);
-
-            if (roots.Count == 0)
-            {
-                LogCaProblem(logger, CaInvalidEvent, caPath);
-                return null;
-            }
-
-            return roots;
-        }
-        catch (Exception exception) when (exception is IOException
-            or UnauthorizedAccessException
-            or CryptographicException
-            or ArgumentException
-            or NotSupportedException)
-        {
-            // Dosya/parola değil, yalnız yol ve istisna loglanır; CA içeriği loglanmaz.
-            LogCaProblem(logger, CaInvalidEvent, caPath, exception);
-            return null;
-        }
-    }
-
-    private static void LogCaProblem(ILogger? logger, string eventName, string caPath, Exception? exception = null)
-    {
-        if (logger is null || Interlocked.Exchange(ref _caProblemLogged, 1) != 0)
-        {
-            return;
-        }
-
-        if (exception is null)
-        {
-            logger.LogWarning("{AvailabilityTlsEvent}: CA {CaPath}", eventName, caPath);
-        }
-        else
-        {
-            logger.LogWarning(exception, "{AvailabilityTlsEvent}: CA {CaPath}", eventName, caPath);
-        }
-    }
 }

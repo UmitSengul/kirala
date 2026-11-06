@@ -150,7 +150,10 @@ services:
       # D-P5-8: Booking gerçek Payment istemcisini kullanır; fake yalnız testlerde.
       ASPNETCORE_ENVIRONMENT: Development
       Payments__Mode: real
-      Payment__BaseUrl: http://payment:8080
+      # P8-B (D-P8B-3): Booking -> Payment HTTPS; özel CA mount edilen dizinden doğrulanır.
+      # CA yok/yanlışsa startup çökmez, ilk çağrı payment.unavailable (503) olur (insecure yok).
+      Payment__BaseUrl: https://payment:8080
+      Payment__CaPath: /certs/ca.crt
       Catalog__BaseUrl: http://catalog:8080
       # P8-A (D-P8-3 rev 2): Booking -> Availability gRPC TLS; özel CA mount edilen dizindeki ca.crt.
       # Yanlış/eksik CA'da insecure'e düşülmez; ilk çağrı availability.unavailable (503) olur.

@@ -5,6 +5,7 @@ using Booking.Api.Booking.Clients;
 using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
+using Booking.Api.Transport;
 using System.Net.Http;
 using Booking.Api.Outbox;
 using Booking.Api.Reaper;
@@ -73,7 +74,15 @@ builder.Services.AddHttpClient<IPaymentGateway, PaymentHttpClient>(
         })
     // P6-C1 (D-P6C-5): token'ı yalnız bu istemciye ekle; iş kodu ve 5 sn bütçe değişmez.
     .AddHttpMessageHandler(services => new ServiceTokenHandler(
-        services.GetRequiredService<IServiceTokenProvider>()));
+        services.GetRequiredService<IServiceTokenProvider>()))
+    // P8-B (D-P8B-3/4): Payment iç hattı TLS. Primary handler yalnız `Payment:CaPath` dev CA'sına
+    // güvenir; sistem kökleri ve insecure kabul yok. CA yok/bozuksa startup çökmez; ilk çağrı
+    // payment.unavailable (503) olur ve payment.tls.ca_missing / ca_invalid bir kez loglanır.
+    .ConfigurePrimaryHttpMessageHandler(services =>
+        PaymentTls.CreateHandler(
+            services.GetRequiredService<IConfiguration>(),
+            services.GetRequiredService<ILoggerFactory>()
+                .CreateLogger("Booking.Api.Transport.PaymentTls")));
 
 builder.Services.AddSingleton<IPaymentGateway>(services =>
 {
