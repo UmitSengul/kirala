@@ -3,9 +3,14 @@
 #
 #   docker compose -f deploy/compose/compose.yaml --profile single up -d --build
 #   docker compose -f deploy/compose/compose.yaml ps          # payment healthy olmalı
-#   scripts/payment-smoke.sh
+#   KC_ADMIN_PASSWORD=change_me scripts/payment-smoke.sh
 #
-# Beklenen: authorize 201 → aynı anahtar 200 (aynı id) → decline 402 → capture 200 →
+# P6-C1: Payment iş uçları servis token'ı ister (aud=payment-api, rol=service). Betik
+# `booking-payment` istemcisiyle client_credentials token'ı alır; secret repoda yoktur,
+# `BOOKING_PAYMENT_SECRET` verilirse o kullanılır, yoksa Keycloak admin API'sinden okunur.
+# Token/secret ekrana yazılmaz. Başta tokensız çağrının 401 döndüğü doğrulanır.
+#
+# Beklenen: tokensız 401 auth.unauthenticated → authorize 201 → aynı anahtar 200 (aynı id) → decline 402 → capture 200 →
 #           capture replay 200 → refund 200 → refund replay 200 (aynı refundId) →
 #           aşan iade 400 refund.exceeds_amount → GET 200 "Refunded".
 #
@@ -13,6 +18,14 @@
 set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://localhost:5083}"
+KC_URL="${KC_URL:-http://10.200.0.2:8081}"
+KC_REALM="${KC_REALM:-kirala}"
+KC_CLIENT_ID="${KC_CLIENT_ID:-booking-payment}"
+KC_ADMIN_USER="${KC_ADMIN_USER:-admin}"
+KC_ADMIN_PASSWORD="${KC_ADMIN_PASSWORD:-admin}"
+BOOKING_PAYMENT_SECRET="${BOOKING_PAYMENT_SECRET:-}"
+
+command -v jq >/dev/null 2>&1 || { echo "FAIL: jq gerekli" >&2; exit 1; }
 
 new_uuid() {
   if command -v uuidgen >/dev/null 2>&1; then
@@ -49,10 +62,12 @@ assert_status() {
 }
 
 # call <ad> <curl argümanları...> → HTTP durum kodunu yazar, gövdeyi $TMP_DIR/<ad>.json'a bırakır.
+# P6-C1: iş uçlarının tamamı servis token'ı taşır.
 call() {
   local name="$1"
   shift
-  curl -sS -o "$TMP_DIR/$name.json" -w '%{http_code}' "$@"
+  curl -sS -o "$TMP_DIR/$name.json" -w '%{http_code}' \
+    -H "Authorization: Bearer $ACCESS_TOKEN" "$@"
 }
 
 json_id() {
@@ -70,6 +85,58 @@ json_code() {
 authorize_body() {
   printf '{"bookingId":"%s","customerId":"%s","amount":45.00,"currency":"EUR"}' "$1" "$2"
 }
+
+# --- Keycloak: admin token + booking-payment secret + client_credentials token (repoda sır yok) ---
+KC_BASE="${KC_URL%/}"
+admin_token="$(curl -sS -X POST "$KC_BASE/realms/master/protocol/openid-connect/token" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=password' \
+  --data-urlencode 'client_id=admin-cli' \
+  --data-urlencode "username=$KC_ADMIN_USER" \
+  --data-urlencode "password=$KC_ADMIN_PASSWORD" | jq -r '.access_token // empty')"
+[[ -n "$admin_token" ]] || fail "Keycloak admin token alınamadı ($KC_BASE, kullanıcı: $KC_ADMIN_USER)"
+
+client_uuid="$(curl -sS -H "Authorization: Bearer $admin_token" \
+  "$KC_BASE/admin/realms/$KC_REALM/clients?clientId=$KC_CLIENT_ID" | jq -r '.[0].id // empty')"
+[[ -n "$client_uuid" ]] || fail "Keycloak istemcisi bulunamadı: $KC_CLIENT_ID (önce keycloak-smoke.sh)"
+
+if [[ -n "$BOOKING_PAYMENT_SECRET" ]]; then
+  client_secret="$BOOKING_PAYMENT_SECRET"
+else
+  client_secret="$(curl -sS -H "Authorization: Bearer $admin_token" \
+    "$KC_BASE/admin/realms/$KC_REALM/clients/$client_uuid/client-secret" | jq -r '.value // empty')"
+
+  if [[ -z "$client_secret" ]]; then
+    client_secret="$(curl -sS -X POST -H "Authorization: Bearer $admin_token" \
+      "$KC_BASE/admin/realms/$KC_REALM/clients/$client_uuid/client-secret" | jq -r '.value // empty')"
+  fi
+fi
+[[ -n "$client_secret" ]] || fail "$KC_CLIENT_ID client secret okunamadı"
+
+token_resp="$(curl -sS -X POST "$KC_BASE/realms/$KC_REALM/protocol/openid-connect/token" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=client_credentials' \
+  --data-urlencode "client_id=$KC_CLIENT_ID" \
+  --data-urlencode "client_secret=$client_secret")"
+ACCESS_TOKEN="$(jq -r '.access_token // empty' <<<"$token_resp")"
+[[ -n "$ACCESS_TOKEN" ]] \
+  || fail "client_credentials token alınamadı ($KC_CLIENT_ID): $(jq -r '.error_description // .error // "yanıt yok"' <<<"$token_resp" 2>/dev/null || true)"
+echo "ok  token                       client_credentials ($KC_CLIENT_ID)"
+
+# AC-20/AC-27: tokensız iş ucu 401 auth.unauthenticated + WWW-Authenticate.
+unauth_status="$(curl -sS -o "$TMP_DIR/unauthenticated.json" -w '%{http_code}' \
+  -D "$TMP_DIR/unauthenticated.headers" \
+  -X POST "$BASE_URL/api/payments/authorize" \
+  -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $(new_uuid)" \
+  --data "$(authorize_body "$(new_uuid)" "$(new_uuid)")")"
+assert_status 401 "$unauth_status" "tokensız authorize" "$(cat "$TMP_DIR/unauthenticated.json")"
+
+[[ "$(json_code "$TMP_DIR/unauthenticated.json")" == "auth.unauthenticated" ]] \
+  || fail "tokensız authorize: code auth.unauthenticated değil: $(cat "$TMP_DIR/unauthenticated.json")"
+grep -qi '^www-authenticate: Bearer' "$TMP_DIR/unauthenticated.headers" \
+  || fail "tokensız authorize: WWW-Authenticate: Bearer yok"
+echo "ok  token'sız authorize         401 auth.unauthenticated + WWW-Authenticate"
 
 health_status="$(curl -sS -o /dev/null -w '%{http_code}' "$BASE_URL/health")"
 assert_status 200 "$health_status" "health" "-"

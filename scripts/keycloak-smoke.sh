@@ -12,6 +12,9 @@
 #   KC_ADMIN_PASSWORD  varsayılan admin (gerçek ortamda env ile geçin)
 #   KC_DEMO_PASSWORD   varsayılan kirala_dev
 #   REALM_FILE         varsayılan infra/keycloak/realm-kirala.json
+#   KEYCLOAK_BOOKING_PAYMENT_SECRET
+#                      booking-payment istemcisinin secret'ı; verilmezse mevcut secret
+#                      korunur. Secret hiçbir zaman ekrana yazılmaz.
 #
 # Sır politikası: admin/demo şifreleri yalnız env'den okunur; hiçbir sır dosyaya
 # yazılmaz. `kirala-smoke` istemcisinin secret'ı JSON'da yoktur — Keycloak üretir,
@@ -38,6 +41,19 @@ die() { printf '✗ %s\n' "$*" >&2; exit 1; }
 
 last_error() {
   jq -r '.errorMessage // .error_description // .error // empty' "$tmp/body" 2>/dev/null || true
+}
+
+# JWT payload'ını (base64url) çözer; token ekrana yazılmaz.
+decode_jwt_payload() {
+  local token="$1" payload_b64
+  payload_b64="$(cut -d. -f2 <<<"$token")"
+  payload_b64="${payload_b64//-/+}"
+  payload_b64="${payload_b64//_//}"
+  case $(( ${#payload_b64} % 4 )) in
+    2) payload_b64+="==" ;;
+    3) payload_b64+="=" ;;
+  esac
+  base64 -d <<<"$payload_b64" 2>/dev/null
 }
 
 # req METHOD PATH [JSON] — yanıt gövdesi $tmp/body, HTTP kodu $status.
@@ -143,6 +159,106 @@ fi
 [[ -n "$smoke_secret" ]] || die "kirala-smoke secret boş"
 ok "istemci secret okundu: kirala-smoke"
 
+# 4b) P6-C1: `service` realm rolü + `booking-payment` istemcisi (idempotent).
+req GET "/admin/realms/$REALM/roles/service"
+if [[ "$status" == "200" ]]; then
+  ok "realm rolü hazır: service"
+elif [[ "$status" == "404" ]]; then
+  req POST "/admin/realms/$REALM/roles" \
+    '{"name":"service","description":"Servis hesabı (client-credentials); iç API çağrıları"}'
+  [[ "$status" == "201" ]] || die "service rolü oluşturulamadı (HTTP $status): $(last_error)"
+  ok "realm rolü oluşturuldu: service"
+else
+  die "service rolü sorgusu beklenmeyen HTTP kodu: $status"
+fi
+
+booking_client_json="$(jq -c '.clients[] | select(.clientId == "booking-payment")' "$REALM_FILE")"
+[[ -n "$booking_client_json" && "$booking_client_json" != "null" ]] \
+  || die "realm JSON'da booking-payment istemcisi yok"
+
+req GET "/admin/realms/$REALM/clients?clientId=booking-payment"
+[[ "$status" == "200" ]] || die "booking-payment sorgusu başarısız (HTTP $status)"
+booking_client_uuid="$(jq -r '.[0].id // empty' "$tmp/body")"
+
+if [[ -z "$booking_client_uuid" ]]; then
+  req POST "/admin/realms/$REALM/clients" "$booking_client_json"
+  [[ "$status" == "201" ]] || die "booking-payment oluşturulamadı (HTTP $status): $(last_error)"
+  req GET "/admin/realms/$REALM/clients?clientId=booking-payment"
+  booking_client_uuid="$(jq -r '.[0].id // empty' "$tmp/body")"
+  [[ -n "$booking_client_uuid" ]] || die "booking-payment oluşturuldu ama bulunamadı"
+  ok "istemci oluşturuldu: booking-payment"
+else
+  req PUT "/admin/realms/$REALM/clients/$booking_client_uuid" "$booking_client_json"
+  [[ "$status" == "204" ]] || die "booking-payment güncellenemedi (HTTP $status): $(last_error)"
+  ok "istemci güncellendi: booking-payment"
+fi
+
+# Secret yalnız env'den; verilmezse mevcut secret korunur (ekrana yazılmaz).
+if [[ -n "${KEYCLOAK_BOOKING_PAYMENT_SECRET:-}" ]]; then
+  secret_body="$(jq -cn --arg v "$KEYCLOAK_BOOKING_PAYMENT_SECRET" '{type: "secret", value: $v}')"
+  req PUT "/admin/realms/$REALM/clients/$booking_client_uuid/client-secret" "$secret_body"
+  [[ "$status" == "204" ]] || die "booking-payment secret ayarlanamadı (HTTP $status): $(last_error)"
+  ok "istemci secret'ı env'den ayarlandı: booking-payment"
+else
+  ok "uyarı: KEYCLOAK_BOOKING_PAYMENT_SECRET verilmedi; mevcut secret korunuyor"
+fi
+
+req GET "/admin/realms/$REALM/clients/$booking_client_uuid/client-secret"
+if [[ "$status" == "200" ]]; then
+  booking_payment_secret="$(jq -r '.value // empty' "$tmp/body")"
+else
+  booking_payment_secret=""
+fi
+if [[ -z "$booking_payment_secret" ]]; then
+  req POST "/admin/realms/$REALM/clients/$booking_client_uuid/client-secret"
+  [[ "$status" == "200" ]] || die "booking-payment secret'ı üretilemedi (HTTP $status): $(last_error)"
+  booking_payment_secret="$(jq -r '.value // empty' "$tmp/body")"
+fi
+[[ -n "$booking_payment_secret" ]] || die "booking-payment secret boş"
+
+# Service account'a `service` rolünü garanti et.
+req GET "/admin/realms/$REALM/clients/$booking_client_uuid/service-account-user"
+[[ "$status" == "200" ]] || die "booking-payment service account bulunamadı (HTTP $status)"
+service_account_id="$(jq -r '.id // empty' "$tmp/body")"
+[[ -n "$service_account_id" ]] || die "booking-payment service account id boş"
+
+req GET "/admin/realms/$REALM/roles/service"
+service_role_json="$(jq -c . "$tmp/body")"
+req GET "/admin/realms/$REALM/users/$service_account_id/role-mappings/realm"
+[[ "$status" == "200" ]] || die "service account rol eşlemesi okunamadı (HTTP $status)"
+if ! jq -e 'map(.name) | index("service")' "$tmp/body" >/dev/null; then
+  req POST "/admin/realms/$REALM/users/$service_account_id/role-mappings/realm" "[$service_role_json]"
+  [[ "$status" == "204" ]] || die "service rolü atanamadı (HTTP $status): $(last_error)"
+fi
+ok "service hesabına 'service' rolü verildi"
+
+# İstemci ayarlarını doğrula.
+req GET "/admin/realms/$REALM/clients?clientId=booking-payment"
+jq -e '.[0] | (.publicClient == false) and (.serviceAccountsEnabled == true)
+  and (.standardFlowEnabled == false) and (.directAccessGrantsEnabled == false)' "$tmp/body" >/dev/null \
+  || die "booking-payment ayarları hatalı: confidential + service account, standart/direct flow kapalı bekleniyor"
+ok "booking-payment: confidential, service account açık, standart/direct flow kapalı"
+
+# Client-credentials + JWT: aud ⊇ payment-api, roles ⊇ service.
+client_token_resp="$(curl -sS -X POST "$BASE/realms/$REALM/protocol/openid-connect/token" \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=client_credentials' \
+  --data-urlencode 'client_id=booking-payment' \
+  --data-urlencode "client_secret=$booking_payment_secret")"
+client_token="$(jq -r '.access_token // empty' <<<"$client_token_resp")"
+[[ -n "$client_token" ]] \
+  || die "booking-payment client_credentials başarısız: $(jq -r '.error_description // .error // "yanıt yok"' <<<"$client_token_resp" 2>/dev/null || true)"
+client_payload="$(decode_jwt_payload "$client_token")"
+[[ -n "$client_payload" ]] || die "booking-payment token payload çözülemedi"
+
+jq -e '(.aud // []) | if type == "array" then index("payment-api") else . == "payment-api" end' \
+  >/dev/null <<<"$client_payload" || die "booking-payment token'ında aud payment-api yok"
+ok "booking-payment token aud içinde 'payment-api' var"
+
+jq -e '(.realm_access.roles // []) | index("service")' >/dev/null <<<"$client_payload" \
+  || die "booking-payment token'ında service rolü yok"
+ok "booking-payment token realm_access.roles içinde 'service' var"
+
 # 5) Password grant + JWT payload.
 demo_user="$(jq -r '.users[] | select((.realmRoles // []) | index("customer")) | .username' "$REALM_FILE" | head -1)"
 [[ -n "$demo_user" ]] || die "customer rolüne sahip kullanıcı JSON'da yok"
@@ -159,14 +275,8 @@ access_token="$(jq -r '.access_token // empty' <<<"$token_resp")"
 [[ -n "$access_token" ]] || die "password grant başarısız ($demo_user): $(jq -r '.error_description // .error // "yanıt yok"' <<<"$token_resp" 2>/dev/null || true)"
 ok "password grant başarılı: $demo_user (kirala-smoke)"
 
-payload_b64="$(cut -d. -f2 <<<"$access_token")"
-payload_b64="${payload_b64//-/+}"
-payload_b64="${payload_b64//_//}"
-case $(( ${#payload_b64} % 4 )) in
-  2) payload_b64+="==" ;;
-  3) payload_b64+="=" ;;
-esac
-payload="$(base64 -d <<<"$payload_b64" 2>/dev/null)" || die "JWT payload çözülemedi"
+payload="$(decode_jwt_payload "$access_token")" || die "JWT payload çözülemedi"
+[[ -n "$payload" ]] || die "JWT payload çözülemedi"
 
 # 6) Assert: realm_access.roles ⊇ customer, aud ⊇ kirala-api.
 jq -e --arg r "customer" '(.realm_access.roles // []) | index($r)' >/dev/null <<<"$payload" \
