@@ -3,10 +3,15 @@ info:
   title: Kirala Payment API (internal)
   version: 0.1.0
   description: |
-    Servisler arası iç API; kullanıcı JWT'si yok (P6). Sağlayıcı simüle (P5); gerçek PSP kapsam dışı.
+    Servisler arası iç API. P6-C1: tüm iş uçları **servis token'ı** ister — Keycloak
+    `booking-payment` (client-credentials), `aud` içinde `payment-api`, `realm_access.roles` içinde `service`.
+    Kullanıcı token'ı (`aud=kirala-api`) 403 `auth.forbidden` alır; token yok/geçersiz 401.
+    `/health` anonimdir. Sağlayıcı simüle (P5); gerçek PSP kapsam dışı.
     Tüm para alanları amount + currency. `Idempotency-Key` authorize/capture/refund için zorunlu.
 servers:
   - url: http://payment:8080
+security:
+  - bearerAuth: []
 paths:
   /api/payments/authorize:
     post:
@@ -35,6 +40,8 @@ paths:
                 currency: { type: string, enum: [USD, EUR, TRY, RUB] }
       responses:
         '201': { description: Yetkilendirildi, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '200': { description: Idempotent replay, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
         '400': { $ref: '#/components/responses/Problem' }
         '402': { $ref: '#/components/responses/Problem' }
@@ -69,6 +76,8 @@ paths:
           schema: { type: string, enum: [ok, decline, timeout] }
       responses:
         '200': { description: Tahsil edildi, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
@@ -82,6 +91,8 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         '200': { description: İptal edildi, content: { application/json: { schema: { $ref: '#/components/schemas/Payment' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
   /api/payments/{id}/refund:
@@ -108,9 +119,17 @@ paths:
       responses:
         '200': { description: İade edildi, content: { application/json: { schema: { $ref: '#/components/schemas/Refund' } } } }
         '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Keycloak servis token'ı (client-credentials); aud=payment-api, rol=service.
   responses:
     Problem:
       description: RFC 7807

@@ -1,6 +1,7 @@
 # 0010 — Servis kimliği: client-credentials, audience, rol (P6-C)
 
-> Durum: **TASLAK — onay bekliyor** (2026-11-06). Plan: `specs/plans/0010-plan.md` (D-P6C-*).
+> Durum: **P6-C1 uygulandı** (2026-11-06; merge `3e66520`, tag `p6c1`) — P6-C2 (Availability gRPC) sırada.
+> Plan: `specs/plans/0010-plan.md` (D-P6C-*).
 > Bu dilim, P5'te bilerek bırakılan kimlik borcunu (#35) kapatır: iç çağrılar bugün kimliksiz.
 
 ## Intent
@@ -87,20 +88,28 @@ yanlış kişinin capture/refund çağırması en pahalı senaryodur.
 - rev 1 (2026-11-06): ilk taslak; kapsam C1=Payment, C2=Availability gRPC.
 
 ## Definition of Done
-- [ ] AC-19…AC-28 testli/smoke'lı; Payment ≥ 37 test, Booking ≥ 96 test, toplam ≥ 274 ve yeşil
-- [ ] Mevcut 268 test korunur (paylaşılan `Kirala.Auth` taşıması davranış değiştirmez)
-- [ ] Mutasyon: `RequireAuthorization` kaldır → AC-20 kırmızı; audience kontrolü kaldır → AC-22 kırmızı; cache kaldır → AC-25 kırmızı
-- [ ] `docs/security.md`, `docs/runbook.md`, `docs/contracts/payment.yaml` notları güncel
-- [ ] Kanıt paketi + canlı smoke (desktop) lead tarafından koşuldu
+- [x] AC-19…AC-28 testli/smoke'lı; Payment 44, Booking 100, toplam **285** yeşil
+- [x] Mevcut 268 test korunur (paylaşılan `Kirala.Auth` taşıması davranış değiştirmedi)
+- [x] Mutasyon: `RequireAuthorization` kaldır → 8 kırmızı (AC-20×5, AC-22, AC-23×2); audience kontrolü kaldır → AC-22 kırmızı; cache kaldır → AC-25×3 kırmızı
+- [x] `docs/security.md`, `docs/runbook.md`, `docs/contracts/openapi/payment.yaml` güncel
+- [x] Kanıt paketi + canlı smoke (desktop) lead tarafından koşuldu
 
 ## Verification Evidence
-- (P6-C1 tamamlanınca doldurulacak)
+- Build: `dotnet build Kirala.slnx` **0 warning / 0 error**.
+- Test: `dotnet test Kirala.slnx` → **285/285** (Payment 44, Booking 100, Availability 57, Catalog 64, Search 16, Messaging 4); lead bağımsız koştu.
+- Mutasyon (lead): `RequireAuthorization` kaldırıldı → 8 test kırmızı (AC-20×5, AC-22, AC-23×2); `HasAudience` kaldırıldı → yalnız AC-22 kırmızı; token cache devre dışı → AC-25×3 kırmızı. Hepsi geri alındı, süit yeniden yeşil.
+- Canlı (desktop): `keycloak-smoke` PASS — `service` rolü + `booking-payment` istemcisi oluşturuldu, secret env'den yazıldı, client_credentials token'ında `aud ⊇ payment-api` ve `roles ⊇ service` doğrulandı.
+- Canlı: `payment-smoke` PASS — tokensız authorize **401 `auth.unauthenticated`** + `WWW-Authenticate`, ardından authorize 201 → replay 200 → decline 402 → capture/refund 200 → aşan iade 400 → GET 200.
+- Canlı: `booking-smoke` PASS — Booking içeride servis token'ı aldı; 201/200/409/404/200 akışı değişmedi.
+- Canlı AC-22: kullanıcı token'ı (`aud=kirala-api`, `role=customer`) ile `POST /api/payments/authorize` → **403 `auth.forbidden`**.
+- Log denetimi: Booking/Payment log'larında `Bearer`/`access_token`/`client_secret` eşleşmesi yok.
+- Bulgu: INC-48 — `PUT /clients/{id}/client-secret` Keycloak'ta yok (404); secret `PUT /clients/{id}` + `secret` ile yazılır. `keycloak-smoke` düzeltildi ve canlıda doğrulandı.
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon sayısı | |
-| Düzeltme turu sayısı | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon sayısı | 1 (rev 1 uygulandı) |
+| Düzeltme turu sayısı | 0 (ajan) + 1 canlı script düzeltmesi (INC-48) |
+| Bulgu gerçek/gürültü | 1 / 0 |
+| Regresyon | 0 |
+| Kaçan hata | 0 (AC-22 canlıda ayrıca doğrulandı) |

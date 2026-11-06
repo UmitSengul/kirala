@@ -8,7 +8,8 @@ docker compose -f compose.yaml --profile single up -d     # tek Postgres + uygul
 
 # Keycloak NOT: dev'de kalıcı DB yok (H2, volume yok). `docker compose up --force-recreate keycloak`
 # realm'i yeniden içe aktarır → kullanıcı parolaları ve imza anahtarları yenilenir. Sonrasında:
-#   1) KC_URL=http://10.200.0.2:8081 KC_ADMIN_PASSWORD=change_me ./scripts/keycloak-smoke.sh
+#   1) KEYCLOAK_BOOKING_PAYMENT_SECRET=change_me_service KC_URL=http://10.200.0.2:8081 \
+#      KC_ADMIN_PASSWORD=change_me ./scripts/keycloak-smoke.sh
 #   2) booking'i yeniden başlat (JWKS/keşif önbelleği): docker compose --profile single up -d --force-recreate booking
 # Kimlik adresleri: KC_HOSTNAME=http://10.200.0.2:8081 (tarayıcı), KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true
 # (konteyner içi token/JWKS); BFF AUTH_KEYCLOAK_ISSUER dış adres, AUTH_TOKEN_URL/JWKS iç adres (INC-46/47).
@@ -77,17 +78,26 @@ page=0 400 request.invalid → X-Market: GB 400 market.invalid → DE detay 200 
 Arama: `curl -H 'X-Market: DE' 'localhost:5086/api/search/items?q=kamera'`.
 - Bozuk mesajı geri oynatmak onu yine DLQ'ya düşürür (bu doğru davranış); kalıcı çöpü kuyruktan silin.
 
-## Payment smoke (P5-A)
+## Payment smoke (P5-A / P6-C1)
 ```bash
-PAYMENT_BASE_URL=http://localhost:5083 ./scripts/payment-smoke.sh   # veya 10.200.0.2:5083
+# P6-C1: iş uçları servis token'ı ister (aud=payment-api, rol=service).
+# Secret repoda yok: admin API'den okunur; ya da BOOKING_PAYMENT_SECRET env'i verilir.
+KC_URL=http://10.200.0.2:8081 KC_ADMIN_PASSWORD=change_me \
+  BASE_URL=http://10.200.0.2:5083 ./scripts/payment-smoke.sh   # yerelde :5083
 ```
-Beklenen: `health 200 → authorize 201 → replay 200 (aynı id) → decline 402 → capture 200 → capture replay 200 → refund 200 → refund replay 200 (aynı refundId) → overpay refund 400 → get 200 Refunded`.
+Beklenen: `token (client_credentials) → token'sız authorize 401 auth.unauthenticated + WWW-Authenticate → health 200 →
+authorize 201 → replay 200 (aynı id) → decline 402 → capture 200 → capture replay 200 → refund 200 →
+refund replay 200 (aynı refundId) → overpay refund 400 → get 200 Refunded`.
+
+`booking-payment` istemcisinin secret'ı compose `.env` ile **aynı** olmalı (`KEYCLOAK_BOOKING_PAYMENT_SECRET`):
+compose booking bu değeri kullanır, `keycloak-smoke` aynı env ile Keycloak'a yazar. Uyuşmazsa Booking log'unda
+`auth.token_unavailable`, müşteride `503 payment.unavailable` görülür (borç #37).
 Konteyner `ASPNETCORE_ENVIRONMENT=Development` + `Payment__Provider__Mode=simulated` ile çalışır; simülasyon sonucu
 `X-Payment-Simulation: ok|decline|timeout` başlığıyla istenir (production'da `400 simulation.not_allowed`).
 İade **yalnız tam** (kısmi tutar `400 refund.partial_not_allowed`); zaten `Voided` ödemeye void `200` (idempotent),
 void edilmiş ödemeyi tahsil etmek `409`.
 
-## Booking smoke (P3a/P6-A)
+## Booking smoke (P3a/P6-A/P6-C1)
 ```bash
 KC_URL=http://10.200.0.2:8081 KC_ADMIN_PASSWORD=change_me \
   BASE_URL=http://localhost:5082 ./scripts/booking-smoke.sh   # veya 10.200.0.2:5082
@@ -96,7 +106,8 @@ Token `kirala-smoke` istemcisiyle (`demo@kirala.test`, `support@kirala.test`) al
 Keycloak admin API'sinden okunur (repoda sır yok). Önce `keycloak-smoke.sh` koşmalı (realm + şifreler).
 Beklenen: `health 200 → token'sız 401 auth.unauthenticated → create 201 Confirmed → replay 200 aynı id →
 conflict 409 → yabancı GET/cancel 404 → sahip cancel 200 → get 200 Cancelled`.
-`KC_HOSTNAME=http://keycloak:8081` olduğu için token `iss`'i iç adrestir; Booking bunu doğrular.
+Token `iss`'i tarayıcı adresidir (`http://10.200.0.2:8081/realms/kirala`, INC-46/47); Booking iki issuer'ı da kabul eder.
+Booking → Payment çağrılarında `booking-payment` client-credentials token'ı otomatik eklenir (P6-C1); elle bir şey yapmak gerekmez.
 Her koşu rastgele ileri tarih ve yeni UUID'ler kullanır (tekrar koşu güvenli).
 Ödeme artık **gerçek Payment servisi** üzerinden: `Payments__Mode=real`, `Payment__BaseUrl=http://payment:8080`
 (P5-B). Smoke bu yüzden para akışını da kapsar: `create` → Payment'ta `captured`, `cancel` → `refunded` + tek `refund` satırı.
