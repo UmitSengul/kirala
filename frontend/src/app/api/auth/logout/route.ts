@@ -1,17 +1,43 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { appOrigin, authConfig } from "@/lib/auth/config";
-import { ID_COOKIE, clearAuthCookies } from "@/lib/auth/cookies";
+import {
+  SID_COOKIE,
+  clearLegacyCookies,
+  clearSessionCookie,
+} from "@/lib/auth/cookies";
+import { problemResponse } from "@/lib/auth/problem";
+import {
+  SessionStoreUnavailable,
+  deleteSession,
+  readSession,
+} from "@/lib/auth/session-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * AC-15: çerezleri siler; id_token varsa Keycloak `end_session_endpoint`'e
- * `id_token_hint` + `post_logout_redirect_uri` ile 302 yapar. `id_token_hint`
- * yoksa doğrudan `${AUTH_URL}/` döner.
+ * AC-15 + P16/AC-5: `sid` → oturumu oku (id_token_hint) → oturumu sil →
+ * çerezleri temizle → Keycloak `end_session_endpoint`'e 302. `id_token_hint`
+ * yoksa doğrudan `${AUTH_URL}/` döner. Redis hatasında fail-closed 503.
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const idToken = request.cookies.get(ID_COOKIE)?.value;
+  const sid = request.cookies.get(SID_COOKIE)?.value;
+  let idToken: string | undefined;
+
+  try {
+    if (sid) {
+      const record = await readSession(sid);
+      idToken = record?.id;
+      await deleteSession(sid);
+    }
+  } catch (error) {
+    if (error instanceof SessionStoreUnavailable) {
+      // AC-6: oturum silinemediyse "çıkıldı" demek yok.
+      return problemResponse(503, "auth.unavailable");
+    }
+
+    throw error;
+  }
 
   let response: NextResponse;
 
@@ -25,6 +51,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     response = NextResponse.redirect(new URL("/", appOrigin), 302);
   }
 
-  clearAuthCookies(response);
+  clearSessionCookie(response);
+  clearLegacyCookies(response);
   return response;
 }
