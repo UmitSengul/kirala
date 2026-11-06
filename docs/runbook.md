@@ -151,6 +151,11 @@ docker compose -f deploy/compose/compose.yaml --profile single up -d --force-rec
   `kirala-web`'i JSON'dan senkronlar (INC-52); başka istemci alanları değişirse GET ile doğrulayın.
 - Hata ayıklama: `curl -I --cacert deploy/certs/ca.crt https://10.200.0.2/` → 307 `/en`; `http://…:8080/`
   → 301; nginx loglarında TLS/izin hatası yok.
+- **Başlık tamponu (INC-55):** BFF callback'i üç büyük çerez (`kirala.at/id/rt`) yazdığı için yanıt
+  başlığı ~4 KB'ı bulur; nginx'in varsayılan `proxy_buffer_size` değeri 4k olduğundan bazı kullanıcılarda
+  giriş **502** dönüyordu. `infra/nginx/nginx.conf` içinde `proxy_buffer_size 16k`, `proxy_buffers 8 16k`,
+  `large_client_header_buffers 4 16k` ayarlı; konfig değişince `docker compose ... restart nginx` yeter
+  (Keycloak'a dokunmaz). Kalıcı çözüm borç #55 (token'ları çerezde taşıma tasarımı).
 
 ### P13: iç hatlarda mTLS
 Booking → Availability (gRPC 8081) ve Booking → Payment (HTTPS 8080) artık **istemci sertifikası** ister.
@@ -202,6 +207,7 @@ yeniden eskiye listelenir; header'da "Bookings/Rezervasyonlarım" bağlantısı 
 - **İptal:** yalnız `PendingPayment`/`Confirmed` satırlarda düğme; mevcut BFF `POST /api/bookings/{id}/cancel`
   (Origin/CSRF + refresh orada) → başarıda `router.refresh()`; satır `Cancelled` olur, düğme kaybolur.
 - Demo giriş: `demo@kirala.test` / `kirala_dev` (`support@…` müşteri değil → liste 403).
+- Ekran görüntüleri (canlı sayfa, headless Firefox): `docs/screenshots.md` — oturumlu/boş/Türkçe/oturumsuz.
 
 Elle doğrulama:
 ```bash
@@ -328,6 +334,7 @@ curl -s -H 'Host: de.kirala.test' http://localhost:8080/de/items | grep -o '45,0
 | Postgres init çalışmadı | volume önceden var | `docker compose down -v` (veri kaybı!) |
 | Migration uygulanmadı | `MigrateOnStartup` kapalı | Env'i `true` yap veya `dotnet ef database update` |
 | Giriş "Invalid username or password" **ve/veya** rezervasyon oluşturma `503 availability.unavailable` (`auth.token_endpoint_status … 401`) | Keycloak konteyneri **yeniden oluşturuldu** (`up`/`--force-recreate`, `restart` değil): dev-file deposu sıfırlandı, realm yeniden içe aktarıldı → parolalar ve istemci secret'ları değişti (INC-54) | `.env`'deki `KEYCLOAK_BOOKING_*_SECRET` ile `./scripts/keycloak-smoke.sh` koş (parolaları `kirala_dev`'e sıfırlar, secret'ları eşitler). Kalıcı çözüm: borç #53 (`KC_DB=postgres`) |
+| Giriş **bazı kullanıcılarda** 502 (aynı tarayıcıda demo kullanıcı girebiliyor); nginx logunda `upstream sent too big header` | BFF callback üç büyük çerez yazar, yanıt başlığı `proxy_buffer_size` sınırına dayanır (INC-55) | `infra/nginx/nginx.conf` tamponlarını 16k'ya çıkar + `restart nginx`; ölçmek için `docker logs kirala-nginx-1 \| grep 'too big header'`. Kök çözüm borç #55 |
 
 ## Sertifikalar
 Dev CA ve setler `scripts/gen-dev-certs.sh` ile üretilir (P8-A/P8-B/P10/P12-A/P12-B/P13): sunucu setleri
