@@ -18,6 +18,31 @@ public sealed class RabbitMqConsumerOptions
     /// <summary>Exchange bağlama anahtarı; üretimde olay tipidir (<c>item.upserted</c>).</summary>
     public string RoutingKey { get; set; } = string.Empty;
 
+    /// <summary>
+    /// D-P26-7: tek kuyruğun bağlanacağı birden çok routing anahtarı. Boşsa geriye uyumlu
+    /// <see cref="RoutingKey"/> tek anahtar olarak kullanılır; doluysa <see cref="RoutingKey"/>
+    /// yok sayılır. Search/Booking tek anahtar kullanımını değiştirmez.
+    /// </summary>
+    public string[] RoutingKeys { get; set; } = [];
+
+    /// <summary>Kuyruğun bağlanacağı etkin anahtarlar (boşluklar kırpılır, tekrarlar atılır).</summary>
+    public IReadOnlyList<string> EffectiveRoutingKeys
+    {
+        get
+        {
+            if (RoutingKeys is { Length: > 0 })
+            {
+                return RoutingKeys
+                    .Select(key => key?.Trim() ?? string.Empty)
+                    .Where(key => key.Length > 0)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList();
+            }
+
+            return string.IsNullOrWhiteSpace(RoutingKey) ? [] : [RoutingKey];
+        }
+    }
+
     /// <summary>Boşsa <c>{QueueName}.dlq</c> kullanılır.</summary>
     public string DeadLetterQueueName { get; set; } = string.Empty;
 

@@ -124,13 +124,22 @@ public sealed class RabbitMqConsumerHost(
             noWait: false,
             cancellationToken: cancellationToken);
 
-        await consumeChannel.QueueBindAsync(
-            queue: options.QueueName,
-            exchange: options.ExchangeName,
-            routingKey: options.RoutingKey,
-            arguments: null,
-            noWait: false,
-            cancellationToken: cancellationToken);
+        // D-P26-7: kuyruk her etkin anahtara bağlanır. Tek anahtar kullanan servisler için
+        // EffectiveRoutingKeys geriye uyumlu olarak RoutingKey'i döndürür.
+        var routingKeys = options.EffectiveRoutingKeys.Count > 0
+            ? options.EffectiveRoutingKeys
+            : [options.RoutingKey];
+
+        foreach (var routingKey in routingKeys)
+        {
+            await consumeChannel.QueueBindAsync(
+                queue: options.QueueName,
+                exchange: options.ExchangeName,
+                routingKey: routingKey,
+                arguments: null,
+                noWait: false,
+                cancellationToken: cancellationToken);
+        }
 
         await consumeChannel.BasicQosAsync(
             prefetchSize: 0,
@@ -160,10 +169,10 @@ public sealed class RabbitMqConsumerHost(
             cancellationToken: cancellationToken);
 
         logger.LogInformation(
-            "consumer.started queue={Queue} exchange={Exchange} routingKey={RoutingKey} prefetch={Prefetch}",
+            "consumer.started queue={Queue} exchange={Exchange} routingKeys={RoutingKeys} prefetch={Prefetch}",
             options.QueueName,
             options.ExchangeName,
-            options.RoutingKey,
+            string.Join(",", routingKeys),
             options.Prefetch);
 
         var cancelled = Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);

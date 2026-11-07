@@ -315,6 +315,39 @@ services:
       catalog:
         condition: service_healthy
 
+  settlement:
+    build:
+      context: ../..
+      dockerfile: src/Services/Settlement/Settlement.Api/Dockerfile
+      network: host
+    environment:
+      # P20-B (D-P26-1): kendi Postgres veritabanı; canlı rol/DB init-single.sql'de tanımlı.
+      ConnectionStrings__Settlement: Host=postgres;Port=5432;Database=settlement;Username=settlement;Password=${SETTLEMENT_DB_PASSWORD:-settlement_dev}
+      MigrateOnStartup: "true"
+      # D-P26-7: tek kuyruk iki olay tipine bağlanır; DLQ adı servis ayarından gelir.
+      RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
+      # AC-2: pazar bazlı oranlar; varsayılan da 0.15. Bilinmeyen pazar varsayılana düşer.
+      Settlement__CommissionRates__US: "0.15"
+      Settlement__CommissionRates__DE: "0.15"
+      Settlement__CommissionRates__TR: "0.15"
+      Settlement__CommissionRates__RU: "0.15"
+      # D-P26-8: yalnız admin rolü; audience web admin oturumu ve smoke token'ıyla aynı.
+      Auth__Issuer: https://keycloak:8443/realms/kirala
+      Auth__Issuers__0: https://keycloak:8443/realms/kirala
+      Auth__Issuers__1: https://10.200.0.2:8443/realms/kirala
+      Auth__CaPath: /certs/ca.crt
+      Auth__Audience: kirala-api
+    volumes:
+      # P12-A deseni: dev CA salt okunur (JWKS/discovery HTTPS); sertifikalar repoda değil.
+      - ../../deploy/certs:/certs:ro,Z
+    # P20-B: settlement-smoke host'tan koşsun diye (booking 5082 / search 5086 deseni).
+    ports: ["5087:8080"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   web:
     build:
       context: ../../frontend
