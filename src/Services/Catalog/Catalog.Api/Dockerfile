@@ -5,6 +5,9 @@ WORKDIR /src
 
 COPY Directory.Build.props Directory.Packages.props ./
 COPY src/Shared/Kirala.Messaging/Kirala.Messaging.csproj src/Shared/Kirala.Messaging/
+# P20-A: Catalog JWT doğrulaması için paylaşılan Kirala.Auth'u referans eder; restore
+# katmanına bu csproj da girmeli (yoksa publish NETSDK1004 ile düşer).
+COPY src/Shared/Kirala.Auth/Kirala.Auth.csproj src/Shared/Kirala.Auth/
 COPY src/Services/Catalog/Catalog.Api/Catalog.Api.csproj src/Services/Catalog/Catalog.Api/
 RUN dotnet restore src/Services/Catalog/Catalog.Api/Catalog.Api.csproj
 

@@ -22,6 +22,9 @@ export async function SiteHeader({ locale }: { locale: string }) {
           <Link href="/">{t("discover")}</Link>
           <Link href="/search">{t("search")}</Link>
           {session.signedIn ? <Link href="/bookings">{tBookings("title")}</Link> : null}
+          {session.signedIn && session.roles.includes("vendor") ? (
+            <Link href="/seller">{t("seller")}</Link>
+          ) : null}
           <Link href="/#how">{t("how")}</Link>
           <Link href="/#vendor">{t("vendor")}</Link>
         </nav>

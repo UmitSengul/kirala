@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using Catalog.Api.Data;
 using Catalog.Api.Items;
 using Catalog.Api.Outbox;
+using Kirala.Auth;
 using Kirala.Messaging.Outbox;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,6 +19,14 @@ builder.Services.AddDbContext<CatalogDbContext>((services, options) =>
 });
 
 builder.Services.AddSingleton(TimeProvider.System);
+
+// P20-A (D-P25-2): yalnız /api/vendor/* korunur; public GET'ler anonim kalır. Audience Booking
+// ve web BFF ile aynıdır (kirala-api); vendor rolü paylaşılan Kirala.Auth'tan gelir.
+builder.Services.AddKiralaAuth(policies => policies.AddPolicy(
+    AuthPolicies.Vendor,
+    policy => policy
+        .RequireAuthenticatedUser()
+        .RequireAssertion(context => AuthClaims.HasRole(context.User, AuthRoles.Vendor))));
 
 // D-P4-1: paylaşılan yayıncı. Catalog kendi outbox'ını kendi EF sorgusuyla okur.
 // Outbox:Enabled=false iken arka plan döngüsü çalışmaz; test host'ları bunu kullanır.
@@ -38,6 +47,9 @@ builder.Services.AddHostedService<OutboxDispatcher>();
 
 var app = builder.Build();
 
+// P6-A deseni: eksik issuer/audience ve üretimde test imza anahtarı host'u durdurur.
+AuthSetup.ValidateConfiguration(app.Configuration, app.Environment);
+
 // Geliştirme kolaylığı: konteynerde şema boş gelirse uygulama ayağa kalksın (varsayılan kapalı).
 if (app.Configuration.GetValue<bool>("MigrateOnStartup"))
 {
@@ -45,8 +57,12 @@ if (app.Configuration.GetValue<bool>("MigrateOnStartup"))
     scope.ServiceProvider.GetRequiredService<CatalogDbContext>().Database.Migrate();
 }
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.MapItemsEndpoints();
+app.MapVendorItemsEndpoints();
 
 app.Run();
 

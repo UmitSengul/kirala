@@ -90,7 +90,7 @@ public sealed class SearchTestEnvironment : IAsyncDisposable
                 ExchangeName: exchangeName,
                 QueueName: queueName,
                 DeadLetterQueueName: deadLetterQueueName,
-                RoutingKey: RabbitTestBroker.RoutingKey,
+                RoutingKey: RabbitTestBroker.BindingKey,
                 ConsumerEnabled: consumerEnabled,
                 BackfillOnStartup: backfillOnStartup,
                 RetryDelayMilliseconds: 10,
@@ -101,6 +101,7 @@ public sealed class SearchTestEnvironment : IAsyncDisposable
             metrics = new MetricProbe(
                 SearchMetrics.MeterName,
                 SearchMetrics.IndexedTotalName,
+                SearchMetrics.DeletedTotalName,
                 SearchMetrics.InboxDuplicatesTotalName,
                 SearchMetrics.DlqTotalName,
                 SearchMetrics.BackfillItemsTotalName);

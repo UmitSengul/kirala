@@ -14,6 +14,8 @@
   <ItemGroup>
     <!-- D-P4-1: paylaşılan yayıncı (borç #22 kapandı). -->
     <ProjectReference Include="..\..\..\Shared\Kirala.Messaging\Kirala.Messaging.csproj" />
+    <!-- P20-A (D-P25-2): JWT doğrulaması + vendor rolü paylaşılan kütüphaneden. -->
+    <ProjectReference Include="..\..\..\Shared\Kirala.Auth\Kirala.Auth.csproj" />
   </ItemGroup>
 
 </Project>

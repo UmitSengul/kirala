@@ -24,7 +24,12 @@ public sealed class SearchOptions
 
     public string QueueName { get; set; } = "search.item-upserted";
 
-    public string RoutingKey { get; set; } = "item.upserted";
+    /// <summary>
+    /// P20-A (D-P25-4): topic exchange joker'i ile tüm <c>item.*</c> olayları tek kuyruğa düşer
+    /// (<c>item.upserted</c> + <c>item.deleted</c>). Paylaşılan consumer seçenekleri çoklu anahtara
+    /// çevrilmez; zarfın <c>type</c> alanını <c>ItemEventDispatcher</c> dağıtır.
+    /// </summary>
+    public string RoutingKey { get; set; } = "item.*";
 
     public string DeadLetterQueueName { get; set; } = "search.item-upserted.dlq";
 

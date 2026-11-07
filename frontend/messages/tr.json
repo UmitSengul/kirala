@@ -5,6 +5,7 @@
     "search": "Ara",
     "how": "Nasıl çalışır",
     "vendor": "Satıcı ol",
+    "seller": "Satıcı paneli",
     "login": "Giriş yap"
   },
   "hero": {
@@ -154,5 +155,52 @@
     "page": "Sayfa {page} / {total}",
     "prev": "Önceki",
     "next": "Sonraki"
+  },
+  "seller": {
+    "title": "Satıcı paneli",
+    "subtitle": "Bu pazarda kiraladığın ekipmanları yönet.",
+    "listTitle": "Ekipmanların",
+    "signIn": "Giriş yap",
+    "signInPrompt": "Ekipmanlarını yönetmek için giriş yap.",
+    "sessionExpired": "Oturumunun süresi doldu. Lütfen yeniden giriş yap.",
+    "forbiddenTitle": "Bu sayfa satıcılar içindir",
+    "forbiddenText": "Hesabında satıcı rolü yok.",
+    "loadError": "Ekipmanların yüklenemedi. Lütfen tekrar dene.",
+    "retry": "Tekrar dene",
+    "empty": "Bu pazarda henüz ürün listelememişsin.",
+    "currencyNote": "Bu pazarda fiyatlar {currency} cinsindendir.",
+    "created": "Ürün oluşturuldu.",
+    "updated": "Ürün güncellendi.",
+    "deleted": "Ürün kaldırıldı.",
+    "form": {
+      "createTitle": "Yeni ekipman listele",
+      "editTitle": "Ekipmanı düzenle",
+      "title": "Başlık",
+      "amount": "Günlük fiyat",
+      "currency": "Para birimi",
+      "imageUrl": "Görsel adresi",
+      "imageUrlHint": "/ veya https:// ile başlamalı (isteğe bağlı, en fazla 300 karakter).",
+      "create": "Ürün oluştur",
+      "update": "Değişiklikleri kaydet",
+      "saving": "Kaydediliyor…",
+      "cancel": "Vazgeç",
+      "delete": "Kaldır",
+      "deleting": "Kaldırılıyor…",
+      "confirmDelete": "Bu ürün kaldırılsın mı? Geçmiş rezervasyonlar referansını korur.",
+      "edit": "Düzenle"
+    },
+    "errors": {
+      "title": "Başlık 3–120 karakter olmalı.",
+      "amount": "Fiyat 0,01–1.000.000,00 aralığında ve en fazla 2 ondalık olmalı.",
+      "currency": "Para birimi pazarla eşleşmeli.",
+      "imageUrl": "Görsel adresi / veya https:// ile başlamalı ve en fazla 300 karakter olmalı.",
+      "market": "Önce bir pazar seç.",
+      "unauthenticated": "Oturumunun süresi doldu. Lütfen yeniden giriş yap.",
+      "forbidden": "Hesabının ekipman yönetmesine izin yok.",
+      "notFound": "Bu ürün bulunamadı.",
+      "request": "Lütfen formu kontrol edip tekrar dene.",
+      "network": "Sunucuya ulaşılamadı. Lütfen tekrar dene.",
+      "default": "Bir şeyler ters gitti. Lütfen tekrar dene."
+    }
   }
 }

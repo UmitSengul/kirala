@@ -5,6 +5,7 @@
     "search": "Suchen",
     "how": "So funktioniert's",
     "vendor": "Anbieter werden",
+    "seller": "Anbieterbereich",
     "login": "Anmelden"
   },
   "hero": {
@@ -154,5 +155,52 @@
     "page": "Seite {page} von {total}",
     "prev": "Zurück",
     "next": "Weiter"
+  },
+  "seller": {
+    "title": "Verkäuferbereich",
+    "subtitle": "Verwalte die Ausrüstung, die du in diesem Markt vermietest.",
+    "listTitle": "Deine Ausrüstung",
+    "signIn": "Anmelden",
+    "signInPrompt": "Melde dich an, um deine Ausrüstung zu verwalten.",
+    "sessionExpired": "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
+    "forbiddenTitle": "Diese Seite ist für Anbieter",
+    "forbiddenText": "Dein Konto hat nicht die Anbieterrolle.",
+    "loadError": "Deine Ausrüstung konnte nicht geladen werden. Bitte versuche es erneut.",
+    "retry": "Erneut versuchen",
+    "empty": "Du hast in diesem Markt noch keine Ausrüstung angeboten.",
+    "currencyNote": "Preise in diesem Markt sind in {currency}.",
+    "created": "Angebot erstellt.",
+    "updated": "Angebot aktualisiert.",
+    "deleted": "Angebot entfernt.",
+    "form": {
+      "createTitle": "Neue Ausrüstung anbieten",
+      "editTitle": "Ausrüstung bearbeiten",
+      "title": "Titel",
+      "amount": "Preis pro Tag",
+      "currency": "Währung",
+      "imageUrl": "Bild-URL",
+      "imageUrlHint": "Beginnt mit / oder https:// (optional, max. 300 Zeichen).",
+      "create": "Angebot erstellen",
+      "update": "Änderungen speichern",
+      "saving": "Wird gespeichert…",
+      "cancel": "Abbrechen",
+      "delete": "Entfernen",
+      "deleting": "Wird entfernt…",
+      "confirmDelete": "Dieses Angebot entfernen? Frühere Buchungen behalten ihren Verweis.",
+      "edit": "Bearbeiten"
+    },
+    "errors": {
+      "title": "Der Titel muss 3–120 Zeichen lang sein.",
+      "amount": "Der Preis muss zwischen 0,01 und 1.000.000,00 liegen und höchstens 2 Nachkommastellen haben.",
+      "currency": "Die Währung muss zum Markt passen.",
+      "imageUrl": "Die Bild-URL muss mit / oder https:// beginnen und höchstens 300 Zeichen lang sein.",
+      "market": "Wähle zuerst einen Markt.",
+      "unauthenticated": "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
+      "forbidden": "Dein Konto darf keine Ausrüstung verwalten.",
+      "notFound": "Dieses Angebot wurde nicht gefunden.",
+      "request": "Bitte prüfe das Formular und versuche es erneut.",
+      "network": "Der Server war nicht erreichbar. Bitte versuche es erneut.",
+      "default": "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+    }
   }
 }
