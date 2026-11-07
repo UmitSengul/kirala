@@ -15,6 +15,7 @@ Kapsam dışı: gerçek ödeme sağlayıcısı, KYC, kargo, mobil, eyalet bazlı
 | Booking | Kiralama yaşam döngüsü, saga | Postgres `booking` | REST | — |
 | Payment | Yetkilendirme, capture, iade | Postgres `payment` | REST + webhook | REST (iç) |
 | Search | Arama read model'i | MongoDB | REST | — |
+| Settlement | Komisyon, satıcı defteri, hakediş (P20-B/C) | Postgres `settlement` | REST (yalnız admin) | — |
 | Notification | E-posta + SignalR | — | REST + WS | — |
 | Gateway | Yönlendirme, kimlik, kota | — | — | — |
 | Web (BFF) | UI, oturum çerezi | — | HTTPS | — |
@@ -23,6 +24,8 @@ Kapsam dışı: gerçek ödeme sağlayıcısı, KYC, kargo, mobil, eyalet bazlı
 - Anında tutarlılık gereken iç çağrı: **gRPC** (deadline zorunlu).
 - Kullanıcıya veri: **REST** (RFC 7807 hata).
 - Yan etki/fan-out/yavaş iş: **event + outbox**.
+- Settlement olay tüketir: `booking.confirmed` (satış tahakkuku) + `payment.refunded` (ters kayıt);
+  tek kuyruk, iki binding, zarf `type` dağıtıcısı (D-P26-2/7). `payment.captured` bilinçli tüketilmez.
 - Uzun iş akışı: **saga** (Booking orkestrasyonu).
 - Yasak: A→B→C senkron zinciri; event'i request/response gibi kullanmak; aynı veriyi iki servisin yazması.
 
@@ -52,7 +55,7 @@ Kapsam dışı: gerçek ödeme sağlayıcısı, KYC, kargo, mobil, eyalet bazlı
 | Payment | `payment` | `payments`, `refunds`, `outbox`, `inbox` |
 
 - Her servis yalnız kendi DB'sine bağlanır; çapraz sorgu/foreign key yok.
-- Yerel: 5 ayrı Postgres; VPS: tek Postgres + 5 DB (connection string farkı).
+- Yerel: 6 ayrı Postgres; VPS: tek Postgres + 6 DB (connection string farkı) — Settlement (P20-B) dahil.
 - Migration'lar servis içinde, numaralı, geri alınabilir; üretimde onaylı adım.
 
 ## 6. Tutarlılık

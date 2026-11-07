@@ -44,6 +44,7 @@
 | Satıcı ekipmanı (P20-A) | Politika `Vendor` (`/api/vendor/*`); `vendorId` = token `sub`, gövdeden alınmaz; başka satıcının/yok/silinmiş ürün → **404** (varlık sızdırılmaz); public `GET /api/items*` anonim (bilinçli) |
 | Satıcı paneli (`/[locale]/seller`) | Sunucu kapısı yalnız UX: `Session.roles` access token'dan okunur; gerçek karar Catalog JWT doğrulamasıdır |
 | Pazar verisi | `market_id` eşleşmeli |
+| Settlement sorguları (P20-B) | Politika `Admin` (`/api/settlement/*`); yalnız `admin` rolü; sonuçlar satıcı/para birimi bazında toplanır, satıcıya açık uç yok (P20-C) |
 | Admin uçları | `role=admin` + audit log |
 
 ## Tehditler

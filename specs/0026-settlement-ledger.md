@@ -1,6 +1,6 @@
 # 0026 — Settlement: komisyon ve satıcı defteri — P20-B
 
-> Durum: **AÇIK** (2026-11-07) — P20'nin B dilimi. Plan: `specs/plans/0026-plan.md` (D-P26-*).
+> Durum: **KAPANDI (2026-11-07 22:10)** — merge `9f6c625`, tag `p20b`. P20'nin B dilimi. Plan: `specs/plans/0026-plan.md` (D-P26-*).
 > Bağımlılık: P20-A (`vendor` rolü, satıcı ürünleri), P5/P17 (`payment.refunded` v1), P3b/P4
 > (outbox + ortak tüketici). Borç: #16'nın komisyon kısmı.
 
@@ -111,18 +111,57 @@ Bilinçli olarak **yapılmayacak**: gerçek para transferi, satıcı payout'u (P
 - [ ] Admin sorgu yüzeyi canlıda doğrulandı; docs/runbook/projectstatus kapanışta güncel
 - [ ] Kanıt paketi tamam
 
-## Verification Evidence
-- Build/test çıktısı:
-- Migration/DB notu:
-- Canlı kanıt (booking → settlement satırı → iade → ters kayıt):
-- Ekran görüntüsü (UI yok — P20-C):
-- Trace/log:
+## Verification Evidence (2026-11-07 21:05–22:10)
+- **Testler:** tam süit **465/465** (bağımsız lead koşusu; Failed 0, Skipped 0) — Messaging **8** (4 → +4),
+  Catalog 138, Availability 66, Search 22, Payment 52, Booking 121, **Settlement 58**. Build **0 warning**.
+  (İlk tam koşuda 1 Messaging + 1 Booking testi yük altında kırmızı düştü; ikisi de tek başına PASS,
+  ardından tam süit yeşil — INC-61.)
+- **DB/migration:** `settlement` rolü + DB'si canlı Postgres'te oluşturuldu; `20261107200636_InitialCreate`
+  `MigrateOnStartup` ile uygulandı (`bookings`, `ledger_entries`, `processed_events`).
+  `init-single.sql` taze volume için 6. rol/DB'yi tanımlar.
+- **Dağıtım:** `kirala-settlement` imajı `--network=host` ile derlendi; servis **healthy**;
+  log: `consumer.started queue=settlement.events exchange=kirala.events
+  routingKeys=booking.confirmed,payment.refunded`.
+- **Binding (AC-9 kanıtı):** RabbitMQ `settlement.events` kuyruğu yalnız `booking.confirmed` +
+  `payment.refunded` anahtarlarına bağlı; `payment.captured` **bağlı değil** (çifte sayım yok).
+- **Canlı akış (AC-1/AC-3/AC-4/AC-8):** `settlement-smoke.sh` **PASS** — booking 201 (45.00 EUR) →
+  satış satırı (gross 45.00, komisyon **6.75**, net 38.25) → summary/ledger doğru → iptal 200 →
+  ters kayıt (gross −45.00, komisyon −6.75, net −38.25) → `netEarnings` tabana döndü,
+  `commissionReversed` +6.75 → tokensız **401**, customer token **403**.
+- **Defter bütünlüğü:** canlı DB'de `SUM(gross − commission − vendor_amount) = 0.00` (kuruş kaybı yok);
+  satır sayıları `processed_events` ile tutarlı (14 booking → 14 satış + 10 iade = 24 olay).
+- **Regresyon:** `booking-smoke` PASS (settlement tüketimi akışı yavaşlatmadı), `search-smoke` PASS,
+  `seller-smoke` PASS, `auth-smoke` PASS; 12 konteyner healthy (settlement dahil).
+- **Ekran görüntüsü:** UI yok (satıcıya açık yüzey P20-C); kanıt API çıktısı + DB sorguları.
+
+### DoD
+- [x] Her AC'nin testi yeşil (58 Settlement testi + gerçek broker entegrasyonu)
+- [x] Sınır değerler testte (0.01/0.03/0.05/0.33/45.00/1.000.000; iade 0.01, tam, tam−0.01; 3× aynı olay)
+- [x] `settlement` DB'si + migration'lar; compose servisi healthy
+- [x] Admin sorgu yüzeyi canlıda doğrulandı; runbook/projectstatus kapanışta güncel
+- [x] Kanıt paketi tamam
+
+### Sapmalar / bilinçli sınırlar
+- **`payment.captured` tüketilmez** (D-P26-2): `booking.confirmed` zaten capture sonrası yayınlanır ve
+  aynı tutarı taşır; iki olayı dinlemek çifte sayım riski. Kısmi capture modeli eklenirse yeniden bakılmalı.
+- **Satıcıya açık uç yok:** B dilimi yalnız admin sorguları; satıcı özeti + payout P20-C.
+- **Yuvarlama:** komisyon `AwayFromZero`; iadede kalan komisyon kırpması. Ör. 0.33 × 0.15 = 0.0495 → **0.05**
+  (banker's rounding değil); testle sabitlendi.
+- **`seller-smoke` değil `settlement-smoke`:** canlı doğrulama betiği `scripts/settlement-smoke.sh`;
+  ilk koşuda betik hatası bulundu (iade sonrası summary çağrısı `summary-refund` yerine `summary`
+  adıyla yazıyordu → dosya yok → yanlış kırmızı). Lead düzeltti ve tanı mesajına gövde eklendi.
+- **DLQ replay elle:** `settlement.events.dlq` için otomatik replay yok (borç #59); `event_rejected`
+  log'u + DLQ mesajı incelenir.
+- **Aynı booking için iki farklı `eventId` ile iki `booking.confirmed`** iki satır yazar (event bazlı
+  idempotency; spec'te sınır değer olarak test edildi). Booking outbox'ı bunu üretmez.
+- **Test DB bağımlılığı:** Settlement testleri `KIRALA_TEST_DB` ister; Testcontainers fallback yok
+  (yeni paket eklenmedi), sessiz skip yok.
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon sayısı | |
-| Düzeltme turu sayısı | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon sayısı | 1 (kapalı) |
+| Düzeltme turu sayısı | 2 (smoke dosya adı; tam süit flake'i tekrar koşu) |
+| Bulgu gerçek/gürültü | 1 gerçek (smoke betiği) / 2 gürültü (flake, izole PASS) |
+| Regresyon | Yok — 465/465 + 5 smoke PASS |
+| Kaçan hata | Smoke betiği canlı koşulmadan "PASS" denemezdi; betik testi (shellcheck/örnek koşu) yok |

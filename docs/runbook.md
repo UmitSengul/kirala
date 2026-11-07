@@ -399,6 +399,61 @@ CA_FILE=deploy/certs/ca.crt KC_ADMIN_PASSWORD=change_me ./scripts/keycloak-persi
 - **Bilinen sınır:** çok gecikmiş eski bir `item.upserted` delete'ten **sonra** işlenirse doküman
   yeniden eklenebilir (tombstone yok; borç #56). Outbox sırası bunu pratikte engeller.
 
+### P20-B: Settlement — komisyon ve satıcı defteri
+
+Onaylanan her rezervasyon (`booking.confirmed`) için brüt satış, **pazar bazlı komisyon** (varsayılan
+%15) ve satıcıya kalan net tutar **append-only** deftere yazılır; `payment.refunded` geldiğinde
+komisyon orantılı olarak ters kaydedilir. Defter satırı silinmez/güncellenmez; düzeltme yeni satırdır.
+Servis kendi `settlement` DB'sine yazar, başka servisin DB'sine dokunmaz; `payment.captured` **tüketilmez**
+(çifte sayım olmasın diye).
+
+```bash
+# canlı DB (taze volume'da init-single.sql yapar; mevcut ortamda elle):
+docker exec kirala-postgres-1 psql -U kirala -d postgres \
+  -c "CREATE ROLE settlement LOGIN PASSWORD 'settlement_dev'" \
+  -c "CREATE DATABASE settlement OWNER settlement"
+
+# servisi getir (imaj desktop'ta derlenir; --network=host, INC-27/28)
+docker compose -f deploy/compose/compose.yaml --profile single up -d --no-deps settlement
+
+# uçtan uca: booking 201 → satış satırı → iptal → ters kayıt → 401/403
+CA_FILE=deploy/certs/ca.crt KC_ADMIN_PASSWORD=change_me ./scripts/settlement-smoke.sh
+```
+
+- **Komisyon ayarı:** `Settlement__CommissionRates__{US|DE|TR|RU}` (0 ≤ oran < 1; geçersizse host açılmaz).
+  Oran satış anında `bookings.commission_rate` alanına **snapshot**'lanır; sonradan config değişse
+  geçmiş satırlar değişmez. Ters kayıt da snapshot oranını kullanır.
+- **Yuvarlama:** `commission = Round(gross × oran, 2, AwayFromZero)`; iadede
+  `reversal = min(Round(iade × oran, 2), kalan komisyon)`. Tam iadede komisyonun tamamı döner.
+- **Kuyruk:** `settlement.events` (binding: `booking.confirmed`, `payment.refunded`), DLQ
+  `settlement.events.dlq`. Aynı `eventId` tek satır üretir (inbox + `source_event_id` unique).
+- **Admin uçları** (yalnız `admin` rolü):
+  ```bash
+  # satıcı özeti (para birimi başına)
+  curl -s http://10.200.0.2:5087/api/settlement/sellers/aaaaaaaa-0000-0000-0000-000000000001/summary \
+    -H "Authorization: Bearer $ADMIN_TOKEN" | jq .
+  # defter (sayfalı, isteğe bağlı currency)
+  curl -s "http://10.200.0.2:5087/api/settlement/sellers/aaaaaaaa-0000-0000-0000-000000000001/ledger?pageSize=50&currency=EUR" \
+    -H "Authorization: Bearer $ADMIN_TOKEN" | jq .
+  # tek rezervasyonun satış + ters kayıt satırları
+  curl -s http://10.200.0.2:5087/api/settlement/bookings/<bookingId> \
+    -H "Authorization: Bearer $ADMIN_TOKEN" | jq .
+  ```
+- **Doğrulama sorguları:**
+  ```bash
+  docker exec kirala-postgres-1 psql -U kirala -d settlement -c \
+    "select kind, count(*), sum(gross), sum(commission), sum(vendor_amount) from ledger_entries group by kind"
+  # bütünlük: satır başına gross - commission - vendor_amount = 0
+  docker exec kirala-postgres-1 psql -U kirala -d settlement -c \
+    "select sum(gross - commission - vendor_amount) as drift from ledger_entries"
+  # kuyrukta işlenemeyen olay var mı?
+  docker exec kirala-rabbitmq-1 rabbitmqctl list_queues name messages | grep settlement
+  ```
+- **Beklenen:** satışta `gross=total`, `commission=round(total×0.15,2)`, `vendor_amount=gross−commission`;
+  iadede üçü de negatif. `drift` her zaman **0.00**.
+- **Satıcıya açık özet/payout yok:** B dilimi yalnız admin; P20-C satıcı panelinde hakediş ve
+  payout talebini ekleyecek.
+
 ## Sağlık
 ```bash
 docker compose -f compose.yaml ps                       # tümü "healthy" olmalı
@@ -523,6 +578,10 @@ curl -s -H 'Host: de.kirala.test' http://localhost:8080/de/items | grep -o '45,0
 | Vendor uçlarında geçerli token'la **401**, tekrarında 200 | Realm yeniden import edildi, servis JWKS önbelleği bayat (INC-57) | İsteği tekrarla veya `docker compose restart catalog` |
 | `vendor@kirala.test` sabit ID yerine rastgele UUID ile oluştu | Keycloak admin API `POST /users` verilen `id`'yi yok sayar; sabit ID yalnız realm **import**'unda oluşur (INC-60) | P15'teki DB sıfırlama adımlarıyla realm'i yeniden import et; sonra `keycloak-smoke.sh` |
 | Catalog imajı derlenirken `NETSDK1004 ... project.assets.json` | Dockerfile restore katmanı yeni proje referansını (P20-A: `Kirala.Auth.csproj`) kopyalamıyor (INC-59) | Dockerfile'da `COPY src/Shared/Kirala.Auth/Kirala.Auth.csproj ...` satırını restore'tan **önce** ekle |
+| Settlement konteyneri **unhealthy** / `ConnectionStrings__Settlement` hatası | DB/rol yok (taze volume dışında `init-single.sql` çalışmaz) veya yanlış parola | Yukarıdaki `CREATE ROLE/DATABASE` adımlarını uygula; `docker compose logs settlement` |
+| İptal sonrası defterde **ters kayıt yok** | `payment.refunded` yayınlanmadı (iade başarısız → P18 kuyruğu `pending`) veya settlement tüketicisi düşük | Önce Payment'ta `refunded` olduğunu doğrula; `docker compose logs settlement \| grep -i error`; `settlement.events.dlq` mesajlarına bak |
+| `settlement.event_rejected` log'u (booking.not_found / currency.mismatch) | Olay sırası bozuk veya para birimi uyuşmazlığı; satır yazılmadı | DLQ'yu incele; booking onayı gelmeden iade gelmişse manuel replay (borç #59) |
+| Özet beklenenden farklı komisyon gösteriyor | Oran snapshot'ı eski config'ten (bilinçli) veya yanlış pazar oranı | Satırın `commission_rate` alanına bak; yeni oran yalnız yeni satışlara uygulanır |
 
 ## Sertifikalar
 Dev CA ve setler `scripts/gen-dev-certs.sh` ile üretilir (P8-A/P8-B/P10/P12-A/P12-B/P13): sunucu setleri
