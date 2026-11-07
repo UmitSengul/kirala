@@ -41,6 +41,11 @@
         "name": "service",
         "description": "Servis hesabı (client-credentials); iç API çağrıları",
         "composite": false
+      },
+      {
+        "name": "vendor",
+        "description": "Ekipman sahibi satıcı; yalnız kendi ürünlerini yönetir (P20-A)",
+        "composite": false
       }
     ]
   },
@@ -246,6 +251,25 @@
       ],
       "realmRoles": [
         "admin"
+      ]
+    },
+    {
+      "id": "aaaaaaaa-0000-0000-0000-000000000001",
+      "username": "vendor@kirala.test",
+      "email": "vendor@kirala.test",
+      "emailVerified": true,
+      "firstName": "Vera",
+      "lastName": "Vendor",
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "kirala_dev",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "vendor"
       ]
     }
   ]

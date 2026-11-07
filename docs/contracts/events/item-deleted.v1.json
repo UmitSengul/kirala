@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://contracts.kirala.local/events/item.deleted.v1.json",
+  "title": "item.deleted",
+  "description": "Catalog bir ürünü yumuşak sildiğinde (deleted_at) yayınlar. Arama indeksi bu olayla dokümanı kaldırır; geçmiş rezervasyonlar itemId'ye atıf yapmaya devam eder.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "eventId",
+    "type",
+    "schemaVersion",
+    "occurredAt",
+    "producer",
+    "traceId",
+    "payload"
+  ],
+  "properties": {
+    "eventId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "type": {
+      "const": "item.deleted"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "producer": {
+      "const": "catalog"
+    },
+    "traceId": {
+      "type": "string"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "itemId",
+        "marketId",
+        "vendorId",
+        "deletedAt"
+      ],
+      "properties": {
+        "itemId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "marketId": {
+          "type": "string",
+          "enum": [
+            "US",
+            "DE",
+            "TR",
+            "RU"
+          ]
+        },
+        "vendorId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "deletedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Silme zamanı; tüketici aynı ürün için daha yeni bir güncelleme gördüyse silmeyi yok sayar."
+        }
+      }
+    }
+  }
+}
