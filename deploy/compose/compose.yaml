@@ -358,6 +358,9 @@ services:
       CATALOG_API_URL: http://catalog:8080
       # P7 (D-P7-7): arama read model'i; web iç ağdan çağırır.
       SEARCH_API_URL: http://search:8080
+      # P20-C (D-P27-7): satıcı paneli hakediş özeti/ledger'ı Settlement'tan okur.
+      # Settlement erişilemezse yalnız hakediş bölümü hata gösterir (ürün yönetimi sürer).
+      SETTLEMENT_API_URL: http://settlement:8080
       # P6-B BFF: tarayıcı origin'i ve dış taşıma adresleri (D-P6-6).
       # P12-B (D-P12B-4): tarayıcının gördüğü origin port'suz https (443); BFF `cookieSecure`'i
       # şemadan türetir, `Origin`/`post_logout_redirect_uri` https olur. İç taşıma değişmez.
@@ -389,6 +392,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      settlement:
+        # AC-7: yalnız sıralama; Settlement geç ayağa kalkarsa panel hata gösterir, web beklemez.
+        condition: service_started
 
   nginx:
     image: nginx:1.29

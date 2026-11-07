@@ -14,14 +14,15 @@ import {
 } from "./auth/session-store";
 
 /**
- * P20-A (D-P25-8): satıcı BFF'i. Booking proxy'sinden ayrıdır: yalnız Catalog'a gider, RSC
- * refresh yapmaz; Catalog 401 → oturum çerezi temizlenir ve 401 döner. Upstream gövdesi
- * (`code`/`errors` dahil) aynen iletilir.
+ * P20-A (D-P25-8): satıcı BFF'i. Booking proxy'sinden ayrıdır: RSC refresh yapmaz; upstream 401 →
+ * oturum çerezi temizlenir ve 401 döner. Upstream gövdesi (`code`/`errors` dahil) aynen iletilir.
+ * P20-C (D-P27-7): `target: "settlement"` ile hakediş uçlarına gider; `Idempotency-Key` aynen aktarılır.
  */
 type SellerProxyOptions = {
   method: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
   body?: string | null;
+  target?: "catalog" | "settlement";
 };
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -30,6 +31,12 @@ const catalogBaseUrl = (
   process.env.CATALOG_API_URL ??
   process.env.NEXT_PUBLIC_API_URL ??
   "http://localhost:5080"
+).replace(/\/+$/, "");
+
+const settlementBaseUrl = (
+  process.env.SETTLEMENT_API_URL ??
+  process.env.NEXT_PUBLIC_API_URL ??
+  "http://localhost:5087"
 ).replace(/\/+$/, "");
 
 /** D-P25-8: durum değiştiren isteklerde mevcut `Origin` kontrolü (proxy deseniyle aynı). */
@@ -51,6 +58,12 @@ function forwardHeaders(request: NextRequest, accessToken: string): Headers {
   const contentType = request.headers.get("content-type");
   if (contentType) {
     headers.set("Content-Type", contentType);
+  }
+
+  // D-P27-4: anahtar istemcide üretilir; BFF yalnız iletir (yeniden üretmez).
+  const idempotencyKey = request.headers.get("idempotency-key");
+  if (idempotencyKey) {
+    headers.set("Idempotency-Key", idempotencyKey);
   }
 
   headers.set(
@@ -119,9 +132,11 @@ export async function proxySeller(
     }
 
     let upstream: Response;
+    const baseUrl =
+      options.target === "settlement" ? settlementBaseUrl : catalogBaseUrl;
 
     try {
-      upstream = await fetch(`${catalogBaseUrl}${options.path}`, {
+      upstream = await fetch(`${baseUrl}${options.path}`, {
         method: options.method,
         headers: forwardHeaders(request, session.at),
         body:
@@ -135,7 +150,12 @@ export async function proxySeller(
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch {
-      return problemResponse(502, "catalog.unavailable");
+      return problemResponse(
+        502,
+        options.target === "settlement"
+          ? "settlement.unavailable"
+          : "catalog.unavailable",
+      );
     }
 
     if (upstream.status === 401) {

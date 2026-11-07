@@ -6,6 +6,7 @@ namespace Settlement.Api.Data;
 /// <summary>
 /// P20-B (D-P26-1): Settlement kendi Postgres veritabanına yazar; başka servisin DB'sine erişmez.
 /// Şema migration ile kurulur: <c>bookings</c>, <c>ledger_entries</c>, <c>processed_events</c>.
+/// P20-C (D-P27-1): <c>payout_requests</c> eklenir; defter append-only kalır, payout satırı yazılmaz.
 /// </summary>
 public sealed class SettlementDbContext(DbContextOptions<SettlementDbContext> options) : DbContext(options)
 {
@@ -15,11 +16,14 @@ public sealed class SettlementDbContext(DbContextOptions<SettlementDbContext> op
 
     public DbSet<ProcessedEvent> ProcessedEvents => Set<ProcessedEvent>();
 
+    public DbSet<PayoutRequest> PayoutRequests => Set<PayoutRequest>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ConfigureBookings(modelBuilder);
         ConfigureLedgerEntries(modelBuilder);
         ConfigureProcessedEvents(modelBuilder);
+        ConfigurePayoutRequests(modelBuilder);
     }
 
     private static void ConfigureBookings(ModelBuilder modelBuilder)
@@ -70,6 +74,50 @@ public sealed class SettlementDbContext(DbContextOptions<SettlementDbContext> op
             .HasDatabaseName("ix_ledger_entries_vendor_currency");
         entry.HasIndex(entity => entity.BookingId)
             .HasDatabaseName("ix_ledger_entries_booking_id");
+    }
+
+    private static void ConfigurePayoutRequests(ModelBuilder modelBuilder)
+    {
+        var payout = modelBuilder.Entity<PayoutRequest>();
+
+        payout.ToTable("payout_requests", table =>
+            table.HasCheckConstraint(
+                "ck_payout_requests_status",
+                "status IN ('requested','paid','rejected')"));
+
+        payout.HasKey(entity => entity.Id);
+        payout.Property(entity => entity.Id).HasColumnName("id").ValueGeneratedNever();
+        payout.Property(entity => entity.VendorId).HasColumnName("vendor_id").IsRequired();
+        payout.Property(entity => entity.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
+        payout.Property(entity => entity.Amount).HasColumnName("amount").HasPrecision(18, 2);
+        payout.Property(entity => entity.Status).HasColumnName("status").HasMaxLength(16).IsRequired();
+        payout.Property(entity => entity.IdempotencyKey)
+            .HasColumnName("idempotency_key")
+            .HasMaxLength(128)
+            .IsRequired();
+        payout.Property(entity => entity.Note).HasColumnName("note").HasColumnType("text");
+        payout.Property(entity => entity.RequestedAt)
+            .HasColumnName("requested_at")
+            .HasColumnType("timestamptz");
+        payout.Property(entity => entity.DecidedAt)
+            .HasColumnName("decided_at")
+            .HasColumnType("timestamptz");
+        payout.Property(entity => entity.DecidedBy).HasColumnName("decided_by");
+        payout.Property(entity => entity.CreatedAt)
+            .HasColumnName("created_at")
+            .HasColumnType("timestamptz");
+
+        // D-P27-4: aynı anahtar tek satır; unique tüm durumları kapsar (tekrar 200).
+        payout.HasIndex(entity => entity.IdempotencyKey)
+            .IsUnique()
+            .HasDatabaseName("ux_payout_requests_idempotency_key");
+        // D-P27-4: satıcı+para birimi başına tek AÇIK talep; paid/rejected indekse girmez.
+        payout.HasIndex(entity => new { entity.VendorId, entity.Currency })
+            .IsUnique()
+            .HasFilter("status = 'requested'")
+            .HasDatabaseName("ux_payout_requests_vendor_currency_requested");
+        payout.HasIndex(entity => new { entity.VendorId, entity.CreatedAt })
+            .HasDatabaseName("ix_payout_requests_vendor_created_at");
     }
 
     private static void ConfigureProcessedEvents(ModelBuilder modelBuilder)

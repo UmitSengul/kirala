@@ -201,6 +201,48 @@
       "request": "Bitte prüfe das Formular und versuche es erneut.",
       "network": "Der Server war nicht erreichbar. Bitte versuche es erneut.",
       "default": "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+    },
+    "earnings": {
+      "title": "Einnahmen",
+      "subtitle": "Deine Verkäufe, Provision, Erstattungen und verfügbares Guthaben.",
+      "currency": "Währung",
+      "grossSales": "Bruttoumsatz",
+      "commission": "Provision",
+      "refunds": "Erstattungen",
+      "available": "Verfügbar",
+      "empty": "In diesem Markt gibt es noch keine Einnahmen.",
+      "openTitle": "Offene Auszahlungsanfrage",
+      "openLine": "{amount} am {date} angefragt.",
+      "ledgerTitle": "Letzte Buchungen",
+      "ledgerEmpty": "Noch keine Buchungen.",
+      "requested": "Auszahlungsanfrage erstellt. Ein Admin prüft sie.",
+      "loadError": "Einnahmen konnten nicht geladen werden. Die Geräteverwaltung funktioniert weiterhin.",
+      "retry": "Erneut versuchen",
+      "signIn": "Anmelden",
+      "form": {
+        "amount": "Betrag",
+        "currency": "Währung",
+        "submit": "Auszahlung anfragen",
+        "sending": "Wird gesendet…",
+        "noBalance": "Derzeit kein verfügbares Guthaben für eine Anfrage."
+      },
+      "kind": {
+        "sale": "Verkauf",
+        "refund": "Erstattung"
+      },
+      "errors": {
+        "amount": "Der Betrag muss größer als 0, höchstens 2 Nachkommastellen und nicht mehr als das verfügbare Guthaben sein.",
+        "insufficientBalance": "Dein verfügbares Guthaben reicht für diese Auszahlung nicht aus.",
+        "alreadyRequested": "Für diese Währung gibt es bereits eine offene Auszahlungsanfrage.",
+        "idempotencyConflict": "Diese Anfrage wurde bereits mit anderen Angaben gesendet. Lade die Seite neu und versuche es erneut.",
+        "invalidState": "Diese Auszahlungsanfrage kann nicht mehr geändert werden.",
+        "csrf": "Deine Sitzung konnte nicht bestätigt werden. Lade die Seite neu.",
+        "unauthenticated": "Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.",
+        "forbidden": "Dein Konto darf keine Auszahlungen anfragen.",
+        "invalid": "Bitte prüfe Betrag und Währung.",
+        "network": "Der Server war nicht erreichbar. Bitte versuche es erneut.",
+        "default": "Etwas ist schiefgelaufen. Bitte versuche es erneut."
+      }
     }
   }
 }

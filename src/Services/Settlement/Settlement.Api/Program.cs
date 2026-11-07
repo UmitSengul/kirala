@@ -8,6 +8,7 @@ using Settlement.Api.Endpoints;
 using Settlement.Api.Events;
 using Settlement.Api.Ledger;
 using Settlement.Api.Metrics;
+using Settlement.Api.Payouts;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,6 +36,7 @@ builder.Services.AddSingleton<IConsumerObserver>(services =>
 builder.Services.AddScoped<SaleLedger>();
 builder.Services.AddScoped<RefundLedger>();
 builder.Services.AddScoped<SettlementQueries>();
+builder.Services.AddScoped<PayoutService>();
 builder.Services.AddScoped<BookingConfirmedHandler>();
 builder.Services.AddScoped<PaymentRefundedHandler>();
 builder.Services.AddScoped<SettlementEventDispatcher>();
@@ -61,11 +63,21 @@ builder.Services.AddSingleton(services =>
 builder.Services.AddHostedService<RabbitMqConsumerHost>();
 
 // D-P26-8: yalnız admin rolü. Audience (kirala-api) shared JWT doğrulamasında zorunludur.
-builder.Services.AddKiralaAuth(policies => policies.AddPolicy(
-    AuthPolicies.Admin,
-    policy => policy
-        .RequireAuthenticatedUser()
-        .RequireAssertion(context => AuthClaims.HasRole(context.User, AuthRoles.Admin))));
+// P20-C (D-P27-3): satıcı `/me/*` uçları ayrı `vendor` politikasıyla korunur; roller kesişmez.
+builder.Services.AddKiralaAuth(policies =>
+{
+    policies.AddPolicy(
+        AuthPolicies.Admin,
+        policy => policy
+            .RequireAuthenticatedUser()
+            .RequireAssertion(context => AuthClaims.HasRole(context.User, AuthRoles.Admin)));
+
+    policies.AddPolicy(
+        AuthPolicies.Vendor,
+        policy => policy
+            .RequireAuthenticatedUser()
+            .RequireAssertion(context => AuthClaims.HasRole(context.User, AuthRoles.Vendor)));
+});
 
 var app = builder.Build();
 

@@ -201,6 +201,48 @@
       "request": "Please check the form and try again.",
       "network": "The server could not be reached. Please try again.",
       "default": "Something went wrong. Please try again."
+    },
+    "earnings": {
+      "title": "Earnings",
+      "subtitle": "Your sales, commission, refunds and available balance.",
+      "currency": "Currency",
+      "grossSales": "Gross sales",
+      "commission": "Commission",
+      "refunds": "Refunds",
+      "available": "Available",
+      "empty": "No earnings in this market yet.",
+      "openTitle": "Open payout request",
+      "openLine": "{amount} requested on {date}.",
+      "ledgerTitle": "Recent ledger entries",
+      "ledgerEmpty": "No ledger entries yet.",
+      "requested": "Payout request created. An admin will review it.",
+      "loadError": "Earnings could not be loaded. Your gear management still works.",
+      "retry": "Try again",
+      "signIn": "Sign in",
+      "form": {
+        "amount": "Amount",
+        "currency": "Currency",
+        "submit": "Request payout",
+        "sending": "Sending…",
+        "noBalance": "No available balance to request right now."
+      },
+      "kind": {
+        "sale": "Sale",
+        "refund": "Refund"
+      },
+      "errors": {
+        "amount": "Amount must be greater than 0, at most 2 decimals and no more than your available balance.",
+        "insufficientBalance": "Your available balance is not enough for this payout.",
+        "alreadyRequested": "You already have an open payout request for this currency.",
+        "idempotencyConflict": "This request was already sent with different details. Refresh and try again.",
+        "invalidState": "This payout request can no longer be changed.",
+        "csrf": "Your session could not be verified. Refresh the page and try again.",
+        "unauthenticated": "Your session expired. Please sign in again.",
+        "forbidden": "Your account is not allowed to request payouts.",
+        "invalid": "Please check the amount and currency.",
+        "network": "The server could not be reached. Please try again.",
+        "default": "Something went wrong. Please try again."
+      }
     }
   }
 }
