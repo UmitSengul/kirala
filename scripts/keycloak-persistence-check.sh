@@ -14,7 +14,7 @@
 #   EXPECTED_BOOKINGS  opsiyonel; verilirse demo satır sayısıyla eşitlik aranır (örn. 7)
 #
 # Kontroller:
-#   1) Admin API: `kirala` realm'indeki üç dev kullanıcının ID'si, realm JSON'daki sabit
+#   1) Admin API: `kirala` realm'indeki dört dev kullanıcının ID'si, realm JSON'daki sabit
 #      değerlerle aynı mı? (force-recreate / down-up / DB sıfırlama sonrası aynı `sub`'lar.)
 #      Uyuşmazlıkta hangi kullanıcı olduğu yazılır ve çıkış kodu 1'dir.
 #   2) `kirala-smoke` secret'ı admin API'den okunur (repoda sır yok); demo@kirala.test /
@@ -39,6 +39,8 @@ EXPECTED_USER_IDS=(
   "demo@kirala.test|e7d94632-f280-4d44-aaa0-3dc9513a70a4"
   "support@kirala.test|b426c399-691e-4dbb-8bce-a56e85e847a7"
   "admin@kirala.test|2ae8bdbf-fb4f-4e2a-abfe-30d0e0d0de12"
+  # P20-A: satıcı kimliği DE seed ürünlerinin vendor_id'siyle aynıdır (D-P25-1).
+  "vendor@kirala.test|aaaaaaaa-0000-0000-0000-000000000001"
 )
 
 BASE="${KC_URL%/}"

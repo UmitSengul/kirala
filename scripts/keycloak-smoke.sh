@@ -196,6 +196,29 @@ case "$status" in
     ;;
 esac
 
+# 2a) P20-A (D-P25-2): realm rolünü garanti et. Mevcut realm'de yeni JSON rolü (vendor) PUT ile
+# oluşmaz; kullanıcı rol eşlemesi "realm rolü bulunamadı" diye durmasın diye eksikse POST edilir.
+ensure_realm_roles() {
+  local role body
+  mapfile -t realm_roles < <(jq -r '.roles.realm[]?.name' "$REALM_FILE")
+  [[ "${#realm_roles[@]}" -gt 0 ]] || die "realm JSON'da rol tanımı yok"
+  for role in "${realm_roles[@]}"; do
+    req GET "/admin/realms/$REALM/roles/$role"
+    case "$status" in
+      200) ok "realm rolü hazır: $role" ;;
+      404)
+        body="$(jq -c --arg r "$role" '.roles.realm[] | select(.name == $r)' "$REALM_FILE")"
+        req POST "/admin/realms/$REALM/roles" "$body"
+        [[ "$status" == "201" ]] || die "realm rolü oluşturulamadı: $role (HTTP $status): $(last_error)"
+        ok "realm rolü oluşturuldu: $role"
+        ;;
+      *) die "realm rolü sorgusu başarısız: $role (HTTP $status)" ;;
+    esac
+  done
+}
+
+ensure_realm_roles
+
 # 2b) P12-B/INC-52: realm PUT, MEVCUT istemcilerin alt nesnelerini (redirectUris, webOrigins,
 # attributes) güncellemez; yalnız taze import'ta JSON'dan gelir. Bu yüzden `kirala-web` istemcisini
 # JSON temsilinden açıkça PUT ile senkronla. Secret'ı olan istemciler burada ellenmez.
