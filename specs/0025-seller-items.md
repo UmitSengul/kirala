@@ -1,7 +1,8 @@
 # 0025 — Satıcı ürün yönetimi — P20-A
 
-> Durum: **AÇIK** (2026-11-07) — P20'nin A dilimi. Plan: `specs/plans/0025-plan.md` (D-P25-*).
-> Borç: #16'nın bir kısmı (satıcı = tek demo GUID) kapanır; çoklu satıcı/komisyon P20-B'de.
+> Durum: **KAPANDI (2026-11-07 21:05)** — merge `aeb197d`, tag `p20a`. P20'nin A dilimi.
+> Plan: `specs/plans/0025-plan.md` (D-P25-*). Borç: #16'nın bir kısmı (satıcı = tek demo GUID) kapanır;
+> çoklu satıcı/komisyon P20-B'de.
 
 ## Intent
 Bugün katalog **salt okunur**: ürünler seed'den gelir, satıcı GUID'i pazar başına tek demo değerdir ve
@@ -92,6 +93,7 @@ moderasyonu, çoklu satıcı pazaryeri kuralları.
 | AC-8 | Search `item.deleted` tüketicisi dokümanı siler; aynı `eventId` iki kez → tek işlem (`duplicate`); `item.*` binding'i `item.upserted`'i de alır | `Search.Tests` (`ItemDeletedHandlerTests`) |
 | AC-9 | `/[locale]/seller` EN/TR: oturum yok → giriş; `customer` → yetki paneli; `vendor` → liste + oluştur/düzenle/kaldır; BFF 401/403/400'ü kullanıcıya taşır | Canlı + `seller-smoke` (BFF üzerinden) |
 | AC-10 | Regresyon: `dotnet test Kirala.slnx` yeşil (mevcut 323 + yeni); `booking-smoke`, `catalog` sayfaları, arama ve P14/P16/P18 akışları etkilenmez; build 0 warning | Tam süit + canlı smoke |
+| AC-11 | Satıcı listesi (Requirement 8): yalnız çağıranın + `X-Market` pazarının aktif ürünleri; sayfalama sınırları public ile aynı (0/1/100/101, page 0/1) | `VendorItemsTests.REQ_8_*` (9) |
 
 ### Sınır değerleri (kanıtta ayrıca)
 - `title` 2/3/120/121; boşluklardan oluşan başlık (trim sonrası 0) → 400.
@@ -107,18 +109,62 @@ moderasyonu, çoklu satıcı pazaryeri kuralları.
 - [ ] Realm + sözleşme dosyası lead tarafından merge edildi; runbook/projectstatus kapanışta güncel
 - [ ] Kanıt paketi tamam (aşağıdaki bölümler)
 
-## Verification Evidence
-- Build/test çıktısı:
-- Migration notu:
-- Canlı kanıt (satıcı token → create/update/delete → public 404 → arama):
-- Ekran görüntüsü (`/[locale]/seller` EN+TR):
-- Trace (çok servisliyse):
+## Verification Evidence (2026-11-07 20:10–21:00)
+- **Testler:** tam süit **403/403** (bağımsız lead koşusu; Failed 0, Skipped 0) — Messaging 4,
+  Catalog **138** (64 → +74), Availability 66, Search **22** (16 → +6), Payment 52, Booking 121.
+  Build **0 warning / 0 error**. Frontend `npm ci` + `npm run build` başarılı (sayfa + iki BFF route
+  derlendi); `npm run lint` bu repoda tanımlı değil (borç #57).
+- **Migration:** `20261107191537_AddItemDeletedAt` — yalnız `items.deleted_at timestamptz null`;
+  canlı `catalog` DB'sine `MigrateOnStartup` ile uygulandı (kolon mevcut, veri kaybı yok).
+- **Realm (AC-1):** `keycloak-smoke` rolü/kullanıcıyı idempotent kurdu; `keycloak-persistence-check`
+  **4/4 sabit ID** PASS — `vendor@kirala.test` = `aaaaaaaa-0000-0000-0000-000000000001` (DE seed
+  satıcısı), demo `customer` (vendor değil). Keycloak DB'si P15 yoluna göre sıfırlanıp yeniden
+  import edildi (INC-60); demo'nun **32 rezervasyonu** korundu.
+- **Canlı Catalog (AC-2…AC-8):** `seller-smoke.sh` **PASS** — tokensız **401 `auth.unauthenticated`**,
+  customer **403 `auth.forbidden`**, vendor **201** (public + satıcı listesinde), **200** update,
+  **204** delete, public detay **404 `item.not_found`**, ikinci delete **404**, BFF oturumsuz **401**.
+- **Arama tutarlılığı (AC-8):** yeni ürün **3 sn** içinde `GET /api/search/items` sonucunda; silme
+  sonrası doküman **6 sn** içinde kayboldu; Search log'unda `search.event.deleted … applied=True`.
+- **BFF (AC-9):** gerçek PKCE login ile `POST /api/seller/items` → **201**, `PUT` → **200**, `DELETE`
+  → **204**, sayfa yeni başlığı gösterdi/kaldırdı, `Origin`'siz POST → **403 `auth.csrf`**.
+- **Ekran görüntüleri:** `docs/screenshots.md` §P20-A — DE pazarı satıcı paneli (EN + TR, seed ürünler
+  + Edit/Remove), `customer` oturumunda yetki paneli, oturumsuz giriş çağrısı.
+- **Regresyon:** `keycloak-persistence-check` PASS (32 rezervasyon), `booking-smoke` PASS,
+  `search-smoke` PASS, `auth-smoke` **PASS** (P16/AC-1…AC-7 dahil); sayfalar `/en`, `/en/items`,
+  `/en/search`, `/en/bookings`, `/en/seller`, `/tr` → 200; ürün detayı doğru pazarda 200.
+- **Dağıtım:** catalog/search/web imajları desktop'ta `--network=host` ile derlendi;
+  `compose up -d --no-recreate` sonrası 12 konteyner healthy.
+
+### DoD
+- [x] Her AC'nin testi yeşil (birim + entegrasyon + canlı smoke)
+- [x] Sınır değerler testte (title 2/3/120/121, amount 0/0.01/1e6/1e6+0.01/3 hane, pageSize 0/1/100/101)
+- [x] Migration canlı `catalog` DB'sinde uygulandı
+- [x] Realm + sözleşme dosyası lead tarafından merge edildi; runbook/projectstatus/screenshots güncel
+- [x] Kanıt paketi tamam
+
+### Sapmalar / bilinçli sınırlar
+- **AC-11 kapanışta eklendi:** Requirement 8 (satıcı listesi) AC tablosunda ayrı ID taşımıyordu; testler
+  `REQ_8_*` adıyla yazıldı, kapanışta AC-11 olarak kayda geçirildi (davranış değişmedi).
+- **Silme yumuşak (`deleted_at`), tombstone yok:** Çok gecikmiş eski bir `item.upserted` delete'ten
+  sonra gelirse doküman yeniden eklenebilir; outbox sırası bunu pratikte engelliyor. Bilinçli kabul,
+  borç #56.
+- **Görsel doğrulama:** `imageUrl` yalnız `/` veya `https://` öneki + ≤300 karakter; dosya yükleme ve
+  sunucu tarafı görsel doğrulama yok (kapsam dışı).
+- **`vendor` rolü `customer` değildir:** satıcı kullanıcı rezervasyon yapamaz (403); bilinçli.
+- **Catalog fail-fast:** `Auth:*` eksikse host açılmaz (Booking/Payment deseni); compose + appsettings
+  varsayılanı mevcut.
+- **INC-59:** Catalog imajı ilk derlemede `NETSDK1004` ile düştü — Dockerfile restore katmanına
+  `Kirala.Auth.csproj` eklenmemişti; lead düzeltti (birim testleri bu sınıfı yakalamıyor).
+- **INC-60:** Keycloak admin API `POST /users` verilen `id`'yi yok saydı (vendor rastgele ID aldı);
+  sabit ID yalnız realm **import**'unda oluşuyor → P15 DB sıfırlama yoluyla düzeltildi.
+- **`seller-smoke` ilk koşuda** web HTTPS çağrılarında CA geçirmediği için düştü; `call()`'a
+  `--cacert "$CA_FILE"` eklendi (lead düzeltmesi, script'e işlendi).
 
 ## Scorecard
 | Metrik | Değer |
 |---|---|
-| Spec revizyon sayısı | |
-| Düzeltme turu sayısı | |
-| Bulgu gerçek/gürültü | |
-| Regresyon | |
-| Kaçan hata | |
+| Spec revizyon sayısı | 1 (AC-11 kapanışta eklendi) |
+| Düzeltme turu sayısı | 2 (Dockerfile restore, smoke CA) |
+| Bulgu gerçek/gürültü | 2 gerçek (INC-59, INC-60) / 1 gürültü (Search duplicate flake, 3 tekrarda yeşil) |
+| Regresyon | Yok — 403/403 + 5 smoke PASS |
+| Kaçan hata | Dockerfile restore katmanı (testler kapsamı dışıydı) |

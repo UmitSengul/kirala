@@ -220,4 +220,4 @@ if [[ -n "${EXPECTED_BOOKINGS-}" ]]; then
   ok "satır sayısı beklenen değere eşit: $rows"
 fi
 
-ok "kalıcılık kontrolleri tamam: realm=$REALM, kullanıcı 3/3 sabit, bookings=$rows"
+ok "kalıcılık kontrolleri tamam: realm=$REALM, kullanıcı ${#EXPECTED_USER_IDS[@]}/${#EXPECTED_USER_IDS[@]} sabit, bookings=$rows"

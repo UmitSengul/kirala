@@ -356,6 +356,49 @@ docker exec kirala-postgres-1 psql -U kirala -d booking -c \
 - **Testler:** `tests/Booking.Tests/RefundQueueTests.cs` (AC-1…AC-5); canlı `booking-smoke` iptal+iade
   yolunu kapsar.
 
+### P20-A: satıcı ürün yönetimi (Catalog + `/[locale]/seller`)
+
+Satıcı (`vendor` rolü) yalnız **kendi** ürünlerini oluşturur/güncelller/kaldırır. Ürün satırı silinmez:
+`items.deleted_at` dolar (**soft delete**), public liste/detay ve arama dokümanı düşer; geçmiş
+rezervasyonlar `itemId`'ye atıf yapmaya devam eder. Silme ayrı bir sözleşme olayı yayınlar:
+`item.deleted` v1 (tüketici Search).
+
+```bash
+# satıcı rolü/kullanıcısı (idempotent): rol yoksa oluşturur, JSON'daki kullanıcıyı kurar
+CA_FILE=deploy/certs/ca.crt KC_ADMIN_PASSWORD=change_me ./scripts/keycloak-smoke.sh
+
+# canlı satıcı akışı: 401 → 403 → 201 → 200 → 204 → public 404 → BFF 401 → tekrar 404
+CA_FILE=deploy/certs/ca.crt KC_ADMIN_PASSWORD=change_me ./scripts/seller-smoke.sh
+
+# sabit kullanıcı ID'leri (vendor dahil 4/4) + demo rezervasyon sayısı
+CA_FILE=deploy/certs/ca.crt KC_ADMIN_PASSWORD=change_me ./scripts/keycloak-persistence-check.sh
+```
+
+- **Demo satıcı:** `vendor@kirala.test` / `kirala_dev`, sabit id `aaaaaaaa-0000-0000-0000-000000000001`
+  = DE seed ürünlerinin `vendor_id`'si (D-P25-1). Panelde **DE pazarı** seçiliyken 9 seed ürün görünür;
+  varsayılan pazar US olduğu için ilk açılışta liste boş görünebilir (üstten Almanya'ya geçin).
+- **Yetki:** Catalog'da yalnız `/api/vendor/*` JWT ister (`vendor`); public `GET /api/items*` anonimdir.
+  `customer` token'ı vendor ucunda **403 `auth.forbidden`**, tokensız **401 `auth.unauthenticated`**.
+  Sahiplik ihlali (başka satıcının/yok/silinmiş ürün) **404 `item.not_found`** — varlık sızdırılmaz.
+- **Para birimi pazarındır:** US `USD`, DE `EUR`, TR `TRY`, RU `RUB`; farklı `currency` →
+  **400 `currency.mismatch`**. Aralık `0.01`–`1.000.000,00`, en fazla 2 ondalık; başlık 3–120 karakter.
+- **Olay akışı:** oluşturma/güncelleme → `item.upserted`; silme → `item.deleted` — ikisi de ürünle
+  **aynı transaction'da** outbox'a yazılır. Search kuyruğu artık `item.*` binding'i dinler ve zarfın
+  `type` alanına göre dağıtır (`ItemEventDispatcher`); bilinmeyen tip DLQ'ya gider.
+- **BFF:** `/[locale]/seller` sayfası sunucudan Catalog'u çağırır; mutasyonlar `/api/seller/items`
+  üzerinden gider (opak `sid` → Redis oturumu → `Bearer`). Durum değiştiren isteklerde `Origin`
+  zorunlu (**403 `auth.csrf`**); Catalog 401 → oturum silinir + 401; Redis yoksa **503**.
+- **Doğrulama sorguları:**
+  ```bash
+  # silinen ürün satırı duruyor mu, public listeden düştü mü?
+  docker exec kirala-postgres-1 psql -U kirala -d catalog -c \
+    "select id, title, deleted_at from items where deleted_at is not null order by deleted_at desc limit 5"
+  # arama indeksi tutarlı mı? (silinen ürün dokümanı yok)
+  docker exec kirala-mongo-1 mongosh kirala_search --quiet --eval 'db.items.countDocuments({})'
+  ```
+- **Bilinen sınır:** çok gecikmiş eski bir `item.upserted` delete'ten **sonra** işlenirse doküman
+  yeniden eklenebilir (tombstone yok; borç #56). Outbox sırası bunu pratikte engeller.
+
 ## Sağlık
 ```bash
 docker compose -f compose.yaml ps                       # tümü "healthy" olmalı
@@ -475,6 +518,11 @@ curl -s -H 'Host: de.kirala.test' http://localhost:8080/de/items | grep -o '45,0
 | Migration uygulanmadı | `MigrateOnStartup` kapalı | Env'i `true` yap veya `dotnet ef database update` |
 | Giriş "Invalid username or password" **ve/veya** rezervasyon oluşturma `503 availability.unavailable` (`auth.token_endpoint_status … 401`) | Keycloak konteyneri **yeniden oluşturuldu** (`up`/`--force-recreate`, `restart` değil): dev-file deposu sıfırlandı, realm yeniden içe aktarıldı → parolalar ve istemci secret'ları değişti (INC-54) | `.env`'deki `KEYCLOAK_BOOKING_*_SECRET` ile `./scripts/keycloak-smoke.sh` koş (parolaları `kirala_dev`'e sıfırlar, secret'ları eşitler). Kalıcı çözüm: borç #53 (`KC_DB=postgres`) |
 | Giriş **bazı kullanıcılarda** 502 (aynı tarayıcıda demo kullanıcı girebiliyor); nginx logunda `upstream sent too big header` | BFF callback üç büyük çerez yazar, yanıt başlığı `proxy_buffer_size` sınırına dayanır (INC-55) | `infra/nginx/nginx.conf` tamponlarını 16k'ya çıkar + `restart nginx`; ölçmek için `docker logs kirala-nginx-1 \| grep 'too big header'`. Kök çözüm borç #55 |
+| Satıcı paneli **boş** görünüyor (vendor oturumunda) | Varsayılan pazar US; satıcının seed ürünleri DE'de (D-P25-1) | Üstteki pazar seçicisinden **Almanya**'ya geçin (çerez `market=DE`) |
+| Satıcı panelinde "This page is for vendors" ama kullanıcı `vendor` rolünde | Oturumdaki access token, rol eklenmeden önce alınmış | Çıkış/giriş yapın; `keycloak-smoke.sh` rolün atandığını doğrular |
+| Vendor uçlarında geçerli token'la **401**, tekrarında 200 | Realm yeniden import edildi, servis JWKS önbelleği bayat (INC-57) | İsteği tekrarla veya `docker compose restart catalog` |
+| `vendor@kirala.test` sabit ID yerine rastgele UUID ile oluştu | Keycloak admin API `POST /users` verilen `id`'yi yok sayar; sabit ID yalnız realm **import**'unda oluşur (INC-60) | P15'teki DB sıfırlama adımlarıyla realm'i yeniden import et; sonra `keycloak-smoke.sh` |
+| Catalog imajı derlenirken `NETSDK1004 ... project.assets.json` | Dockerfile restore katmanı yeni proje referansını (P20-A: `Kirala.Auth.csproj`) kopyalamıyor (INC-59) | Dockerfile'da `COPY src/Shared/Kirala.Auth/Kirala.Auth.csproj ...` satırını restore'tan **önce** ekle |
 
 ## Sertifikalar
 Dev CA ve setler `scripts/gen-dev-certs.sh` ile üretilir (P8-A/P8-B/P10/P12-A/P12-B/P13): sunucu setleri

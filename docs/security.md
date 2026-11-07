@@ -33,14 +33,16 @@
   **Rotasyon (P10, borç #40 kapandı):** `--status` kalan günü raporlar (PFX doğrulaması için parola ister);
   `--renew-before 30` yalnız süresi yaklaşan **sunucu** setlerini yeniler (CA korunur) ve restart hatırlatır.
   CA rotasyonu bilinçli `--force` işidir; `--renew-before` CA'yı kendiliğinden yenilemez.
-- Claim: `sub`, `role` (customer/vendor/admin), `vendor_id`, `market_id`.
+- Claim: `sub`, `realm_access.roles` (`customer`/`vendor`/`support`/`admin`/`service`), `aud`, `iss`, `exp`.
+  Kimlik yalnız `sub`; `vendor_id`/`market_id` token'da taşınmaz — sunucu üretir (P20-A).
 
 ## Yetki matrisi (özet)
 | Kaynak | Kural |
 |---|---|
 | Kendi rezervasyonu | `sub` eşleşmeli; değilse 404 |
 | Rezervasyon listesi (`GET /api/bookings`, P14) | Politika `Customer`; sorgu `customer_id = sub` ile filtrelenir, başkasının satırı listede yok; `limit` 1…100 dışı → 400 (sessiz kırpma yok) |
-| Satıcı ekipmanı | `vendor_id` eşleşmeli |
+| Satıcı ekipmanı (P20-A) | Politika `Vendor` (`/api/vendor/*`); `vendorId` = token `sub`, gövdeden alınmaz; başka satıcının/yok/silinmiş ürün → **404** (varlık sızdırılmaz); public `GET /api/items*` anonim (bilinçli) |
+| Satıcı paneli (`/[locale]/seller`) | Sunucu kapısı yalnız UX: `Session.roles` access token'dan okunur; gerçek karar Catalog JWT doğrulamasıdır |
 | Pazar verisi | `market_id` eşleşmeli |
 | Admin uçları | `role=admin` + audit log |
 
@@ -64,7 +66,7 @@ Servis istemcisi secret'ı `KEYCLOAK_BOOKING_PAYMENT_SECRET` (compose `.env` ↔
 elle senkron edilir (borç #37). TLS özel anahtarları `deploy/certs/` altında, **repoda yok**; `sync-desktop.sh`
 bu dizini kopyalamaz.
 
-**Bilinçli istisna (dev):** `infra/keycloak/realm-kirala.json` üç dev kullanıcının (`demo@`, `support@`, `admin@`)
+**Bilinçli istisna (dev):** `infra/keycloak/realm-kirala.json` dört dev kullanıcının (`demo@`, `support@`, `admin@`, `vendor@` — P20-A)
 **sabit ID**'lerini ve `kirala_dev` parolasını içerir (P15/#53). Amaç: DB sıfırlansa bile aynı `sub`'ların
 üretilmesi (rezervasyon sahipliği) ve `keycloak-smoke` koşmadan girişin çalışması. Dosya **yalnız geliştirme**
 içindir; üretim realm'i bu dosyadan gelmez ve bu parola hiçbir ortamda kullanılmaz. İstemci secret'ları,
