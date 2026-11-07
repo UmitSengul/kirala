@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- P20-B (D-P26-7): paylaşılan RabbitMQ tüketicisi (çoklu routing key). -->
+    <ProjectReference Include="..\..\..\Shared\Kirala.Messaging\Kirala.Messaging.csproj" />
+    <!-- P20-B (D-P26-8): admin rolü + JWT doğrulaması paylaşılan kütüphaneden. -->
+    <ProjectReference Include="..\..\..\Shared\Kirala.Auth\Kirala.Auth.csproj" />
+  </ItemGroup>
+
+</Project>

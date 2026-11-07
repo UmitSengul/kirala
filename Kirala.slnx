@@ -23,6 +23,9 @@
   <Folder Name="/src/Services/Search/">
     <Project Path="src/Services/Search/Search.Api/Search.Api.csproj" />
   </Folder>
+  <Folder Name="/src/Services/Settlement/">
+    <Project Path="src/Services/Settlement/Settlement.Api/Settlement.Api.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Availability.Tests/Availability.Tests.csproj" />
     <Project Path="tests/Booking.Tests/Booking.Tests.csproj" />
@@ -30,5 +33,6 @@
     <Project Path="tests/Kirala.Messaging.Tests/Kirala.Messaging.Tests.csproj" />
     <Project Path="tests/Payment.Tests/Payment.Tests.csproj" />
     <Project Path="tests/Search.Tests/Search.Tests.csproj" />
+    <Project Path="tests/Settlement.Tests/Settlement.Tests.csproj" />
   </Folder>
 </Solution>
