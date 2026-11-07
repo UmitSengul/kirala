@@ -4,7 +4,7 @@ Canlı stack'in gerçek sayfa çıktıları (`https://10.200.0.2`, demo oturumu 
 PNG'ler `docs/images/` altındadır; her görüntünün altında **neyi kanıtladığı** yazılıdır.
 
 Nasıl alındı: sayfa sunucudan render edildiği için (RSC) HTML doğrudan canlı edge'den çekilir,
-istekler yerel bir vekil üzerinden geçirilerek oturum çerezi (`kirala.at`) eklenir ve sayfa
+istekler yerel bir vekil üzerinden geçirilerek opak oturum çerezi (`kirala.sid`, P16) eklenir ve sayfa
 headless Firefox ile 1400×1000 PNG'ye alınır. Yani görüntüler elle çizilmiş maket değil,
 **çalışan uygulamanın** çıktısıdır; yalnız taşıma katmanı yereldir.
 
@@ -35,6 +35,36 @@ headless Firefox ile 1400×1000 PNG'ye alınır. Yani görüntüler elle çizilm
 
 - Sayfa 200 döner (hata değil); "Sign in to see your bookings." + giriş düğmesi.
 - Giriş bağlantısı `returnTo=%2Fbookings` taşır: giriş sonrası kullanıcı aynı sayfaya döner.
+
+## P20-A — Satıcı paneli (`/[locale]/seller`)
+
+Oturum: `vendor@kirala.test` (`vendor` rolü, sabit id `aaaaaaaa-…0001` — DE seed ürünlerinin sahibi).
+Pazar `DE` (çerez `market=DE`), yani panel ilk açılışta **boş değil**: 9 seed ürünü listeler.
+
+### 1. Satıcı paneli — İngilizce, DE pazarı
+![Satıcı paneli — İngilizce](images/p20a-seller-de-en.png)
+
+- Form: **Title / Price per day / Currency (sabit EUR) / Image URL**; "Create listing" düğmesi.
+- "Your gear": satıcının kendi ürünleri — Kamera €45,00, Çadır €18,00, Drone €90,00 … (her satırda **Edit** ve **Remove**).
+- Para birimi pazarınkidir; istemci farklı gönderirse Catalog `400 currency.mismatch` döner (spec AC-4).
+- Başlıkta para birimi notu: "Prices are in EUR for this market."
+
+### 2. Türkçe yerelleştirme
+![Satıcı paneli — Türkçe](images/p20a-seller-de-tr.png)
+
+- **Satıcı paneli**, "Yeni ekipman listele", "Ekipmanların", **Düzenle / Kaldır**; para biçimi `€45,00`.
+- Header'da "Satıcı paneli" bağlantısı yalnız `vendor` rolünde görünür (D-P25-6).
+
+### 3. `vendor` rolü olmayan oturum (demo@kirala.test)
+![Satıcı paneli — yetki yok](images/p20a-seller-forbidden.png)
+
+- Sayfa **200** döner, 403 sayfası değil: "This page is for vendors" + "Your account does not have the vendor role."
+- Header'da "Seller panel" bağlantısı **yok**. Gerçek yetki kararı Catalog'da: aynı token `/api/vendor/items`'ta **403 `auth.forbidden`** alır.
+
+### 4. Oturumsuz ziyaret
+![Satıcı paneli — oturum yok](images/p20a-seller-anon.png)
+
+- 200 + "Sign in to manage your gear." + giriş düğmesi; `returnTo=%2Fen%2Fseller`.
 
 ## Notlar
 
