@@ -132,6 +132,18 @@ services:
       CatalogSeed__Enabled: "true"
       Outbox__Enabled: "true"
       RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
+      # P20-A (D-P25-2): satıcı uçları JWT ister; public GET'ler anonim kalır. Booking/Payment
+      # ile aynı iç/dış issuer ve dev CA (INC-46/47). Audience web BFF ve smoke token'larıyla aynı.
+      Auth__Issuer: https://keycloak:8443/realms/kirala
+      Auth__Issuers__0: https://keycloak:8443/realms/kirala
+      Auth__Issuers__1: https://10.200.0.2:8443/realms/kirala
+      Auth__CaPath: /certs/ca.crt
+      Auth__Audience: kirala-api
+    volumes:
+      # P12-A deseni: dev CA salt okunur (JWKS/discovery HTTPS); sertifikalar repoda değil.
+      - ../../deploy/certs:/certs:ro,Z
+    # P20-A: seller-smoke host'tan erişsin diye (booking 5082 / payment 5083 / search 5086 deseni).
+    ports: ["5080:8080"]
     depends_on:
       postgres:
         condition: service_healthy

@@ -12,7 +12,15 @@ namespace Search.Tests.Infrastructure;
 public sealed class RabbitTestBroker : IAsyncDisposable
 {
     public const string EnvironmentVariable = "KIRALA_TEST_RABBIT";
+
+    /// <summary><c>item.upserted</c> yayın anahtarı.</summary>
     public const string RoutingKey = "item.upserted";
+
+    /// <summary>P20-A: <c>item.deleted</c> yayın anahtarı.</summary>
+    public const string DeletedRoutingKey = "item.deleted";
+
+    /// <summary>P20-A (D-P25-4): üretimle aynı joker bağlama; iki tip de aynı kuyruğa düşer.</summary>
+    public const string BindingKey = "item.*";
 
     private readonly IConnection _connection;
     private readonly IChannel _channel;
@@ -93,7 +101,7 @@ public sealed class RabbitTestBroker : IAsyncDisposable
             await channel.QueueBindAsync(
                 queue: queueName,
                 exchange: exchangeName,
-                routingKey: RoutingKey,
+                routingKey: BindingKey,
                 arguments: null,
                 noWait: false,
                 cancellationToken: CancellationToken.None);
@@ -111,6 +119,12 @@ public sealed class RabbitTestBroker : IAsyncDisposable
         ReadOnlyMemory<byte> body,
         IReadOnlyDictionary<string, object?>? headers = null) =>
         PublishAsync(ExchangeName, RoutingKey, body, headers);
+
+    /// <summary>P20-A: <c>item.deleted</c> olayını aynı exchange'e yayınlar.</summary>
+    public Task PublishDeletedAsync(
+        ReadOnlyMemory<byte> body,
+        IReadOnlyDictionary<string, object?>? headers = null) =>
+        PublishAsync(ExchangeName, DeletedRoutingKey, body, headers);
 
     public Task PublishToDeadLetterAsync(
         ReadOnlyMemory<byte> body,

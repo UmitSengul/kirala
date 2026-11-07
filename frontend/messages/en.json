@@ -5,6 +5,7 @@
     "search": "Search",
     "how": "How it works",
     "vendor": "Become a vendor",
+    "seller": "Seller panel",
     "login": "Sign in"
   },
   "hero": {
@@ -154,5 +155,52 @@
     "page": "Page {page} of {total}",
     "prev": "Previous",
     "next": "Next"
+  },
+  "seller": {
+    "title": "Seller panel",
+    "subtitle": "Manage the gear you rent out in this market.",
+    "listTitle": "Your gear",
+    "signIn": "Sign in",
+    "signInPrompt": "Sign in to manage your gear.",
+    "sessionExpired": "Your session expired. Please sign in again.",
+    "forbiddenTitle": "This page is for vendors",
+    "forbiddenText": "Your account does not have the vendor role.",
+    "loadError": "Your gear could not be loaded. Please try again.",
+    "retry": "Try again",
+    "empty": "You have not listed any gear in this market yet.",
+    "currencyNote": "Prices are in {currency} for this market.",
+    "created": "Listing created.",
+    "updated": "Listing updated.",
+    "deleted": "Listing removed.",
+    "form": {
+      "createTitle": "List new gear",
+      "editTitle": "Edit gear",
+      "title": "Title",
+      "amount": "Price per day",
+      "currency": "Currency",
+      "imageUrl": "Image URL",
+      "imageUrlHint": "Starts with / or https:// (optional, max 300 characters).",
+      "create": "Create listing",
+      "update": "Save changes",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "delete": "Remove",
+      "deleting": "Removing…",
+      "confirmDelete": "Remove this listing? Past bookings keep their reference.",
+      "edit": "Edit"
+    },
+    "errors": {
+      "title": "Title must be 3–120 characters.",
+      "amount": "Price must be between 0.01 and 1,000,000.00 with at most 2 decimals.",
+      "currency": "Currency must match the market.",
+      "imageUrl": "Image URL must start with / or https:// and be at most 300 characters.",
+      "market": "Select a market first.",
+      "unauthenticated": "Your session expired. Please sign in again.",
+      "forbidden": "Your account is not allowed to manage gear.",
+      "notFound": "This listing was not found.",
+      "request": "Please check the form and try again.",
+      "network": "The server could not be reached. Please try again.",
+      "default": "Something went wrong. Please try again."
+    }
   }
 }

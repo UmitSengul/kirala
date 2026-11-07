@@ -30,6 +30,9 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options)
         item.Property(i => i.Currency).HasColumnName("currency").HasMaxLength(3).IsRequired();
         item.Property(i => i.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz");
         item.Property(i => i.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamptz");
+        // P20-A (D-P25-3): yumuşak silme; null = aktif. Index gerekmiyor (pazarlı okumalar mevcut
+        // (market, id) index'ini kullanır, tablo küçük).
+        item.Property(i => i.DeletedAt).HasColumnName("deleted_at").HasColumnType("timestamptz");
         item.Property(i => i.ImageUrl).HasColumnName("image_url").HasMaxLength(300);
 
         // Sayfalama her zaman (market, id) üzerinden okur.

@@ -21,7 +21,11 @@ builder.Services.AddSingleton<ItemSearchQueries>();
 builder.Services.AddSingleton<SearchMetrics>();
 builder.Services.AddSingleton<IConsumerObserver>(services =>
     services.GetRequiredService<SearchMetrics>());
-builder.Services.AddSingleton<IConsumerHandler, ItemUpsertedHandler>();
+
+// P20-A (D-P25-4): tek kuyruk iki item olay tipi taşır; zarf `type`'ına göre dağıtılır.
+builder.Services.AddSingleton<ItemUpsertedHandler>();
+builder.Services.AddSingleton<ItemDeletedHandler>();
+builder.Services.AddSingleton<IConsumerHandler, ItemEventDispatcher>();
 
 // P4-B: servis kuyruk/exchange adlarını verir; paylaşılan host mekanizmayı çalıştırır (D-P4-1).
 builder.Services.AddSingleton(services =>

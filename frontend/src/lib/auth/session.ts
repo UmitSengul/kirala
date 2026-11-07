@@ -18,6 +18,11 @@ export type Session = {
   accessToken?: string;
   /** Access token son kullanma zamanı (epoch ms); RSC yenileme yapmaz. */
   accessTokenExpiresAt?: number;
+  /**
+   * D-P25-6: access token payload'ındaki `realm_access.roles`. Yalnız UX kapısıdır;
+   * gerçek yetki kararı Catalog'un JWT doğrulamasıdır.
+   */
+  roles: string[];
 };
 
 export type GetSessionOptions = {
@@ -35,6 +40,41 @@ type IdClaims = {
   name?: unknown;
   email?: unknown;
 };
+
+type AccessClaims = {
+  realm_access?: { roles?: unknown };
+  roles?: unknown;
+};
+
+/**
+ * D-P25-6: Keycloak access token payload'ındaki realm rollerini okur. `sid` çerezindeki
+ * opak oturum kaydının access token'ı imza doğrulaması yapılmadan **yalnız görüntü** için
+ * çözülür; Catalog her istekte Bearer'ı kendi doğrular. Token çereze sızmaz.
+ */
+function readRoles(accessToken?: string): string[] {
+  if (!accessToken) {
+    return [];
+  }
+
+  try {
+    const payload = accessToken.split(".")[1];
+    if (!payload) {
+      return [];
+    }
+
+    const claims = JSON.parse(
+      Buffer.from(payload, "base64url").toString("utf8"),
+    ) as AccessClaims;
+
+    const roles = claims.realm_access?.roles ?? claims.roles;
+
+    return Array.isArray(roles)
+      ? roles.filter((role): role is string => typeof role === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Sunucu bileşenleri için oturum özeti (AC-17 + P16/AC-3). Çerezden yalnız
@@ -55,7 +95,7 @@ export async function getSession(
   const sid = store.get(SID_COOKIE)?.value;
 
   if (!sid) {
-    return { signedIn: false };
+    return { signedIn: false, roles: [] };
   }
 
   let record: SessionRecord | null;
@@ -74,14 +114,14 @@ export async function getSession(
       }
 
       // Görünüm bileşenleri 500'e düşmesin ama "oturum yok" da denmesin.
-      return { signedIn: false, unavailable: true };
+      return { signedIn: false, unavailable: true, roles: [] };
     }
 
     throw error;
   }
 
   if (!record) {
-    return { signedIn: false };
+    return { signedIn: false, roles: [] };
   }
 
   let claims: IdClaims = {};
@@ -108,5 +148,6 @@ export async function getSession(
     email: typeof claims.email === "string" ? claims.email : undefined,
     accessToken: record.at,
     accessTokenExpiresAt: record.atExp,
+    roles: readRoles(record.at),
   };
 }

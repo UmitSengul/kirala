@@ -87,6 +87,22 @@ public sealed class ItemIndexStore(MongoDbContext db)
         }
     }
 
+    /// <summary>
+    /// P20-A (D-P25-4): <c>item.deleted</c> için guard'lı silme. Doküman yalnız
+    /// <c>updatedAt &lt;= deletedAt</c> ise silinir; arada daha yeni bir güncelleme gördüyse silme
+    /// yok sayılır (olay sırası bozulsa bile yeni veri korunur).
+    /// </summary>
+    /// <returns>Doküman silindiyse <c>true</c>; yoksa/daha yeniyse <c>false</c>.</returns>
+    public async Task<bool> DeleteAsync(
+        Guid itemId,
+        DateTimeOffset deletedAt,
+        CancellationToken cancellationToken)
+    {
+        var filter = BuildGuard(itemId, deletedAt);
+        var result = await db.Items.DeleteOneAsync(filter, cancellationToken);
+        return result.DeletedCount > 0;
+    }
+
     public async Task<bool> InboxContainsAsync(Guid eventId, CancellationToken cancellationToken)
     {
         var filter = Builders<InboxDocument>.Filter.Eq(document => document.Id, eventId);
