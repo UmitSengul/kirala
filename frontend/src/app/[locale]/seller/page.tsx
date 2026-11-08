@@ -1,4 +1,5 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { EarningsPanel } from "@/components/seller/earnings-panel";
 import { SellerPanel } from "@/components/seller/seller-panel";
 import { getSession, type Session } from "@/lib/auth/session";
 import { SessionStoreUnavailable } from "@/lib/auth/session-store";
@@ -8,6 +9,13 @@ import {
   fetchVendorItems,
   type SellerItem,
 } from "@/lib/seller";
+import {
+  SettlementUnauthorizedError,
+  fetchSettlementLedger,
+  fetchSettlementSummary,
+  type SettlementLedgerPage,
+  type SettlementSummary,
+} from "@/lib/settlement";
 
 const VENDOR_ROLE = "vendor";
 
@@ -155,6 +163,24 @@ export default async function SellerPage({
     );
   }
 
+  // AC-7: hakediş verisi ayrı yüklenir; Settlement hatası ürün yönetimini durdurmaz.
+  let settlementSummary: SettlementSummary | null = null;
+  let settlementLedger: SettlementLedgerPage | null = null;
+  let settlementFailed = false;
+
+  try {
+    [settlementSummary, settlementLedger] = await Promise.all([
+      fetchSettlementSummary(accessToken, locale),
+      fetchSettlementLedger(accessToken, locale, 10),
+    ]);
+  } catch (error) {
+    if (error instanceof SettlementUnauthorizedError) {
+      return sessionExpiredPanel;
+    }
+
+    settlementFailed = true;
+  }
+
   return (
     <section className="px-6 py-12">
       <div className="mx-auto max-w-4xl">
@@ -174,6 +200,14 @@ export default async function SellerPage({
           items={items}
           market={market}
           currency={MARKET_CURRENCY[market]}
+          signInHref={signInHref}
+        />
+
+        <EarningsPanel
+          summary={settlementSummary}
+          ledger={settlementLedger}
+          loadFailed={settlementFailed}
+          retryHref={returnTo}
           signInHref={signInHref}
         />
       </div>

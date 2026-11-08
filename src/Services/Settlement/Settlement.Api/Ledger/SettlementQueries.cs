@@ -4,8 +4,11 @@ using Settlement.Api.Domain;
 
 namespace Settlement.Api.Ledger;
 
-/// <summary>AC-8: yalnız admin sorguları. Toplamlar <c>kind</c>'a göre ayrıştırılır; bakiye tek
-/// formülle <c>SUM(vendor_amount)</c> (D-P26-3).</summary>
+/// <summary>
+/// AC-8 (P20-B) admin sorguları + P20-C (D-P27-2) kullanılabilir bakiye. Toplamlar <c>kind</c>'a
+/// göre ayrıştırılır; net tek formülle <c>SUM(vendor_amount)</c> (D-P26-3), available ise
+/// <c>net − Σ payout(requested|paid)</c> (D-P27-2).
+/// </summary>
 public sealed class SettlementQueries(SettlementDbContext db)
 {
     public async Task<VendorSummaryResponse> GetSummaryAsync(
@@ -35,6 +38,20 @@ public sealed class SettlementQueries(SettlementDbContext db)
             })
             .ToListAsync(cancellationToken);
 
+        // D-P27-2: requested bakiyeyi rezerve eder, paid kalıcı düşer; rejected toplama girmez.
+        var reserved = await db.PayoutRequests
+            .AsNoTracking()
+            .Where(payout => payout.VendorId == vendorId
+                && (payout.Status == PayoutStatuses.Requested || payout.Status == PayoutStatuses.Paid))
+            .GroupBy(payout => payout.Currency)
+            .Select(group => new { Currency = group.Key, Amount = group.Sum(payout => payout.Amount) })
+            .ToListAsync(cancellationToken);
+
+        var reservedByCurrency = reserved.ToDictionary(
+            row => row.Currency,
+            row => row.Amount,
+            StringComparer.Ordinal);
+
         var currencies = rows
             .OrderBy(row => row.Currency, StringComparer.Ordinal)
             .Select(row => new CurrencySummary(
@@ -43,7 +60,8 @@ public sealed class SettlementQueries(SettlementDbContext db)
                 row.Refunds,
                 row.Commission,
                 row.CommissionReversed,
-                row.NetEarnings))
+                row.NetEarnings,
+                row.NetEarnings - reservedByCurrency.GetValueOrDefault(row.Currency)))
             .ToList();
 
         return new VendorSummaryResponse(vendorId, currencies);
@@ -149,13 +167,18 @@ public sealed class SettlementQueries(SettlementDbContext db)
     }
 }
 
+/// <summary>
+/// AC-2: para birimi başına toplamlar. <c>AvailableAmount</c> P20-C ile eklenen alandır
+/// (<c>netEarnings − requested|paid payout</c>); diğer alanlar P20-B anlamını korur.
+/// </summary>
 public sealed record CurrencySummary(
     string Currency,
     decimal GrossSales,
     decimal Refunds,
     decimal Commission,
     decimal CommissionReversed,
-    decimal NetEarnings);
+    decimal NetEarnings,
+    decimal AvailableAmount);
 
 public sealed record VendorSummaryResponse(Guid VendorId, IReadOnlyList<CurrencySummary> Currencies);
 

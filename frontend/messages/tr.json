@@ -201,6 +201,48 @@
       "request": "Lütfen formu kontrol edip tekrar dene.",
       "network": "Sunucuya ulaşılamadı. Lütfen tekrar dene.",
       "default": "Bir şeyler ters gitti. Lütfen tekrar dene."
+    },
+    "earnings": {
+      "title": "Hakediş",
+      "subtitle": "Satışların, komisyon, iadeler ve kullanılabilir bakiyen.",
+      "currency": "Para birimi",
+      "grossSales": "Brüt satış",
+      "commission": "Komisyon",
+      "refunds": "İade",
+      "available": "Kullanılabilir bakiye",
+      "empty": "Bu pazarda henüz hakedişin yok.",
+      "openTitle": "Açık payout talebi",
+      "openLine": "{date} tarihinde {amount} talep edildi.",
+      "ledgerTitle": "Son defter satırları",
+      "ledgerEmpty": "Henüz defter satırı yok.",
+      "requested": "Payout talebi oluşturuldu. Admin inceleyecek.",
+      "loadError": "Hakediş yüklenemedi. Ekipman yönetimi çalışmaya devam ediyor.",
+      "retry": "Tekrar dene",
+      "signIn": "Giriş yap",
+      "form": {
+        "amount": "Tutar",
+        "currency": "Para birimi",
+        "submit": "Payout talep et",
+        "sending": "Gönderiliyor…",
+        "noBalance": "Şu anda talep edilebilecek kullanılabilir bakiye yok."
+      },
+      "kind": {
+        "sale": "Satış",
+        "refund": "İade"
+      },
+      "errors": {
+        "amount": "Tutar 0'dan büyük, en fazla 2 ondalık ve kullanılabilir bakiyeden fazla olmamalı.",
+        "insufficientBalance": "Kullanılabilir bakiyen bu payout için yeterli değil.",
+        "alreadyRequested": "Bu para birimi için zaten açık bir payout talebin var.",
+        "idempotencyConflict": "Bu istek farklı bilgilerle zaten gönderilmiş. Sayfayı yenileyip tekrar dene.",
+        "invalidState": "Bu payout talebi artık değiştirilemez.",
+        "csrf": "Oturumun doğrulanamadı. Sayfayı yenileyip tekrar dene.",
+        "unauthenticated": "Oturumunun süresi doldu. Lütfen yeniden giriş yap.",
+        "forbidden": "Hesabının payout talep etmesine izin yok.",
+        "invalid": "Lütfen tutarı ve para birimini kontrol et.",
+        "network": "Sunucuya ulaşılamadı. Lütfen tekrar dene.",
+        "default": "Bir şeyler ters gitti. Lütfen tekrar dene."
+      }
     }
   }
 }
