@@ -1,0 +1,65 @@
+# VPS yayını: https://umitsengul.online/kirala (carsties ile aynı domain, path tabanlı).
+#   docker compose -f deploy/compose/compose.yaml -f deploy/compose/compose.vps.yaml \
+#     --profile single --env-file deploy/compose/.env up -d
+# - Kirala nginx kapalı (443/80 carsties proxy'sinde), Keycloak TLS'i proxy'de (8443).
+# - Host portları yalnız 127.0.0.1 (public VPS): smoke host'tan çalışır, dışarı kapalı.
+services:
+  nginx:
+    profiles: ["vps-off"]
+  postgres:
+    ports: !override ["127.0.0.1:5432:5432"]
+  mongo:
+    ports: !override ["127.0.0.1:27017:27017"]
+  redis:
+    ports: !override ["127.0.0.1:6379:6379"]
+  rabbitmq:
+    ports: !override ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+  keycloak:
+    environment:
+      KC_HOSTNAME: https://umitsengul.online:8443
+      KC_HTTPS_CERTIFICATE_FILE: null
+      KC_HTTPS_CERTIFICATE_KEY_FILE: null
+      KC_HTTPS_PORT: null
+      KC_PROXY_HEADERS: xforwarded
+    ports: !reset []
+    networks:
+      default:
+      proxy:
+  catalog:
+    environment: &auth
+      Auth__Issuer: https://umitsengul.online:8443/realms/kirala
+      Auth__Issuers__0: https://umitsengul.online:8443/realms/kirala
+      Auth__Issuers__1: null
+      Auth__CaPath: null
+    ports: !override ["127.0.0.1:5080:8080"]
+  availability:
+    environment: *auth
+  booking:
+    environment: *auth
+    ports: !override ["127.0.0.1:5082:8080"]
+  payment:
+    environment: *auth
+    ports: !override ["127.0.0.1:5083:8080"]
+  search:
+    environment: *auth
+    ports: !override ["127.0.0.1:5086:8080"]
+  settlement:
+    environment: *auth
+    ports: !override ["127.0.0.1:5087:8080"]
+  web:
+    environment:
+      AUTH_URL: https://umitsengul.online/kirala
+      AUTH_KEYCLOAK_ISSUER: https://umitsengul.online:8443/realms/kirala
+      AUTH_AUTHORIZE_URL: https://umitsengul.online:8443/realms/kirala/protocol/openid-connect/auth
+      AUTH_TOKEN_URL: https://umitsengul.online:8443/realms/kirala/protocol/openid-connect/token
+      AUTH_JWKS_URL: https://umitsengul.online:8443/realms/kirala/protocol/openid-connect/certs
+      AUTH_END_SESSION_URL: https://umitsengul.online:8443/realms/kirala/protocol/openid-connect/logout
+      NODE_EXTRA_CA_CERTS: null
+    ports: !reset []
+    networks:
+      default:
+      proxy:
+networks:
+  proxy:
+    external: true
+    name: kirala-proxy
