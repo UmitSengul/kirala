@@ -4,6 +4,7 @@ import { LocaleSwitcher } from "@/components/locale-switcher";
 import { MarketSwitcher } from "@/components/market-switcher";
 import { getSession } from "@/lib/auth/session";
 import { resolveMarket } from "@/lib/market";
+import { withBasePath } from "@/lib/base-path";
 
 export async function SiteHeader({ locale }: { locale: string }) {
   const t = await getTranslations({ locale, namespace: "nav" });
@@ -38,7 +39,7 @@ export async function SiteHeader({ locale }: { locale: string }) {
                   ? tAuth("signedInAs", { name: session.name })
                   : tAuth("signedIn")}
               </span>
-              <form action="/api/auth/logout" method="post">
+              <form action={withBasePath("/api/auth/logout")} method="post">
                 <button
                   type="submit"
                   className="rounded-xl border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold"
@@ -49,7 +50,7 @@ export async function SiteHeader({ locale }: { locale: string }) {
             </div>
           ) : (
             <a
-              href="/api/auth/login?returnTo=%2F"
+              href={withBasePath("/api/auth/login?returnTo=%2F")}
               className="hidden rounded-xl border border-[var(--line)] bg-white px-3 py-2 text-sm font-semibold md:inline-block"
             >
               {tAuth("login")}

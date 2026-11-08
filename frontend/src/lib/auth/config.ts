@@ -50,6 +50,9 @@ export const callbackUrl = `${authConfig.appUrl}/api/auth/callback`;
 /** Tarayıcının gördüğü origin (port dahil). */
 export const appOrigin = new URL(authConfig.appUrl).origin;
 
+/** Uygulamanın path tabanı (kök yayında "" ; `/kirala` gibi). */
+export const appBasePath = stripTrailingSlash(new URL(authConfig.appUrl).pathname);
+
 /**
  * Çerez `Secure` bayrağı üretimde açıktır. Yerel compose HTTP üzerinden
  * çalıştığı için NODE_ENV yerine gerçek şemaya bakılır: HTTPS'te Secure.

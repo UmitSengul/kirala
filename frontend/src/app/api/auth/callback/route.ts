@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { appOrigin } from "@/lib/auth/config";
+import { appBasePath, appOrigin } from "@/lib/auth/config";
 import {
   LEGACY_COOKIE_NAMES,
   NONCE_COOKIE,
@@ -120,7 +120,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     throw error;
   }
 
-  const response = NextResponse.redirect(new URL(returnTo, appOrigin), 302);
+  const response = NextResponse.redirect(new URL(`${appBasePath}${returnTo}`, appOrigin), 302);
   clearTempCookies(response);
   setSessionCookie(response, sid, maxAge);
 

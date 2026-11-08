@@ -10,6 +10,9 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# VPS path yayını: basePath derleme anında gömülür (boş = kök).
+ARG NEXT_PUBLIC_BASE_PATH=
+ENV NEXT_PUBLIC_BASE_PATH=$NEXT_PUBLIC_BASE_PATH
 # CATALOG_API_URL derleme anında gerekmez: sayfalar istek anında fetch eder.
 RUN npm run build
 

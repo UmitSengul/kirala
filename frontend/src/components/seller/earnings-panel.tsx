@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import type { SettlementLedgerPage, SettlementSummary } from "@/lib/settlement";
+import { withBasePath } from "@/lib/base-path";
 
 type PayoutProblem = { code?: string };
 
@@ -123,7 +124,7 @@ export function EarningsPanel({
     setIdempotencyKey(key);
 
     try {
-      const response = await fetch("/api/seller/payouts", {
+      const response = await fetch(withBasePath("/api/seller/payouts"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

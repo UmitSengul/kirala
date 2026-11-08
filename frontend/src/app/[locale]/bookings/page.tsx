@@ -11,6 +11,7 @@ import {
 } from "@/lib/bookings";
 import { fetchItem } from "@/lib/catalog";
 import { isMarket } from "@/lib/market";
+import { withBasePath } from "@/lib/base-path";
 
 /** API durum adı → `bookings.status.*` mesaj anahtarı. */
 const STATUS_KEYS: Record<string, string> = {
@@ -40,7 +41,7 @@ export default async function BookingsPage({
 
   const t = await getTranslations({ locale, namespace: "bookings" });
   const returnTo = `/${locale}/bookings`;
-  const signInHref = `/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`;
+  const signInHref = withBasePath(`/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`);
 
   let session: Session;
 

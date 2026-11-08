@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { withBasePath } from "@/lib/base-path";
 
 type BookingResult = {
   id: string;
@@ -98,7 +99,7 @@ export function BookingForm({
     setSubmitting(true);
 
     try {
-      const response = await fetch("/api/bookings", {
+      const response = await fetch(withBasePath("/api/bookings"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -116,7 +117,7 @@ export function BookingForm({
 
       if (response.status === 401) {
         window.location.assign(
-          `/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`,
+          withBasePath(`/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`),
         );
         return;
       }

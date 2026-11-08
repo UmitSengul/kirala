@@ -16,6 +16,7 @@ import {
   type SettlementLedgerPage,
   type SettlementSummary,
 } from "@/lib/settlement";
+import { withBasePath } from "@/lib/base-path";
 
 const VENDOR_ROLE = "vendor";
 
@@ -54,7 +55,7 @@ export default async function SellerPage({
   const t = await getTranslations({ locale, namespace: "seller" });
   const market = await resolveMarket();
   const returnTo = `/${locale}/seller`;
-  const signInHref = `/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`;
+  const signInHref = withBasePath(`/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`);
 
   let session: Session;
 

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { appOrigin, authConfig } from "@/lib/auth/config";
+import { appBasePath, appOrigin, authConfig } from "@/lib/auth/config";
 import {
   SID_COOKIE,
   clearLegacyCookies,
@@ -48,7 +48,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     url.searchParams.set("post_logout_redirect_uri", `${authConfig.appUrl}/`);
     response = NextResponse.redirect(url, 302);
   } else {
-    response = NextResponse.redirect(new URL("/", appOrigin), 302);
+    response = NextResponse.redirect(new URL(`${appBasePath}/`, appOrigin), 302);
   }
 
   clearSessionCookie(response);
