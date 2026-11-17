@@ -32,7 +32,8 @@ public sealed class AvailabilityFixture : IAsyncLifetime
     {
         var services = new ServiceCollection();
 
-        services.AddDbContext<AvailabilityDbContext>(options => options.UseNpgsql(Database.ConnectionString));
+        services.AddDbContext<AvailabilityDbContext>(
+            options => options.UseNpgsql(Database.ConnectionString));
         services.AddScoped<HoldService>();
         services.AddSingleton(timeProvider);
 

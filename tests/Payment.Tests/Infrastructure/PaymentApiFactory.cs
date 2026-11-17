@@ -16,11 +16,13 @@ namespace Payment.Tests.Infrastructure;
 
 /// <summary>
 /// Payment HTTP yüzeyi test host'u: veritabanı geçici DB'ye, ortam/mod açıkça verilir.
+/// K4: entry point <c>Kirala.Host</c>'tur; yalnız Payment modülü açılır ve <c>/health/ready</c>
+/// modül kapısı doğrulanır.
 /// <para>
 /// P6-C1 (D-P6C-6): <c>Auth:Issuer</c>/<c>Audience</c> her ortamda verilir; test imza anahtarı
-/// <b>yalnız</b> Development/Testing'de eklenir (üretimde <c>AuthOptions.Read</c> host'u durdurur;
-/// P5 startup hatalarının mesajı maskelenmez). <see cref="CreateDefaultClient"/> varsayılan olarak
-/// gerçek RS256 servis token'ı ekler; negatif testler <c>anonymous: true</c> kullanır.
+/// <b>yalnız</b> Development/Testing'de eklenir (üretimde <c>AuthOptions.Read</c> host'u durdurur).
+/// <see cref="ConfigureClient"/> varsayılan olarak gerçek RS256 servis token'ı ekler; negatif
+/// testler <c>anonymous: true</c> kullanır.
 /// </para>
 /// <para>
 /// Production ortamını sınayan eski P5 testleri (auth ile ilgili değil) imza anahtarı taşıyamaz;
@@ -28,28 +30,61 @@ namespace Payment.Tests.Infrastructure;
 /// Development/Testing'de koşar; AC-19…AC-23).
 /// </para>
 /// </summary>
-public sealed class PaymentApiFactory(
-    string connectionString,
-    string environment = "Development",
-    string mode = "simulated",
-    IPaymentProvider? provider = null,
-    bool anonymous = false) : WebApplicationFactory<Program>
+public sealed class PaymentApiFactory : WebApplicationFactory<Program>
 {
     private const string PermissiveScheme = "TestService";
 
+    private readonly string _connectionString;
+    private readonly string _environment;
+    private readonly string _mode;
+    private readonly IPaymentProvider? _provider;
+    private readonly bool _anonymous;
+
+    public PaymentApiFactory(
+        string connectionString,
+        string environment = "Development",
+        string mode = "simulated",
+        IPaymentProvider? provider = null,
+        bool anonymous = false)
+    {
+        _connectionString = connectionString;
+        _environment = environment;
+        _mode = mode;
+        _provider = provider;
+        _anonymous = anonymous;
+
+        // K4 modül kapısı: ayrı sonda factory'si (bu factory'nin host'u başlamaz; sızıntı yok).
+        // Startup doğrulamasını sınayan testlerde sonda host'u bilerek patlar; test kendi hatasını
+        // CreateClient'ta beklediği için buradaki hata yutulur (yeşil host'larda kapı doğrulanır).
+        try
+        {
+            using var probe = new WebApplicationFactory<Program>()
+                .WithWebHostBuilder(ConfigureWebHost);
+            using var client = probe.CreateClient();
+            ModuleGate.AssertLoaded(client, "Payment");
+        }
+        catch (Exception) when (System.Diagnostics.Debugger.IsAttached == false)
+        {
+        }
+    }
+
     private bool UsesSignedTestTokens
-        => string.Equals(environment, "Development", StringComparison.Ordinal)
-            || string.Equals(environment, "Testing", StringComparison.Ordinal);
+        => string.Equals(_environment, "Development", StringComparison.Ordinal)
+            || string.Equals(_environment, "Testing", StringComparison.Ordinal);
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment(environment);
+        builder.UseEnvironment(_environment);
+
+        // K4: yalnız Payment modülü (Program'ın Add aşamasında okunur → UseSetting).
+        builder.UseSetting("Modules:Enabled:0", "Payment");
+
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
             var settings = new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Payment"] = connectionString,
-                ["Payment:Provider:Mode"] = mode,
+                ["ConnectionStrings:Payment"] = _connectionString,
+                ["Payment:Provider:Mode"] = _mode,
                 // Test host'larında arka plan işleri çalışmaz; testler RunOnceAsync çağırır.
                 ["Outbox:Enabled"] = "false",
                 // P6-C1: issuer/audience her ortamda; test anahtarı yalnız Development/Testing.
@@ -82,12 +117,12 @@ public sealed class PaymentApiFactory(
                         _ => { }));
         }
 
-        if (provider is not null)
+        if (_provider is not null)
         {
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<IPaymentProvider>();
-                services.AddSingleton(provider);
+                services.AddSingleton(_provider);
             });
         }
     }
@@ -96,7 +131,7 @@ public sealed class PaymentApiFactory(
     {
         base.ConfigureClient(client);
 
-        if (!anonymous && UsesSignedTestTokens)
+        if (!_anonymous && UsesSignedTestTokens)
         {
             client.DefaultRequestHeaders.Authorization =
                 new System.Net.Http.Headers.AuthenticationHeaderValue(

@@ -30,7 +30,8 @@
          Booking.Api'nin Program'ını (mevcut PaymentsModeTests) bozmadan ayırır. -->
     <!-- K2: Availability artık modül (Program yok) → alias gerekmez; AC-15 host'u Kirala.Host'tur. -->
     <ProjectReference Include="..\..\src\Services\Availability\Availability.Module\Availability.Module.csproj" />
-    <ProjectReference Include="..\..\src\Services\Payment\Payment.Api\Payment.Api.csproj" Aliases="paymentapi" />
+    <!-- K4: Payment artık modül (Program yok) → alias gerekmez; in-process provider/DB tipleri. -->
+    <ProjectReference Include="..\..\src\Services\Payment\Payment.Module\Payment.Module.csproj" />
     <!-- K1: Catalog artık modül (Program yok) → alias gerekmez; AC-14 host'u Kirala.Host'tur. -->
     <ProjectReference Include="..\..\src\Services\Catalog\Catalog.Module\Catalog.Module.csproj" />
     <ProjectReference Include="..\..\src\Kirala.Host\Kirala.Host.csproj" />

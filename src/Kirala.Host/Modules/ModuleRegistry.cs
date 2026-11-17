@@ -1,6 +1,8 @@
 using Availability.Api;
 using Booking.Api;
 using Catalog.Api;
+using Payment.Api;
+using Settlement.Api;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -75,6 +77,18 @@ public sealed class ModuleRegistry
             Audiences: [BookingModule.Audience],
             Add: static (services, configuration) => services.AddBooking(configuration),
             Map: static app => app.MapBooking()),
+        new(
+            PaymentModule.Name,
+            RequiresAuthentication: true,
+            Audiences: [PaymentModule.Audience],
+            Add: static (services, configuration) => services.AddPayment(configuration),
+            Map: static app => app.MapPayment()),
+        new(
+            SettlementModule.Name,
+            RequiresAuthentication: true,
+            Audiences: [SettlementModule.Audience],
+            Add: static (services, configuration) => services.AddSettlement(configuration),
+            Map: static app => app.MapSettlement()),
     ];
 
     private readonly List<KiralaModuleDescriptor> _enabled = [];

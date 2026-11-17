@@ -8,13 +8,15 @@
   </PropertyGroup>
 
   <!--
-    K1-K3: tek web host. Modüller (Catalog, Search, Availability, Booking) buraya proje referansıyla bağlanır;
+    K1-K4: tek web host. Modüller (Catalog, Search, Availability, Booking, Payment, Settlement) buraya proje referansıyla bağlanır;
     modüller birbirine bağlanmaz, kompozisyon Modules/ModuleRegistry.cs'de.
     Kestrel: tek port 8080 (HTTP/1.1 + h2c); ayrı gRPC portu K3'te kaldırıldı — Program.cs.
   -->
   <ItemGroup>
     <ProjectReference Include="..\Services\Availability\Availability.Module\Availability.Module.csproj" />
     <ProjectReference Include="..\Services\Booking\Booking.Module\Booking.Module.csproj" />
+    <ProjectReference Include="..\Services\Payment\Payment.Module\Payment.Module.csproj" />
+    <ProjectReference Include="..\Services\Settlement\Settlement.Module\Settlement.Module.csproj" />
     <ProjectReference Include="..\Services\Catalog\Catalog.Module\Catalog.Module.csproj" />
     <ProjectReference Include="..\Services\Search\Search.Module\Search.Module.csproj" />
     <ProjectReference Include="..\Shared\Kirala.Auth\Kirala.Auth.csproj" />

@@ -21,6 +21,9 @@ public static class SearchModule
 {
     public const string Name = "Search";
 
+    /// <summary>K4: aynı host'ta iki tüketici (Search + Settlement); keyed anahtar.</summary>
+    private const string ConsumerKey = "search";
+
     public static IServiceCollection AddSearch(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton(TimeProvider.System);
@@ -31,16 +34,16 @@ public static class SearchModule
         services.AddSingleton<ItemIndexStore>();
         services.AddSingleton<ItemSearchQueries>();
         services.AddSingleton<SearchMetrics>();
-        services.AddSingleton<IConsumerObserver>(provider =>
+        services.AddKeyedSingleton<IConsumerObserver>(ConsumerKey, (provider, _) =>
             provider.GetRequiredService<SearchMetrics>());
 
         // P20-A (D-P25-4): tek kuyruk iki item olay tipi taşır; zarf `type`'ına göre dağıtılır.
         services.AddSingleton<ItemUpsertedHandler>();
         services.AddSingleton<ItemDeletedHandler>();
-        services.AddSingleton<IConsumerHandler, ItemEventDispatcher>();
+        services.AddKeyedSingleton<IConsumerHandler, ItemEventDispatcher>(ConsumerKey);
 
         // P4-B: servis kuyruk/exchange adlarını verir; paylaşılan host mekanizmayı çalıştırır (D-P4-1).
-        services.AddSingleton(provider =>
+        services.AddKeyedSingleton(ConsumerKey, (provider, _) =>
         {
             var options = provider.GetRequiredService<IOptions<SearchOptions>>().Value;
             return new RabbitMqConsumerOptions
@@ -56,7 +59,13 @@ public static class SearchModule
                 ConnectionName = "search-consumer",
             };
         });
-        services.AddHostedService<RabbitMqConsumerHost>();
+        services.AddSingleton<IHostedService>(provider => new RabbitMqConsumerHost(
+            provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredKeyedService<RabbitMqConsumerOptions>(ConsumerKey),
+            provider.GetRequiredKeyedService<IConsumerHandler>(ConsumerKey),
+            provider.GetRequiredKeyedService<IConsumerObserver>(ConsumerKey),
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetRequiredService<ILogger<RabbitMqConsumerHost>>()));
         services.AddSingleton<RabbitMqDlqReplayer>();
         services.AddHostedService<SearchIndexInitializer>();
 

@@ -35,6 +35,20 @@ public sealed class RouteParityTests : IClassFixture<RouteParityTests.ParityFact
         ("POST", "/api/bookings"),
         ("POST", "/api/bookings/{id}/cancel"),
         ("POST", "/api/search/admin/replay-dlq"),
+        ("GET", "/api/payments/{id}"),
+        ("GET", "/api/settlement/bookings/{bookingId:guid}"),
+        ("GET", "/api/settlement/me/ledger"),
+        ("GET", "/api/settlement/me/summary"),
+        ("GET", "/api/settlement/payouts"),
+        ("GET", "/api/settlement/sellers/{vendorId:guid}/ledger"),
+        ("GET", "/api/settlement/sellers/{vendorId:guid}/summary"),
+        ("POST", "/api/payments/authorize"),
+        ("POST", "/api/payments/{id}/capture"),
+        ("POST", "/api/payments/{id}/refund"),
+        ("POST", "/api/payments/{id}/void"),
+        ("POST", "/api/settlement/me/payouts"),
+        ("POST", "/api/settlement/payouts/{id:guid}/paid"),
+        ("POST", "/api/settlement/payouts/{id:guid}/rejected"),
         ("POST", "/api/vendor/items"),
         ("PUT", "/api/vendor/items/{id}"),
     ];
@@ -122,7 +136,7 @@ public sealed class RouteParityTests : IClassFixture<RouteParityTests.ParityFact
                 .Select(element => element.GetString() ?? string.Empty)
                 .ToArray();
 
-            Assert.Equal(["Catalog", "Search", "Availability", "Booking"], modules);
+            Assert.Equal(["Catalog", "Search", "Availability", "Booking", "Payment", "Settlement"], modules);
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -137,7 +151,12 @@ public sealed class RouteParityTests : IClassFixture<RouteParityTests.ParityFact
                     ["CatalogSeed:Enabled"] = "false",
                     ["Reaper:Enabled"] = "false",
                     ["Refunds:Reaper:Enabled"] = "false",
-                    ["Payments:Mode"] = "unavailable",
+                    ["Settlement:ConsumerEnabled"] = "false",
+                    ["Payments:Mode"] = "inprocess",
+                    ["Payments:TimeoutSeconds"] = "5",
+                    // K4: Booking inprocess Map doğrulaması Payment DbContext'ini çözebilmeli.
+                    ["ConnectionStrings:Payment"] = "Host=127.0.0.1;Port=1;Database=payment;Username=p;Password=p;Timeout=1",
+                    ["ConnectionStrings:Settlement"] = "Host=127.0.0.1;Port=1;Database=settlement;Username=s;Password=s;Timeout=1",
                 }));
         }
     }

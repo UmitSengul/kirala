@@ -7,6 +7,7 @@ using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
 using Booking.Api.Reaper;
 using Booking.Tests.Infrastructure;
+using Kirala.Contracts.Payment;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -212,31 +213,40 @@ public class RefundQueueTests(BookingFixture fixture)
     }
 
     [Theory]
-    [InlineData("payment.invalid_transition", true)]
-    [InlineData("refund.exceeds_amount", false)]
-    [InlineData("idempotency.conflict", false)]
-    public async Task AC_2_409_kodu_istemcide_ayrilir(string code, bool alreadyRefunded)
+    [InlineData(RefundMapping.AlreadyRefunded)]
+    [InlineData(RefundMapping.InvalidTransition)]
+    [InlineData(RefundMapping.Unavailable)]
+    public async Task AC_2_iade_sonucu_booking_outcome_eşlemesi(RefundMapping mapping)
     {
-        // D-P18-6: yalnız 409 `payment.invalid_transition` done sayılır; diğer 409'lar gerçek hatadır.
-        using var http = new HttpClient(new StubHttpHandler(
-            HttpStatusCode.Conflict,
-            $$"""{ "code": "{{code}}" }"""))
+        // K4: HTTP 409 kodu ayrımı yerini sözleşme sonucu → Booking outcome eşlemesine bıraktı;
+        // yalnız "zaten iade edilmiş" done sayılır, diğerleri gerçek hatadır (D-P18-6).
+        var service = new FakePaymentService
         {
-            BaseAddress = new Uri("http://payment.test"),
+            Refund = _ => Task.FromResult<PaymentRefundResult>(mapping switch
+            {
+                RefundMapping.AlreadyRefunded => new PaymentRefundResult.AlreadyRefunded(),
+                RefundMapping.InvalidTransition => new PaymentRefundResult.InvalidTransition(),
+                _ => new PaymentRefundResult.Unavailable(),
+            }),
         };
-        var client = new PaymentHttpClient(http, NullLogger<PaymentHttpClient>.Instance);
 
-        var outcome = await client.RefundAsync(
+        var gateway = InProcessPaymentGatewayFactory.Create(service);
+
+        var outcome = await gateway.RefundAsync(
             Guid.NewGuid().ToString(),
             Guid.NewGuid().ToString());
 
-        if (alreadyRefunded)
+        switch (mapping)
         {
-            Assert.IsType<RefundOutcome.AlreadyRefunded>(outcome);
-        }
-        else
-        {
-            Assert.IsType<RefundOutcome.InvalidTransition>(outcome);
+            case RefundMapping.AlreadyRefunded:
+                Assert.IsType<RefundOutcome.AlreadyRefunded>(outcome);
+                break;
+            case RefundMapping.InvalidTransition:
+                Assert.IsType<RefundOutcome.InvalidTransition>(outcome);
+                break;
+            default:
+                Assert.IsType<RefundOutcome.Unavailable>(outcome);
+                break;
         }
     }
 
@@ -612,4 +622,12 @@ public class RefundQueueTests(BookingFixture fixture)
                 Content = new StringContent(body, Encoding.UTF8, "application/problem+json"),
             });
     }
+}
+
+/// <summary>K4: iade sonucu eşleme senaryoları (eski HTTP 409 kod ayrımının karşılığı).</summary>
+public enum RefundMapping
+{
+    AlreadyRefunded,
+    InvalidTransition,
+    Unavailable,
 }

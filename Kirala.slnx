@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/src/Contracts/">
     <Project Path="src/Contracts/Kirala.Contracts.Availability/Kirala.Contracts.Availability.csproj" />
+    <Project Path="src/Contracts/Kirala.Contracts.Payment/Kirala.Contracts.Payment.csproj" />
   </Folder>
   <Folder Name="/src/Shared/">
     <Project Path="src/Shared/Kirala.Auth/Kirala.Auth.csproj" />
@@ -20,13 +21,13 @@
     <Project Path="src/Services/Catalog/Catalog.Module/Catalog.Module.csproj" />
   </Folder>
   <Folder Name="/src/Services/Payment/">
-    <Project Path="src/Services/Payment/Payment.Api/Payment.Api.csproj" />
+    <Project Path="src/Services/Payment/Payment.Module/Payment.Module.csproj" />
   </Folder>
   <Folder Name="/src/Services/Search/">
     <Project Path="src/Services/Search/Search.Module/Search.Module.csproj" />
   </Folder>
   <Folder Name="/src/Services/Settlement/">
-    <Project Path="src/Services/Settlement/Settlement.Api/Settlement.Api.csproj" />
+    <Project Path="src/Services/Settlement/Settlement.Module/Settlement.Module.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Availability.Tests/Availability.Tests.csproj" />

@@ -5,19 +5,19 @@ using Microsoft.Extensions.Hosting;
 namespace Booking.Api.Booking.Payments;
 
 /// <summary>
-/// D-P5-8 ödeme modu: <c>unavailable</c> varsayılan; <c>fake</c> yalnız Development;
-/// <c>real</c> Payment HTTP istemcisini seçer ve <c>Payment:BaseUrl</c> ister.
-/// Mod doğrulaması host kurulurken (Build sonrası, ilk istekten önce) yapılır (Program).
+/// K4 ödeme modu: <c>unavailable</c> varsayılan; <c>fake</c> yalnız Development;
+/// <c>inprocess</c> (<c>IPaymentService</c>, süreç içi) varsayılan üretim yolu.
+/// <c>real</c> (HTTP) K4'te kaldırıldı. Mod doğrulaması host kurulurken (Map, ilk istekten önce) yapılır.
 /// </summary>
 public static class PaymentGatewayFactory
 {
     public const string UnavailableMode = "unavailable";
     public const string FakeMode = "fake";
-    public const string RealMode = "real";
+    public const string InProcessMode = "inprocess";
 
     public static string ResolveMode(IConfiguration configuration, IHostEnvironment environment)
     {
-        var mode = (configuration["Payments:Mode"] ?? UnavailableMode).Trim().ToLowerInvariant();
+        var mode = (configuration["Payments:Mode"] ?? InProcessMode).Trim().ToLowerInvariant();
 
         switch (mode)
         {
@@ -33,22 +33,16 @@ public static class PaymentGatewayFactory
 
                 return mode;
 
-            case RealMode:
-                if (string.IsNullOrWhiteSpace(configuration["Payment:BaseUrl"]))
-                {
-                    throw new InvalidOperationException(
-                        "Payments:Mode=real için Payment:BaseUrl tanımlı olmalı.");
-                }
-
+            case InProcessMode:
                 return mode;
 
             default:
                 throw new InvalidOperationException(
-                    $"Bilinmeyen Payments:Mode: '{mode}'. Geçerli değerler: unavailable, fake, real.");
+                    $"Bilinmeyen Payments:Mode: '{mode}'. Geçerli değerler: inprocess, unavailable, fake.");
         }
     }
 
-    /// <summary>Gerçek mod dışındaki portlar; <c>real</c> Program'da HTTP istemcisiyle kaydedilir.</summary>
+    /// <summary>Gerçek mod dışındaki portlar; <c>inprocess</c> Program'da gateway olarak kaydedilir.</summary>
     public static IPaymentGateway Create(IConfiguration configuration, IHostEnvironment environment)
     {
         var mode = ResolveMode(configuration, environment);
@@ -57,8 +51,9 @@ public static class PaymentGatewayFactory
         {
             UnavailableMode => new UnavailablePaymentGateway(),
             FakeMode => new FakePaymentGateway(configuration.GetValue("PaymentFake:Decline", false)),
-            _ => throw new InvalidOperationException(
-                "Payments:Mode=real HTTP istemcisi Program tarafından kaydedilir."),
+            InProcessMode => throw new InvalidOperationException(
+                "Payments:Mode=inprocess gateway'i BookingModule tarafından kaydedilir."),
+            _ => throw new InvalidOperationException($"Bilinmeyen Payments:Mode: '{mode}'."),
         };
     }
 }

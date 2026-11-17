@@ -27,29 +27,50 @@ public sealed class PaymentsModeTests
     }
 
     [Fact]
-    public void D_P5_8_real_modu_baseurl_olmadan_startup_hatasi()
+    public void K4_inprocess_modu_payment_modulu_olmadan_startup_hatasi()
     {
-        // P5-B: real mod artık uygulandı; hata yalnız eksik Payment:BaseUrl'den gelir.
-        using var factory = CreateFactory("real", "Development");
+        // K4: inprocess gateway süreç içi IPaymentService ister; modül kapalıysa host açılmaz.
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Development");
+            builder.UseSetting("Modules:Enabled:0", "Booking");
+            builder.UseSetting("Modules:Enabled:1", "Availability");
+            builder.ConfigureAppConfiguration((_, configuration) =>
+            {
+                var settings = new Dictionary<string, string?>
+                {
+                    ["Payments:Mode"] = "inprocess",
+                    ["ConnectionStrings:Booking"] = ConnectionString,
+                    ["ConnectionStrings:Availability"] = ConnectionString,
+                    ["Outbox:Enabled"] = "false",
+                    ["Reaper:Enabled"] = "false",
+                    ["Refunds:Reaper:Enabled"] = "false",
+                };
+
+                foreach (var (key, value) in TestAuth.Configuration())
+                {
+                    settings[key] = value;
+                }
+
+                configuration.AddInMemoryCollection(settings);
+            });
+        });
 
         var exception = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
 
-        Assert.Contains("Payment:BaseUrl", exception.ToString(), StringComparison.Ordinal);
+        Assert.Contains("IPaymentService", exception.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void D_P5_8_real_modu_development_host_kurulur()
+    public void K4_inprocess_modu_surec_ici_gateway_kurar()
     {
-        using var factory = CreateFactory(
-            "real",
-            "Development",
-            new Dictionary<string, string?> { ["Payment:BaseUrl"] = "http://payment" });
+        using var factory = CreateFactory("inprocess", "Development");
         using var client = factory.CreateClient();
 
         using var scope = factory.Services.CreateScope();
         var gateway = scope.ServiceProvider.GetRequiredService<IPaymentGateway>();
 
-        Assert.IsType<PaymentHttpClient>(gateway);
+        Assert.IsType<InProcessPaymentGateway>(gateway);
     }
 
     [Fact]
@@ -78,7 +99,7 @@ public sealed class PaymentsModeTests
     }
 
     [Fact]
-    public void D_P3_3_varsayilan_unavailable()
+    public void K4_varsayilan_inprocess()
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -91,6 +112,9 @@ public sealed class PaymentsModeTests
                     ["Outbox:Enabled"] = "false",
                     // P18: iade reaper'ı test host'unda arka planda çalışmaz.
                     ["Refunds:Reaper:Enabled"] = "false",
+                    // K4: varsayılan mod inprocess; Payment modülü host'ta (CS en azından çözülebilir olmalı).
+                    ["ConnectionStrings:Payment"] = ConnectionString,
+                    ["Reaper:Enabled"] = "false",
                     // P6-A: auth startup doğrulaması için issuer/audience; Production'da test anahtarı yok.
                     ["Auth:Issuer"] = TestTokens.Issuer,
                     ["Auth:Audience"] = TestTokens.Audience,
@@ -100,7 +124,7 @@ public sealed class PaymentsModeTests
         using var scope = factory.Services.CreateScope();
         var gateway = scope.ServiceProvider.GetRequiredService<IPaymentGateway>();
 
-        Assert.IsType<UnavailablePaymentGateway>(gateway);
+        Assert.IsType<InProcessPaymentGateway>(gateway);
     }
 
     [Fact]
@@ -147,6 +171,10 @@ public sealed class PaymentsModeTests
                 {
                     ["Payments:Mode"] = mode,
                     ["ConnectionStrings:Booking"] = ConnectionString,
+                    // K4: inprocess Map fail-fast'i Payment DbContext'ini çözebilmeli (bağlantı kurulmaz).
+                    ["ConnectionStrings:Payment"] = ConnectionString,
+                    ["ConnectionStrings:Availability"] = ConnectionString,
+                    ["Reaper:Enabled"] = "false",
                     // D-P3b-6: test host'unda outbox arka plan işi kapalı.
                     ["Outbox:Enabled"] = "false",
                     // P18: iade reaper'ı test host'unda arka planda çalışmaz.

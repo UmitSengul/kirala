@@ -39,6 +39,8 @@
     <ProjectReference Include="..\..\..\Shared\Kirala.Auth\Kirala.Auth.csproj" />
     <!-- K3: süreç içi Availability sözleşmesi (IAvailabilityService). -->
     <ProjectReference Include="..\..\..\Contracts\Kirala.Contracts.Availability\Kirala.Contracts.Availability.csproj" />
+    <!-- K4: süreç içi Payment sözleşmesi (IPaymentService). -->
+    <ProjectReference Include="..\..\..\Contracts\Kirala.Contracts.Payment\Kirala.Contracts.Payment.csproj" />
     <!-- D-P4-1: paylaşılan yayıncı (borç #22 kapandı). -->
     <ProjectReference Include="..\..\..\Shared\Kirala.Messaging\Kirala.Messaging.csproj" />
   </ItemGroup>

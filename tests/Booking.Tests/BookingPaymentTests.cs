@@ -6,6 +6,7 @@ using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Booking.Tests.Infrastructure;
 using Microsoft.Extensions.Logging.Abstractions;
+using Payment.Api.Providers;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -32,11 +33,9 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
 
         var catalog = CreateCatalogClient();
 
-        using var factory = CreateFactory(
-            catalog,
-            availabilityConnectionString: hosts.Availability.ConnectionString,
-            primaryHandler: () => hosts.Payment.Server.CreateHandler());
+        using var factory = CreateFactory(catalog, hosts.Payment.ConnectionString);
         using var client = factory.CreateClient();
+        ModuleGate.AssertLoaded(client, "Availability", "Booking", "Payment");
 
         using var response = await client.SendAsync(
             CreateRequest(PaymentIntegrationHosts.DeItemId, customerId, idempotencyKey, start, end));
@@ -83,10 +82,10 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
 
         using var factory = CreateFactory(
             catalog,
-            availabilityConnectionString: hosts.Availability.ConnectionString,
-            primaryHandler: () => hosts.Payment.Server.CreateHandler(),
-            messageHandler: () => new PaymentSimulationHandler("timeout", "/capture"));
+            hosts.Payment.ConnectionString,
+            new FakePaymentProvider { CaptureOutcome = new ProviderOutcome.Unavailable() });
         using var client = factory.CreateClient();
+        ModuleGate.AssertLoaded(client, "Availability", "Booking", "Payment");
 
         using var response = await client.SendAsync(
             CreateRequest(PaymentIntegrationHosts.DeItemId2, customerId, Guid.NewGuid(), start, end));
@@ -128,11 +127,9 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
 
         var catalog = CreateCatalogClient();
 
-        using var factory = CreateFactory(
-            catalog,
-            availabilityConnectionString: hosts.Availability.ConnectionString,
-            primaryHandler: () => hosts.Payment.Server.CreateHandler());
+        using var factory = CreateFactory(catalog, hosts.Payment.ConnectionString);
         using var client = factory.CreateClient();
+        ModuleGate.AssertLoaded(client, "Availability", "Booking", "Payment");
 
         using var createResponse = await client.SendAsync(
             CreateRequest(PaymentIntegrationHosts.DeItemId3, customerId, Guid.NewGuid(), start, end));
@@ -207,12 +204,13 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
 
         var catalog = CreateCatalogClient();
 
-        // Ölü port: bağlantı reddedilir; istemci timeout kadar beklemeden Unavailable döner.
+        // K4: sağlayıcı erişilemez (eski ölü port senaryosunun in-process karşılığı).
         using var factory = CreateFactory(
             catalog,
-            availabilityConnectionString: hosts.Availability.ConnectionString,
-            paymentBaseUrl: "http://127.0.0.1:1");
+            hosts.Payment.ConnectionString,
+            new FakePaymentProvider { AuthorizeOutcome = new ProviderOutcome.Unavailable() });
         using var client = factory.CreateClient();
+        ModuleGate.AssertLoaded(client, "Availability", "Booking", "Payment");
 
         using var response = await client.SendAsync(
             CreateRequest(PaymentIntegrationHosts.DeItemId4, customerId, Guid.NewGuid(), start, end));
@@ -308,13 +306,11 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
 
     private WebApplicationFactory<Program> CreateFactory(
         ICatalogClient catalog,
-        string availabilityConnectionString,
-        Func<HttpMessageHandler>? primaryHandler = null,
-        Func<DelegatingHandler>? messageHandler = null,
-        string paymentBaseUrl = PaymentBaseUrl)
+        string paymentConnectionString,
+        IPaymentProvider? provider = null)
         => new BookingApiFactory(fixture.Database.ConnectionString)
-            .WithPorts(catalog, availabilityConnectionString: availabilityConnectionString)
-            .WithRealPayment(paymentBaseUrl, primaryHandler, messageHandler);
+            .WithPorts(catalog, availabilityConnectionString: hosts.Availability.ConnectionString)
+            .WithInProcessPayment(paymentConnectionString, provider);
 
     private CatalogHttpClient CreateCatalogClient()
         => new(hosts.Catalog.Client, NullLogger<CatalogHttpClient>.Instance);

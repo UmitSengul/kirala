@@ -1,131 +1,128 @@
+using System.Diagnostics.Metrics;
 using Kirala.Auth;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Server.Kestrel.Https;
+using Kirala.Contracts.Payment;
+using Kirala.Messaging.Outbox;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Payment.Api.Data;
 using Payment.Api.Outbox;
 using Payment.Api.Payments;
-using Kirala.Messaging.Outbox;
-using PaymentOutboxMetrics = Payment.Api.Outbox.OutboxMetrics;
-using SharedOutboxMetrics = Kirala.Messaging.Outbox.OutboxMetrics;
 using Payment.Api.Providers;
-using System.Security.Cryptography.X509Certificates;
+using PaymentOutboxMetrics = Payment.Api.Outbox.OutboxMetrics;
 
-var builder = WebApplication.CreateBuilder(args);
+namespace Payment.Api;
 
-// P13 (D-P13-2/4): iç hatlarda mTLS yalnız `Mtls:Enabled=true` iken etkin. Bayrak yoksa (test
-// host'ları, laptop dev) hiçbir Kestrel ayarı değişmez: davranış bugünküyle birebir aynıdır.
-// Payment'ın tek HTTPS endpoint'i (host 5083 → konteyner 8080); healthcheck bash /dev/tcp olduğu
-// için TLS'ten bağımsızdır.
-ILoggerFactory? mtlsLoggerFactory = null;
-if (builder.Configuration.GetValue<bool>("Mtls:Enabled"))
+/// <summary>
+/// K4: eski <c>Payment.Api</c> sürecinin modül karşılığı. Payment HTTP yüzeyi (dış smoke için) kalır;
+/// Booking artık <see cref="IPaymentService"/> üzerinden **süreç içi** çağırır.
+/// <para>
+/// K4: mTLS Kestrel bloğu kaldırıldı; iç çağrı yok, host yalnız edge arkasında 8080 dinler.
+/// Outbox modül başına keyed'dir (catalog/booking/payment aynı host'ta bağımsız yayınlar).
+/// </para>
+/// </summary>
+public static class PaymentModule
 {
-    var mtlsCaPath = builder.Configuration["Mtls:CaPath"] ?? "/certs/ca.crt";
+    public const string Name = "Payment";
 
-    // CA ilk el sıkışmada bir kez yüklenir. Dosya yok/bozuk/yanlışsa `null` kalır; callback her
-    // istemciyi reddeder (fail-closed), startup çökmez. Log'da yalnız CA yolu/olay adı bulunur.
-    var mtlsRoots = new Lazy<X509Certificate2Collection?>(() =>
-        DevCaTrust.LoadRootCa(
-            mtlsCaPath,
-            mtlsLoggerFactory?.CreateLogger("Kirala.Auth.MtlsServer")));
+    /// <summary>Payment HTTP yüzeyinin / önceki servis kimliğinin audience'ı (sözleşme sabiti).</summary>
+    public const string Audience = "payment-api";
 
-    builder.WebHost.ConfigureKestrel(options => options.ConfigureHttpsDefaults(https =>
+    /// <summary>K4: modül başına outbox publisher; keyed kaynak/taşıma anahtarı.</summary>
+    private const string OutboxKey = "payment";
+
+    /// <summary>D-P5-7: başarısız outbox turundan sonra 1 sn bekle (modül davranışı korunur).</summary>
+    private const int OutboxFailureBackoffSeconds = 1;
+
+    public static IServiceCollection AddPayment(
+        this IServiceCollection services,
+        IConfiguration configuration)
     {
-        https.ClientCertificateMode = ClientCertificateMode.RequireCertificate;
-        https.ClientCertificateValidation = (certificate, _, errors) =>
-            MtlsServer.ValidateClientCertificate(
-                mtlsRoots.Value,
-                certificate,
-                errors,
-                mtlsCaPath,
-                mtlsLoggerFactory?.CreateLogger("Kirala.Auth.MtlsServer"));
-    }));
-}
+        services.AddDbContext<PaymentDbContext>((provider, options) =>
+        {
+            var config = provider.GetRequiredService<IConfiguration>();
+            var connectionString = config.GetConnectionString("Payment")
+                ?? throw new InvalidOperationException("ConnectionStrings:Payment tanımlı değil.");
 
-// Bağlantı dizesi ilk istekte okunur; böylece testler host'u kendi veritabanına yönlendirebilir.
-builder.Services.AddDbContext<PaymentDbContext>((services, options) =>
-{
-    var configuration = services.GetRequiredService<IConfiguration>();
-    var connectionString = configuration.GetConnectionString("Payment")
-        ?? throw new InvalidOperationException("ConnectionStrings:Payment tanımlı değil.");
+            options.UseNpgsql(connectionString);
+        });
 
-    options.UseNpgsql(connectionString);
-});
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<PaymentService>();
 
-builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<PaymentService>();
+        // P6-C1 (D-P6C-13): dış HTTP yüzeyi servis kimliği ister; audience izolasyonu politikada.
+        // JWT doğrulaması host'ta tek kez kurulur (K2 konsolidasyonu).
+        services.AddAuthorization(policies => policies.AddPolicy(
+            AuthPolicies.Service,
+            policy => policy
+                .RequireAuthenticatedUser()
+                .RequireAssertion(context =>
+                    AuthClaims.HasRole(context.User, AuthRoles.Service)
+                    && AuthClaims.HasAudience(context.User, Audience))));
 
-// P6-C1 (D-P6C-3): servis kimliği. /health anonimdir (AC-19); beş iş ucu
-// aud=payment-api + realm_access.roles icinde service ister (AC-20/21/22).
-var paymentAudience = builder.Configuration["Auth:Audience"] ?? "payment-api";
+        // D-P5-7: Payment kendi outbox yayıncısını taşır; keyed (üç modül aynı host'ta).
+        services.AddMetrics();
+        services.Configure<OutboxOptions>(configuration.GetSection(OutboxOptions.SectionName));
+        services.AddKeyedScoped<IOutboxSource, PaymentOutboxSource>(OutboxKey);
+        services.AddKeyedSingleton<IOutboxTransport>(OutboxKey, (provider, _) =>
+            new RabbitMqOutboxTransport(
+                provider.GetRequiredService<IConfiguration>(),
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ILogger<RabbitMqOutboxTransport>>(),
+                provider.GetRequiredService<IOptions<OutboxOptions>>()));
+        services.AddSingleton<IHostedService>(provider =>
+        {
+            var shared = provider.GetRequiredService<IOptions<OutboxOptions>>().Value;
 
-builder.Services.AddKiralaAuth(policies => policies.AddPolicy(
-    AuthPolicies.Service,
-    policy => policy
-        .RequireAuthenticatedUser()
-        .RequireAssertion(context =>
-            AuthClaims.HasRole(context.User, AuthRoles.Service)
-            && AuthClaims.HasAudience(context.User, paymentAudience))));
+            // Host-genel anahtarlar aynı; yalnız Payment'ın hata geri çekilmesi farklı (D-P5-7).
+            var options = new OutboxOptions
+            {
+                Enabled = shared.Enabled,
+                PollIntervalSeconds = shared.PollIntervalSeconds,
+                BatchSize = shared.BatchSize,
+                FailureBackoffSeconds = OutboxFailureBackoffSeconds,
+                ConnectionName = shared.ConnectionName,
+            };
 
-// AC-22: imzası/issuer'ı geçerli ama audience'ı başka API olan kullanıcı token'ı 401 değil
-// 403 almalı. Audience doğrulaması token katmanından politikaya taşınır; izolasyon (aud=payment-api)
-// politikada aynen korunur. Süre/imza hataları yine 401 auth.invalid_token'dır (AC-23).
-builder.Services.PostConfigure<JwtBearerOptions>(
-    JwtBearerDefaults.AuthenticationScheme,
-    options =>
+            return new OutboxDispatcher(
+                provider.GetRequiredService<IServiceScopeFactory>(),
+                provider.GetRequiredKeyedService<IOutboxTransport>(OutboxKey),
+                Options.Create(options),
+                new PaymentOutboxMetrics(
+                    provider.GetRequiredService<IMeterFactory>(),
+                    provider.GetRequiredService<IServiceScopeFactory>(),
+                    provider.GetRequiredService<TimeProvider>(),
+                    OutboxKey),
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ILogger<OutboxDispatcher>>(),
+                OutboxKey);
+        });
+
+        // D-P5-1: sağlayıcı modu host kurulurken (Map'te, ilk istekten önce) doğrulanır.
+        services.AddSingleton<IPaymentProvider>(provider => PaymentProviderFactory.Create(
+            provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredService<IHostEnvironment>()));
+
+        // K4: Booking → Payment süreç içi sözleşmesi.
+        services.AddScoped<IPaymentService, PaymentServiceAdapter>();
+
+        return services;
+    }
+
+    /// <summary>Host build'inden sonra: migration, sağlayıcı doğrulaması ve HTTP uçları.</summary>
+    public static WebApplication MapPayment(this WebApplication app)
     {
-        options.Audience = null;
-        options.TokenValidationParameters.ValidateAudience = false;
-        options.TokenValidationParameters.ValidAudience = null;
-        options.TokenValidationParameters.ValidAudiences = null;
-    });
+        // Geliştirme kolaylığı: konteynerde şema boş gelirse uygulama ayağa kalksın (varsayılan kapalı).
+        if (app.Configuration.GetValue<bool>("MigrateOnStartup"))
+        {
+            using var scope = app.Services.CreateScope();
+            scope.ServiceProvider.GetRequiredService<PaymentDbContext>().Database.Migrate();
+        }
 
-// D-P5-7: Payment kendi outbox yayıncısını taşır (P3b deseninin kopyası).
-// Outbox:Enabled=false iken arka plan döngüsü çalışmaz; test host'ları bunu kullanır.
-builder.Services.AddMetrics();
-builder.Services.Configure<OutboxOptions>(builder.Configuration.GetSection(OutboxOptions.SectionName));
-builder.Services.PostConfigure<OutboxOptions>(options =>
-{
-    options.ConnectionName = "payment-outbox";
-    // D-P5-7 davranışı: başarısız turdan sonra 1 sn bekle (Booking poll aralığını kullanır).
-    options.FailureBackoffSeconds = 1;
-});
-builder.Services.AddSingleton<PaymentOutboxMetrics>();
-builder.Services.AddSingleton<SharedOutboxMetrics>(services => services.GetRequiredService<PaymentOutboxMetrics>());
-builder.Services.AddSingleton<IOutboxTransport, RabbitMqOutboxTransport>();
-builder.Services.AddScoped<IOutboxSource, PaymentOutboxSource>();
-builder.Services.AddHostedService<OutboxDispatcher>();
+        // Validation must run before the server starts; invalid mode fails startup, not the first request.
+        app.Services.GetRequiredService<IPaymentProvider>();
 
-// D-P5-1: mod host kurulurken (Build sonrası, ilk istekten önce) doğrulanır.
-builder.Services.AddSingleton<IPaymentProvider>(services => PaymentProviderFactory.Create(
-    services.GetRequiredService<IConfiguration>(),
-    services.GetRequiredService<IHostEnvironment>()));
+        app.MapPaymentEndpoints();
 
-var app = builder.Build();
-
-// mTLS callback'leri ilk el sıkışmada çalışır; logger factory host kurulduktan sonra atanır.
-mtlsLoggerFactory = app.Services.GetRequiredService<ILoggerFactory>();
-
-// P6-C1: issuer/audience zorunlu; test imza anahtarı üretimde host'u durdurur.
-AuthSetup.ValidateConfiguration(app.Configuration, app.Environment);
-
-// Validation must run before the server starts; invalid mode fails startup, not the first request.
-app.Services.GetRequiredService<IPaymentProvider>();
-
-// Geliştirme kolaylığı: konteynerde şema boş gelirse uygulama ayağa kalksın (varsayılan kapalı).
-if (app.Configuration.GetValue<bool>("MigrateOnStartup"))
-{
-    using var scope = app.Services.CreateScope();
-    scope.ServiceProvider.GetRequiredService<PaymentDbContext>().Database.Migrate();
+        return app;
+    }
 }
-
-// Sıra: auth → simulation → idempotency → gövde → iş kuralı (D-P6C-9). /health bilerek anonim.
-app.UseAuthentication();
-app.UseAuthorization();
-
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-app.MapPaymentEndpoints();
-
-app.Run();
-
-public partial class Program { }

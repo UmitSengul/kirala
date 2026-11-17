@@ -1,6 +1,5 @@
 using System.Diagnostics.Metrics;
 using System.Net.Http;
-using Booking.Api.Auth.Client;
 using Booking.Api.Booking;
 using Booking.Api.Booking.Clients;
 using Booking.Api.Booking.Payments;
@@ -8,6 +7,7 @@ using Booking.Api.Booking.Ports;
 using Booking.Api.Data;
 using Booking.Api.Outbox;
 using Booking.Api.Reaper;
+using Kirala.Contracts.Payment;
 using Kirala.Messaging.Outbox;
 using BookingOutboxMetrics = Booking.Api.Outbox.OutboxMetrics;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +33,9 @@ public static class BookingModule
 
     /// <summary>K3: tek host'ta modül başına outbox publisher; keyed kaynak/taşıma anahtarı.</summary>
     private const string OutboxKey = "booking";
+
+    /// <summary>K4: süreç içi Payment çağrısı için varsayılan bütçe (eski HTTP timeout'u).</summary>
+    private const int DefaultPaymentTimeoutSeconds = 5;
 
     /// <summary>Bağlantı dizesi ilk istekte okunur; testler host'u kendi veritabanına yönlendirebilir.</summary>
     public static IServiceCollection AddBooking(
@@ -74,35 +77,9 @@ public static class BookingModule
             provider.GetRequiredService<ILogger<OutboxDispatcher>>(),
             OutboxKey));
 
-        // P6-C1 (D-P6C-4/5): servis token'ı. Token endpoint 2 sn bütçeli ayrı istemci; token
-        // her Payment isteğinde DelegatingHandler ile eklenir. Sağlayıcı secret'ı yalnız env'den okur.
-        services.AddSingleton<IServiceTokenProvider, KeycloakServiceTokenProvider>();
-        services.AddHttpClient(
-            KeycloakServiceTokenProvider.HttpClientName,
-            client => client.Timeout = TimeSpan.FromSeconds(2));
-
-        // D-P5-4/D-P5-8: Payment HTTP istemcisi (K3: TLS/CA yok; K4'te süreç içi olacak).
-        services.AddHttpClient<IPaymentGateway, PaymentHttpClient>(
-                PaymentHttpClient.HttpClientName,
-                (provider, client) =>
-                {
-                    var configuration = provider.GetRequiredService<IConfiguration>();
-                    var baseUrl = configuration["Payment:BaseUrl"];
-
-                    if (string.IsNullOrWhiteSpace(baseUrl))
-                    {
-                        throw new InvalidOperationException("Payment:BaseUrl tanımlı değil.");
-                    }
-
-                    client.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
-                    // D-P5-4: iç çağrı zaman aşımı 5 sn; 5xx/timeout → payment.unavailable.
-                    client.Timeout = TimeSpan.FromSeconds(5);
-                })
-            // P6-C1 (D-P6C-5): token'ı yalnız bu istemciye ekle; iş kodu ve 5 sn bütçe değişmez.
-            .AddHttpMessageHandler(provider => new ServiceTokenHandler(
-                provider.GetRequiredService<IServiceTokenProvider>()));
-
-        RegisterPaymentGateway(services);
+        // K4: Booking → Payment süreç içi (IPaymentService). Eskiden Payment'a HTTP ile giden
+        // istemci ve Keycloak client-credentials akışı tamamen kaldırıldı.
+        RegisterPaymentGateway(services, configuration);
 
         // P3-A2: Catalog HTTP istemcisi (host içinde 127.0.0.1:8080 self-call; K5'te süreç içi adayı).
         services.AddHttpClient<ICatalogClient, CatalogHttpClient>((provider, client) =>
@@ -144,10 +121,16 @@ public static class BookingModule
             scope.ServiceProvider.GetRequiredService<BookingDbContext>().Database.Migrate();
         }
 
-        // P6-C1 (D-P6C-4): gerçek modda servis istemcisi ayarları eksikse host açılmaz (secret env'den).
-        if (PaymentGatewayFactory.ResolveMode(app.Configuration, app.Environment) == PaymentGatewayFactory.RealMode)
+        // K4: mod doğrulaması + inprocess ise Payment modülünün kayıtlı olması (fail-fast).
+        var mode = PaymentGatewayFactory.ResolveMode(app.Configuration, app.Environment);
+        _ = ResolvePaymentTimeoutSeconds(app.Configuration);
+
+        if (mode == PaymentGatewayFactory.InProcessMode)
         {
-            ServiceClientOptions.ReadRequired(app.Configuration, ServiceTokenHandler.DefaultClientName);
+            // Payment modülü kapalıyken Booking çağrıları sessizce 500'e düşmesin.
+            // Scoped servis root provider'dan çözülemez; startup'ta bir scope açılır.
+            using var scope = app.Services.CreateScope();
+            _ = scope.ServiceProvider.GetRequiredService<IPaymentService>();
         }
 
         // Validation must run before the server starts; invalid mode fails startup, not the first request.
@@ -159,25 +142,49 @@ public static class BookingModule
     }
 
     /// <summary>
-    /// Payment portu: mod <c>unavailable|fake|real</c>. <c>real</c> HTTP istemcisini (yukarıda kayıtlı
-    /// typed client) kullanır; diğer modlar fabrika tarafından üretilir.
+    /// Payment portu: mod <c>inprocess|unavailable|fake</c>. <c>inprocess</c> süreç içi
+    /// <see cref="InProcessPaymentGateway"/> (çağrı başına scope + <c>Payments:TimeoutSeconds</c>);
+    /// diğerleri test/dev için fabrika çıktısı.
     /// </summary>
-    private static void RegisterPaymentGateway(IServiceCollection services)
+    private static void RegisterPaymentGateway(IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton<IPaymentGateway>(provider =>
         {
-            var configuration = provider.GetRequiredService<IConfiguration>();
+            var config = provider.GetRequiredService<IConfiguration>();
             var environment = provider.GetRequiredService<IHostEnvironment>();
-            var mode = PaymentGatewayFactory.ResolveMode(configuration, environment);
+            var mode = PaymentGatewayFactory.ResolveMode(config, environment);
 
-            if (mode != PaymentGatewayFactory.RealMode)
+            if (mode != PaymentGatewayFactory.InProcessMode)
             {
-                return PaymentGatewayFactory.Create(configuration, environment);
+                return PaymentGatewayFactory.Create(config, environment);
             }
 
-            return new PaymentHttpClient(
-                provider.GetRequiredService<IHttpClientFactory>().CreateClient(PaymentHttpClient.HttpClientName),
-                provider.GetRequiredService<ILogger<PaymentHttpClient>>());
+            return new InProcessPaymentGateway(
+                provider.GetRequiredService<IServiceScopeFactory>(),
+                TimeSpan.FromSeconds(ResolvePaymentTimeoutSeconds(configuration)),
+                provider.GetRequiredService<ILogger<InProcessPaymentGateway>>());
         });
+    }
+
+    /// <summary>
+    /// K4: süreç içi Payment çağrı bütçesi. <c>Payments:TimeoutSeconds</c> (varsayılan 5) pozitif
+    /// olmalı; aşım gateway'de <c>Unavailable</c>'a düşer (eski HTTP zaman aşımının karşılığı).
+    /// </summary>
+    private static int ResolvePaymentTimeoutSeconds(IConfiguration configuration)
+    {
+        var raw = configuration["Payments:TimeoutSeconds"];
+
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return DefaultPaymentTimeoutSeconds;
+        }
+
+        if (!int.TryParse(raw, out var seconds) || seconds <= 0)
+        {
+            throw new InvalidOperationException(
+                $"Payments:TimeoutSeconds geçersiz: '{raw}'. Pozitif saniye değeri olmalı.");
+        }
+
+        return seconds;
     }
 }
