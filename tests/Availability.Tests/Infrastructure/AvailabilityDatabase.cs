@@ -16,6 +16,15 @@ public sealed class AvailabilityDatabase : IAsyncDisposable
 {
     private const string AdminDatabase = "postgres";
 
+    /// <summary>
+    /// Test-only komut zaman aşımı. <c>AC_4_50_paralel_istek_tek_kazanan</c> 50 eşzamanlı INSERT'i
+    /// aynı item/period için dener; Postgres <c>EXCLUDE</c> kısıtı bu satırları serileştirir ve yüklü
+    /// anda son istekler Npgsql'in varsayılan 30 sn <c>CommandTimeout</c>'una takılıp
+    /// <c>NpgsqlException</c> üretiyordu (test artefaktı, üretim hatası değil). 120 sn, serileşmenin
+    /// tamamlanmasına yeter; iddia (tek kazanan) değişmez.
+    /// </summary>
+    private const int TestCommandTimeoutSeconds = 120;
+
     private readonly string _adminConnectionString;
     private readonly string _databaseName;
 
@@ -40,7 +49,11 @@ public sealed class AvailabilityDatabase : IAsyncDisposable
         }
 
         var databaseName = "availability_test_" + Guid.NewGuid().ToString("N")[..12];
-        var admin = new NpgsqlConnectionStringBuilder(external) { Database = AdminDatabase };
+        var admin = new NpgsqlConnectionStringBuilder(external)
+        {
+            Database = AdminDatabase,
+            CommandTimeout = TestCommandTimeoutSeconds,
+        };
 
         await using (var connection = new NpgsqlConnection(admin.ConnectionString))
         {
@@ -49,7 +62,11 @@ public sealed class AvailabilityDatabase : IAsyncDisposable
             await create.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        var target = new NpgsqlConnectionStringBuilder(external) { Database = databaseName };
+        var target = new NpgsqlConnectionStringBuilder(external)
+        {
+            Database = databaseName,
+            CommandTimeout = TestCommandTimeoutSeconds,
+        };
         await MigrateAsync(target.ConnectionString, cancellationToken);
 
         return new AvailabilityDatabase(target.ConnectionString, databaseName, admin.ConnectionString);
