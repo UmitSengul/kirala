@@ -32,6 +32,7 @@
     <Project Path="tests/Availability.Tests/Availability.Tests.csproj" />
     <Project Path="tests/Booking.Tests/Booking.Tests.csproj" />
     <Project Path="tests/Catalog.Tests/Catalog.Tests.csproj" />
+    <Project Path="tests/Kirala.Host.Tests/Kirala.Host.Tests.csproj" />
     <Project Path="tests/Kirala.Messaging.Tests/Kirala.Messaging.Tests.csproj" />
     <Project Path="tests/Payment.Tests/Payment.Tests.csproj" />
     <Project Path="tests/Search.Tests/Search.Tests.csproj" />
