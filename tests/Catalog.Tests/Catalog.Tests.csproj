@@ -21,7 +21,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Services\Catalog\Catalog.Api\Catalog.Api.csproj" />
+    <!-- K1: tipler modülden, entry point (WebApplicationFactory) host'tan. -->
+    <ProjectReference Include="..\..\src\Services\Catalog\Catalog.Module\Catalog.Module.csproj" />
+    <ProjectReference Include="..\..\src\Kirala.Host\Kirala.Host.csproj" />
   </ItemGroup>
 
 </Project>

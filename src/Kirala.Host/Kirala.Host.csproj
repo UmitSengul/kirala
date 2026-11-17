@@ -8,8 +8,14 @@
   </PropertyGroup>
 
   <!--
-    K0: bos iskelet. Modul projeleri K1'den itibaren buraya referans olarak eklenir.
+    K1: tek web host. Modüller (Catalog, Search) buraya proje referansıyla bağlanır;
+    modüller birbirine bağlanmaz, kompozisyon Modules/ModuleRegistry.cs'de.
     Tek Kestrel, tek port (8080): HTTP/1.1 + h2c (gRPC) ayni portta.
   -->
+  <ItemGroup>
+    <ProjectReference Include="..\Services\Catalog\Catalog.Module\Catalog.Module.csproj" />
+    <ProjectReference Include="..\Services\Search\Search.Module\Search.Module.csproj" />
+    <ProjectReference Include="..\Shared\Kirala.Auth\Kirala.Auth.csproj" />
+  </ItemGroup>
 
 </Project>

@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- K1: proje/assembly adı Search.Module; namespace'ler geriye uyum için Search.Api kalır. -->
+    <AssemblyName>Search.Module</AssemblyName>
+    <RootNamespace>Search.Api</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Microsoft.NET.Sdk.Web'in sagladigi implicit using'ler. Modul kutuphanesinde elle verilir:
+         boylece tasinan .cs dosyalarinda tek satir degismez (rename %100 mekanik kalir). -->
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Hosting" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Web host'tan bağımsız modül: yalnız ASP.NET Core sözleşmeleri (minimal API) gerekir. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MongoDB.Driver" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- P4-B: item.upserted tüketici altyapısı paylaşılan kütüphanede (D-P4-1). -->
+    <ProjectReference Include="..\..\..\Shared\Kirala.Messaging\Kirala.Messaging.csproj" />
+  </ItemGroup>
+
+</Project>

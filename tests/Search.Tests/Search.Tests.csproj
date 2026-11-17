@@ -22,7 +22,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Services\Search\Search.Api\Search.Api.csproj" />
+    <!-- K1: tipler modülden, entry point (WebApplicationFactory) host'tan. -->
+    <ProjectReference Include="..\..\src\Services\Search\Search.Module\Search.Module.csproj" />
+    <ProjectReference Include="..\..\src\Kirala.Host\Kirala.Host.csproj" />
   </ItemGroup>
 
 </Project>

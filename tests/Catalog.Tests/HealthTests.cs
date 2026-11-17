@@ -1,12 +1,13 @@
+using Catalog.Tests.Infrastructure;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Catalog.Tests;
 
-public class HealthTests : IClassFixture<WebApplicationFactory<Program>>
+public class HealthTests : IClassFixture<CatalogHealthFactory>
 {
     private readonly HttpClient _client;
 
-    public HealthTests(WebApplicationFactory<Program> factory) => _client = factory.CreateClient();
+    public HealthTests(CatalogHealthFactory factory) => _client = factory.CreateClient();
 
     [Fact]
     public async Task Health_ReturnsOk()

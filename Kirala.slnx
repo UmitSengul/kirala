@@ -17,13 +17,13 @@
     <Project Path="src/Services/Booking/Booking.Api/Booking.Api.csproj" />
   </Folder>
   <Folder Name="/src/Services/Catalog/">
-    <Project Path="src/Services/Catalog/Catalog.Api/Catalog.Api.csproj" />
+    <Project Path="src/Services/Catalog/Catalog.Module/Catalog.Module.csproj" />
   </Folder>
   <Folder Name="/src/Services/Payment/">
     <Project Path="src/Services/Payment/Payment.Api/Payment.Api.csproj" />
   </Folder>
   <Folder Name="/src/Services/Search/">
-    <Project Path="src/Services/Search/Search.Api/Search.Api.csproj" />
+    <Project Path="src/Services/Search/Search.Module/Search.Module.csproj" />
   </Folder>
   <Folder Name="/src/Services/Settlement/">
     <Project Path="src/Services/Settlement/Settlement.Api/Settlement.Api.csproj" />

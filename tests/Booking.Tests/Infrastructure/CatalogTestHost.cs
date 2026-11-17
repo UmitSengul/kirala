@@ -1,4 +1,4 @@
-extern alias catalogapi;
+extern alias hostapi;
 
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -11,18 +11,23 @@ namespace Booking.Tests.Infrastructure;
 /// AC-14 için **gerçek** Catalog servisi: in-process <see cref="WebApplicationFactory{TEntryPoint}"/>
 /// + kendi geçici veritabanı (<c>catalog_test_*</c>). Migration tohum verisini de yazar; istemci
 /// gerçek HTTP hattından (TestServer handler) geçer.
+/// <para>
+/// K1: Catalog artık <c>Catalog.Module</c>; entry point <c>Kirala.Host</c>'tur ve yalnız Catalog
+/// modülü açılır (<c>Modules:Enabled</c>). Açılışta <c>/health/ready</c> modül kapısı doğrulanır.
+/// </para>
 /// </summary>
 public sealed class CatalogTestHost : IAsyncDisposable
 {
     private readonly TempDatabase _database;
-    private readonly WebApplicationFactory<catalogapi::Program> _factory;
+    private readonly WebApplicationFactory<hostapi::Program> _factory;
 
     private CatalogTestHost(TempDatabase database)
     {
         _database = database;
-        _factory = new WebApplicationFactory<catalogapi::Program>().WithWebHostBuilder(builder =>
+        _factory = new WebApplicationFactory<hostapi::Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
+            builder.UseSetting("Modules:Enabled:0", "Catalog");
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
@@ -31,6 +36,7 @@ public sealed class CatalogTestHost : IAsyncDisposable
         });
 
         Client = _factory.CreateClient();
+        ModuleGate.AssertLoaded(Client, "Catalog");
     }
 
     public HttpClient Client { get; }
@@ -54,11 +60,11 @@ public sealed class CatalogTestHost : IAsyncDisposable
 
     private static async Task MigrateAsync(string connectionString, CancellationToken cancellationToken)
     {
-        var options = new DbContextOptionsBuilder<catalogapi::Catalog.Api.Data.CatalogDbContext>()
+        var options = new DbContextOptionsBuilder<Catalog.Api.Data.CatalogDbContext>()
             .UseNpgsql(connectionString)
             .Options;
 
-        await using var db = new catalogapi::Catalog.Api.Data.CatalogDbContext(options);
+        await using var db = new Catalog.Api.Data.CatalogDbContext(options);
         await db.Database.MigrateAsync(cancellationToken);
     }
 }

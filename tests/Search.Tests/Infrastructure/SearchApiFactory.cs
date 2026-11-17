@@ -10,38 +10,53 @@ namespace Search.Tests.Infrastructure;
 
 /// <summary>
 /// Search host'unu test veritabanına, test exchange/kuyruğuna ve isteğe bağlı sahte Catalog
-/// istemcisine yönlendirir.
+/// istemcisine yönlendirir. K1: entry point <c>Kirala.Host</c>; yalnız Search modülü açılır ve
+/// açılışta <c>/health/ready</c> ile modül kapısı doğrulanır.
 /// </summary>
-public sealed class SearchApiFactory(SearchTestSettings settings) : WebApplicationFactory<Program>
+public sealed class SearchApiFactory : WebApplicationFactory<Program>
 {
+    private readonly SearchTestSettings _settings;
+
+    public SearchApiFactory(SearchTestSettings settings)
+    {
+        _settings = settings;
+
+        // K1 modül kapısı: Search testleri Catalog (Postgres) modülünü açmamalı.
+        using var client = CreateClient();
+        ModuleGate.AssertLoaded(client, "Search");
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment(settings.EnvironmentName);
+        // K1: yalnız Search modülü. UseSetting kullanılır çünkü ConfigureAppConfiguration
+        // Program'ın Add aşamasından sonra uygulanır (modül seçimi orada okunur).
+        builder.UseSetting("Modules:Enabled:0", "Search");
+        builder.UseEnvironment(_settings.EnvironmentName);
 
         builder.ConfigureAppConfiguration((_, configuration) =>
         {
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Search"] = settings.MongoConnectionString,
-                ["Search:DatabaseName"] = settings.DatabaseName,
-                ["Search:ConsumerEnabled"] = settings.ConsumerEnabled ? "true" : "false",
-                ["Search:BackfillOnStartup"] = settings.BackfillOnStartup ? "true" : "false",
-                ["Search:ExchangeName"] = settings.ExchangeName,
-                ["Search:QueueName"] = settings.QueueName,
-                ["Search:RoutingKey"] = settings.RoutingKey,
-                ["Search:DeadLetterQueueName"] = settings.DeadLetterQueueName,
-                ["Search:RetryDelayMilliseconds"] = settings.RetryDelayMilliseconds.ToString(),
-                ["RabbitMq:Uri"] = settings.RabbitUri,
+                ["ConnectionStrings:Search"] = _settings.MongoConnectionString,
+                ["Search:DatabaseName"] = _settings.DatabaseName,
+                ["Search:ConsumerEnabled"] = _settings.ConsumerEnabled ? "true" : "false",
+                ["Search:BackfillOnStartup"] = _settings.BackfillOnStartup ? "true" : "false",
+                ["Search:ExchangeName"] = _settings.ExchangeName,
+                ["Search:QueueName"] = _settings.QueueName,
+                ["Search:RoutingKey"] = _settings.RoutingKey,
+                ["Search:DeadLetterQueueName"] = _settings.DeadLetterQueueName,
+                ["Search:RetryDelayMilliseconds"] = _settings.RetryDelayMilliseconds.ToString(),
+                ["RabbitMq:Uri"] = _settings.RabbitUri,
                 ["Catalog:BaseUrl"] = "http://catalog.test",
             });
         });
 
-        if (settings.CatalogClient is not null)
+        if (_settings.CatalogClient is not null)
         {
             builder.ConfigureTestServices(services =>
             {
                 services.RemoveAll<ICatalogClient>();
-                services.AddSingleton(settings.CatalogClient);
+                services.AddSingleton(_settings.CatalogClient);
             });
         }
     }

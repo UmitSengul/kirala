@@ -21,11 +21,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Services\Booking\Booking.Api\Booking.Api.csproj" />
-    <!-- AC-14/15: gerçek servis host'ları. Alias: iki servis de global "Program" tanımlar;
-         alias'lar Booking.Api'nin Program'ını (mevcut PaymentsModeTests) bozmadan ayırır. -->
+    <!-- AC-14/15: gerçek servis host'ları. Alias: servislerin global "Program" tanımları
+         Booking.Api'nin Program'ını (mevcut PaymentsModeTests) bozmadan ayırır. -->
     <ProjectReference Include="..\..\src\Services\Availability\Availability.Api\Availability.Api.csproj" Aliases="availabilityapi" />
-    <ProjectReference Include="..\..\src\Services\Catalog\Catalog.Api\Catalog.Api.csproj" Aliases="catalogapi" />
     <ProjectReference Include="..\..\src\Services\Payment\Payment.Api\Payment.Api.csproj" Aliases="paymentapi" />
+    <!-- K1: Catalog artık modül (Program yok) → alias gerekmez; AC-14 host'u Kirala.Host'tur. -->
+    <ProjectReference Include="..\..\src\Services\Catalog\Catalog.Module\Catalog.Module.csproj" />
+    <ProjectReference Include="..\..\src\Kirala.Host\Kirala.Host.csproj" Aliases="hostapi" />
   </ItemGroup>
 
 </Project>

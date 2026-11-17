@@ -4,7 +4,8 @@ namespace Kirala.Host.Health;
 
 /// <summary>
 /// Edge ve orkestrasyon icin iki uç: /health (liveness), /health/ready (readiness).
-/// Readiness modul sayisini da dondurur; boylece "modul yuklendi mi" tek bakista gorulur.
+/// Readiness etkin modul adlarini dondurur; boylece "hangi moduller yuklendi" tek bakista gorulur
+/// ve testler modul kapisini (Modules:Enabled) bu yanittan dogrular.
 /// </summary>
 public static class HealthEndpoints
 {
@@ -16,11 +17,12 @@ public static class HealthEndpoints
             host = "kirala-api"
         }));
 
-        app.MapGet("/health/ready", () => Results.Ok(new
+        // Registry DI'dan gelir: her host kendi etkin modul listesini tasir (statik durum yok).
+        app.MapGet("/health/ready", (ModuleRegistry registry) => Results.Ok(new
         {
             status = "ready",
             host = "kirala-api",
-            modules = ModuleRegistry.Loaded
+            modules = registry.Loaded
         }));
 
         return app;
