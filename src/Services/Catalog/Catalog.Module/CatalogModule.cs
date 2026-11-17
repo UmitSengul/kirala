@@ -21,6 +21,12 @@ public static class CatalogModule
     public const string Name = "Catalog";
 
     /// <summary>
+    /// Satıcı yüzeyinin kabul ettiği audience (sözleşme sabiti). Host, JWT doğrulamasında kabul
+    /// edilen audience'ları modüllerden toplar; izolasyon politika düzeyinde <c>HasAudience</c> ile sürer.
+    /// </summary>
+    public const string Audience = "kirala-api";
+
+    /// <summary>
     /// Bağlantı dizesi ilk istekte okunur; böylece testler host'u kendi veritabanına yönlendirebilir.
     /// </summary>
     public static IServiceCollection AddCatalog(this IServiceCollection services, IConfiguration configuration)
@@ -38,11 +44,15 @@ public static class CatalogModule
 
         // P20-A (D-P25-2): yalnız /api/vendor/* korunur; public GET'ler anonim kalır. Audience Booking
         // ve web BFF ile aynıdır (kirala-api); vendor rolü paylaşılan Kirala.Auth'tan gelir.
-        services.AddKiralaAuth(policies => policies.AddPolicy(
+        // K2: JWT doğrulaması host'ta tek kez kurulur; burada yalnız politika tanımlanır. Host,
+        // ValidAudiences'ı genişlettiği için audience assertion'ı politika düzeyinde ZORUNLUDUR.
+        services.AddAuthorization(policies => policies.AddPolicy(
             AuthPolicies.Vendor,
             policy => policy
                 .RequireAuthenticatedUser()
-                .RequireAssertion(context => AuthClaims.HasRole(context.User, AuthRoles.Vendor))));
+                .RequireAssertion(context =>
+                    AuthClaims.HasRole(context.User, AuthRoles.Vendor)
+                    && AuthClaims.HasAudience(context.User, Audience))));
 
         // D-P4-1: paylaşılan yayıncı. Catalog kendi outbox'ını kendi EF sorgusuyla okur.
         // Outbox:Enabled=false iken arka plan döngüsü çalışmaz; test host'ları bunu kullanır.

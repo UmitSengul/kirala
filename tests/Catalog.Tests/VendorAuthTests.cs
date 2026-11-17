@@ -185,4 +185,24 @@ public class VendorAuthTests : IClassFixture<VendorFixture>
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    /// <summary>
+    /// K2 auth konsolidasyonu: host artık birden çok audience'ı token katmanında kabul eder
+    /// (<c>kirala-api</c>, <c>availability-api</c>, <c>payment-api</c>). Bu yüzden audience izolasyonu
+    /// politika düzeyinde kanıtlanmalı: doğru rol ama <c>aud=availability-api</c> → 401 değil 403.
+    /// (Token katmanı bu token'ı geçerli sayar; Vendor politikası <c>HasAudience(kirala-api)</c> reddeder.)
+    /// </summary>
+    [Fact]
+    public async Task AC_2_availability_audience_403()
+    {
+        using var request = VendorHttp.Request(
+            HttpMethod.Get,
+            VendorHttp.ItemsPath,
+            "DE",
+            TestTokens.CreateWithAudience("availability-api", Guid.NewGuid().ToString(), "vendor"));
+
+        using var response = await _fixture.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
 }

@@ -1,3 +1,4 @@
+using Availability.Api;
 using Catalog.Api;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -9,23 +10,28 @@ namespace Kirala.Host.Modules;
 /// <summary>Bir modülün host'a bağlanma sözleşmesi: DI kayıtları + build sonrası uçlar.</summary>
 /// <param name="Name">Modül adı; <see cref="ModuleRegistry.Loaded"/> ve <c>Modules:Enabled</c> bu adı kullanır.</param>
 /// <param name="RequiresAuthentication">
-/// Modül JWT doğrulaması kaydediyorsa <c>true</c>: host auth ara katmanını yalnız bu durumda ekler.
+/// Modül JWT gerektiren bir yüzey sunuyorsa <c>true</c>: host auth ara katmanını yalnız bu durumda ekler.
+/// </param>
+/// <param name="Audiences">
+/// Modülün kabul ettiği token audience'ları (sözleşme sabitleri). Host, JWT doğrulamasında
+/// <c>ValidAudiences</c> kümesini **tek yerden** bu listeden kurar (K2: auth konsolidasyonu).
 /// </param>
 public sealed record KiralaModuleDescriptor(
     string Name,
     bool RequiresAuthentication,
+    IReadOnlyList<string> Audiences,
     Action<IServiceCollection, IConfiguration> Add,
     Action<WebApplication> Map);
 
 /// <summary>
-/// K1 modül kaydı. K0'da boştu; K1'de Catalog + Search. Sıra sabittir: kompozisyon (kayıt) sırası.
+/// K2 modül kaydı: Catalog + Search + Availability. Sıra sabittir: kompozisyon (kayıt) sırası.
 /// <para>
 /// Etkin modüller <c>Modules:Enabled</c> listesinden seçilir; anahtar yok/boşsa **tümü** etkindir
 /// (üretim varsayılanı). Liste yalnız test izolasyonu için kullanılır: her test host'u tek modül açar.
 /// </para>
 /// <para>
-/// <see cref="Loaded"/> instance üyesidir (statik değil): aynı test sürecinde birden çok host kurulur
-/// ve statik liste sızardı.
+/// <see cref="Loaded"/> ve <see cref="Audiences"/> instance üyeleridir (statik değil): aynı test
+/// sürecinde birden çok host kurulur ve statik liste sızardı.
 /// </para>
 /// </summary>
 public sealed class ModuleRegistry
@@ -33,22 +39,40 @@ public sealed class ModuleRegistry
     /// <summary>Testlerin modül seçtiği yapılandırma anahtarı (dizi): <c>Modules:Enabled:0</c>, ...</summary>
     public const string EnabledSectionName = "Modules:Enabled";
 
+    /// <summary>
+    /// Host'un token katmanında kabul ettiği servis audience'ları (K2 sözleşmesi: üçü birlikte).
+    /// Etkin modül kümesinden bağımsızdır: Catalog test host'u da <c>availability-api</c> token'ını
+    /// "geçerli imzalı ama yanlış yüzey" olarak görebilsin ki audience izolasyonu 401 değil 403 ile
+    /// politika katmanında kanıtlansın (K2 auth konsolidasyonu). K4'te Payment modülü kendi audience
+    /// sabitini verince <c>payment-api</c> buradan çıkar.
+    /// </summary>
+    private static readonly string[] KnownHostAudiences = ["kirala-api", "availability-api", "payment-api"];
+
     private static readonly KiralaModuleDescriptor[] All =
     [
         new(
             CatalogModule.Name,
             RequiresAuthentication: true,
+            Audiences: [CatalogModule.Audience],
             Add: static (services, configuration) => services.AddCatalog(configuration),
             Map: static app => app.MapCatalog()),
         new(
             SearchModule.Name,
             RequiresAuthentication: false,
+            Audiences: [],
             Add: static (services, configuration) => services.AddSearch(configuration),
             Map: static app => app.MapSearch()),
+        new(
+            AvailabilityModule.Name,
+            RequiresAuthentication: true,
+            Audiences: [AvailabilityModule.Audience],
+            Add: static (services, configuration) => services.AddAvailability(configuration),
+            Map: static app => app.MapAvailability()),
     ];
 
     private readonly List<KiralaModuleDescriptor> _enabled = [];
     private readonly List<string> _loaded = [];
+    private readonly List<string> _audiences = [];
 
     private ModuleRegistry()
     {
@@ -57,7 +81,13 @@ public sealed class ModuleRegistry
     /// <summary>Etkin modül adları, kayıt (kompozisyon) sırasıyla. <c>/health/ready</c> bunu döndürür.</summary>
     public IReadOnlyList<string> Loaded => _loaded;
 
-    /// <summary>Auth ara katmanı gerekli mi (etkin modüllerden en az biri JWT kaydediyorsa).</summary>
+    /// <summary>
+    /// Host'un kabul ettiği token audience'ları: bilinen servis audience'ları + etkin modül sabitleri.
+    /// JWT doğrulaması bu listeyi kullanır; <c>Auth:Audience</c> (web BFF) host'ta eklenir.
+    /// </summary>
+    public IReadOnlyList<string> Audiences => _audiences;
+
+    /// <summary>Auth ara katmanı gerekli mi (etkin modüllerden en az biri JWT'li yüzey sunuyorsa).</summary>
     public bool UsesAuthentication => _enabled.Exists(module => module.RequiresAuthentication);
 
     internal static IServiceCollection AddModules(
@@ -67,13 +97,23 @@ public sealed class ModuleRegistry
         var registry = new ModuleRegistry();
         registry.Select(configuration);
 
-        // Registry, modül Add'lerinden önce kaydedilir; Map ve /health/ready aynı örneği okur.
+        // Registry, modül Add'lerinden önce kaydedilir; auth options, Map ve /health/ready aynı örneği okur.
         services.AddSingleton(registry);
+
+        registry._audiences.AddRange(KnownHostAudiences);
 
         foreach (var module in registry._enabled)
         {
             module.Add(services, configuration);
             registry._loaded.Add(module.Name);
+
+            foreach (var audience in module.Audiences)
+            {
+                if (!registry._audiences.Contains(audience, StringComparer.Ordinal))
+                {
+                    registry._audiences.Add(audience);
+                }
+            }
         }
 
         return services;

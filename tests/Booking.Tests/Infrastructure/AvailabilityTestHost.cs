@@ -1,4 +1,4 @@
-extern alias availabilityapi;
+extern alias hostapi;
 
 using Booking.Api.Auth.Client;
 using Booking.Api.Booking.Clients;
@@ -19,6 +19,12 @@ namespace Booking.Tests.Infrastructure;
 /// P6-C2: servis kimliği açıktır; host test imza anahtarıyla kurulur ve <see cref="CreateChannel()"/>
 /// her çağrıda geçerli <c>aud=availability-api</c> + <c>role=service</c> token'ı taşır (AC-15/AC-33).
 /// </para>
+/// <para>
+/// K2: Availability artık <c>Availability.Module</c>; entry point <c>Kirala.Host</c>'tur ve yalnız
+/// Availability modülü açılır (<c>Modules:Enabled</c>). Açılışta <c>/health/ready</c> modül kapısı
+/// doğrulanır. <c>Auth:Audience</c> override edilmez: host'un kabul listesinde <c>kirala-api</c>
+/// (web BFF) kalmalı (K2 auth konsolidasyonu).
+/// </para>
 /// </summary>
 public sealed class AvailabilityTestHost : IAsyncDisposable
 {
@@ -26,24 +32,30 @@ public sealed class AvailabilityTestHost : IAsyncDisposable
     public const string Audience = "availability-api";
 
     private readonly TempDatabase _database;
-    private readonly WebApplicationFactory<availabilityapi::Program> _factory;
+    private readonly WebApplicationFactory<hostapi::Program> _factory;
 
     private AvailabilityTestHost(TempDatabase database)
     {
         _database = database;
-        _factory = new WebApplicationFactory<availabilityapi::Program>().WithWebHostBuilder(builder =>
+        _factory = new WebApplicationFactory<hostapi::Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
+            builder.UseSetting("Modules:Enabled:0", "Availability");
             builder.ConfigureAppConfiguration((_, configuration) =>
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["ConnectionStrings:Availability"] = database.ConnectionString,
                     // P6-C2: testler gerçek RS256 doğrulama yolundan geçer; anahtar yalnız testte.
                     ["Auth:Issuer"] = TestTokens.Issuer,
-                    ["Auth:Audience"] = Audience,
                     ["Auth:TestSigningKeyPem"] = TestTokens.PublicKeyPem,
                 }));
         });
+
+        // K2 modül kapısı: Booking testleri yalnız Availability modülünü açmalı.
+        using (var client = _factory.CreateClient())
+        {
+            ModuleGate.AssertLoaded(client, "Availability");
+        }
     }
 
     /// <summary>Gerçek gRPC sunucusunun TestServer'ı; <c>CreateHandler()</c> kanal için kullanılır.</summary>
@@ -85,11 +97,11 @@ public sealed class AvailabilityTestHost : IAsyncDisposable
 
     private static async Task MigrateAsync(string connectionString, CancellationToken cancellationToken)
     {
-        var options = new DbContextOptionsBuilder<availabilityapi::Availability.Api.Data.AvailabilityDbContext>()
+        var options = new DbContextOptionsBuilder<Availability.Api.Data.AvailabilityDbContext>()
             .UseNpgsql(connectionString)
             .Options;
 
-        await using var db = new availabilityapi::Availability.Api.Data.AvailabilityDbContext(options);
+        await using var db = new Availability.Api.Data.AvailabilityDbContext(options);
         await db.Database.MigrateAsync(cancellationToken);
     }
 }
