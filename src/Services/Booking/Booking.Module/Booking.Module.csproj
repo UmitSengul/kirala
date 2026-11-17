@@ -1,13 +1,31 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- K3: proje/assembly adı Booking.Module; namespace'ler geriye uyum için Booking.Api kalır. -->
+    <AssemblyName>Booking.Module</AssemblyName>
+    <RootNamespace>Booking.Api</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Grpc.Net.Client" />
+    <!-- Microsoft.NET.Sdk.Web'in sagladigi implicit using'ler (K1/K2 deseni). -->
+    <Using Include="Microsoft.AspNetCore.Builder" />
+    <Using Include="Microsoft.AspNetCore.Hosting" />
+    <Using Include="Microsoft.AspNetCore.Http" />
+    <Using Include="Microsoft.AspNetCore.Routing" />
+    <Using Include="Microsoft.Extensions.Configuration" />
+    <Using Include="Microsoft.Extensions.DependencyInjection" />
+    <Using Include="Microsoft.Extensions.Hosting" />
+    <Using Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <!-- P3b outbox yayıncısı (D-P3b-1); sürüm merkezi Directory.Packages.props'ta. -->
@@ -19,13 +37,14 @@
   <ItemGroup>
     <!-- P6-C1: paylaşılan JWT doğrulaması (D-P6C-1). -->
     <ProjectReference Include="..\..\..\Shared\Kirala.Auth\Kirala.Auth.csproj" />
+    <!-- K3: süreç içi Availability sözleşmesi (IAvailabilityService). -->
     <ProjectReference Include="..\..\..\Contracts\Kirala.Contracts.Availability\Kirala.Contracts.Availability.csproj" />
     <!-- D-P4-1: paylaşılan yayıncı (borç #22 kapandı). -->
     <ProjectReference Include="..\..\..\Shared\Kirala.Messaging\Kirala.Messaging.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- P8-A (D-P8-3 rev 2): testler yalnız in-process kanal kurucusuna erişir (CreateInsecureForTests). -->
+    <!-- Testler süreç içi yolu doğrudan gözler (K3). -->
     <InternalsVisibleTo Include="Booking.Tests" />
   </ItemGroup>
 

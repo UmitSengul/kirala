@@ -1,17 +1,17 @@
 using Availability.Api.Availability;
 using Availability.Api.Data;
-using Availability.Api.Grpc;
 using Kirala.Auth;
+using Kirala.Contracts.Availability;
 using Microsoft.EntityFrameworkCore;
 
 namespace Availability.Api;
 
 /// <summary>
-/// K2: eski <c>Availability.Api</c> sürecinin modül karşılığı. Host tek süreç/tek port çalıştırır;
-/// DI kayıtları <see cref="AddAvailability"/>, gRPC yüzeyi <see cref="MapAvailability"/>.
+/// K3: eski <c>Availability.Api</c> sürecinin modül karşılığı. Host tek süreç/tek port çalıştırır.
 /// <para>
-/// K2 sınırı: taşıma hâlâ gRPC'dir (host içi, 8081 h2c). Booking süreç içi
-/// <c>IAvailabilityService</c>'e geçiş K3'te; o zaman 8081 kalkar.
+/// K3: gRPC yüzeyi ve <c>:8081</c> kaldırıldı. Booking, <see cref="IAvailabilityService"/> (Contracts)
+/// üzerinden süreç içi çağırır; modül yalnız DI + migration + servis implementasyonu sağlar.
+/// Dış HTTP yüzeyi yoktur (sağlık host'a aittir).
 /// </para>
 /// </summary>
 public static class AvailabilityModule
@@ -19,8 +19,8 @@ public static class AvailabilityModule
     public const string Name = "Availability";
 
     /// <summary>
-    /// gRPC yüzeyinin kabul ettiği audience (sözleşme sabiti; eski <c>Auth:Audience</c> okumasının yerini alır).
-    /// Host, JWT doğrulamasında kabul edilen audience'ları modüllerden toplar.
+    /// Modülün sözleşme audience'ı. K3'te dış gRPC yüzeyi kalmadığı için auth politikası yoktur;
+    /// sabit, host'un <c>ValidAudiences</c> kümesinde (K2) geriye uyum için durur.
     /// </summary>
     public const string Audience = "availability-api";
 
@@ -41,27 +41,14 @@ public static class AvailabilityModule
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<HoldService>();
 
-        // P6-C2 (D-P6C-13): gRPC yüzeyi servis kimliği ister; audience izolasyonu politika düzeyinde.
-        // JWT doğrulaması host'ta tek kez kurulur (AddKiralaAuth); burada yalnız politika tanımlanır.
-        services.AddAuthorization(policies => policies.AddPolicy(
-            AuthPolicies.Service,
-            policy => policy
-                .RequireAuthenticatedUser()
-                .RequireAssertion(context =>
-                    AuthClaims.HasRole(context.User, AuthRoles.Service)
-                    && AuthClaims.HasAudience(context.User, Audience))));
-
-        // AC-10: deadline kontrolü yalnız bu servisin çağrılarına uygulanır.
-        services.AddSingleton<DeadlineInterceptor>();
-        services.AddGrpc().AddServiceOptions<AvailabilityGrpcService>(options =>
-            options.Interceptors.Add<DeadlineInterceptor>());
+        // K3: Booking ile süreç içi sözleşme. Çağrı başına scope (gRPC bağlantı semantiği) gateway'de kurulur.
+        services.AddScoped<IAvailabilityService, AvailabilityServiceAdapter>();
 
         return services;
     }
 
     /// <summary>
-    /// Host build'inden sonra: migration + gRPC yüzeyi. <c>/health</c> host'a aittir (tek uç).
-    /// K2/K3: endpoint'ler host'un 8081 h2c dinleyicisinde (loopback) sunulur.
+    /// Host build'inden sonra: yalnız migration (K3'te dış uç yok). <c>/health</c> host'a aittir.
     /// </summary>
     public static WebApplication MapAvailability(this WebApplication app)
     {
@@ -71,8 +58,6 @@ public static class AvailabilityModule
             using var scope = app.Services.CreateScope();
             scope.ServiceProvider.GetRequiredService<AvailabilityDbContext>().Database.Migrate();
         }
-
-        app.MapGrpcService<AvailabilityGrpcService>().RequireAuthorization(AuthPolicies.Service);
 
         return app;
     }

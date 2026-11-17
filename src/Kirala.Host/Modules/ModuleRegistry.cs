@@ -1,4 +1,5 @@
 using Availability.Api;
+using Booking.Api;
 using Catalog.Api;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -68,6 +69,12 @@ public sealed class ModuleRegistry
             Audiences: [AvailabilityModule.Audience],
             Add: static (services, configuration) => services.AddAvailability(configuration),
             Map: static app => app.MapAvailability()),
+        new(
+            BookingModule.Name,
+            RequiresAuthentication: true,
+            Audiences: [BookingModule.Audience],
+            Add: static (services, configuration) => services.AddBooking(configuration),
+            Map: static app => app.MapBooking()),
     ];
 
     private readonly List<KiralaModuleDescriptor> _enabled = [];
@@ -165,6 +172,25 @@ public sealed class ModuleRegistry
             {
                 _enabled.Add(module);
             }
+        }
+
+        EnsureDependencies();
+    }
+
+    /// <summary>
+    /// K3: Booking, Availability'yi süreç içi <c>IAvailabilityService</c> ile çağırır; modül kapalıyken
+    /// Booking açmak her isteği sessizce <c>availability.unavailable</c>'a düşürürdü. Erken ve sesli hata.
+    /// </summary>
+    private void EnsureDependencies()
+    {
+        var booking = _enabled.Exists(module => module.Name == BookingModule.Name);
+        var availability = _enabled.Exists(module => module.Name == AvailabilityModule.Name);
+
+        if (booking && !availability)
+        {
+            throw new InvalidOperationException(
+                "Booking modülü Availability modülü olmadan açılamaz: Booking → Availability süreç içi " +
+                "IAvailabilityService ile çalışır (K3). Modules:Enabled listesine Availability ekleyin.");
         }
     }
 }

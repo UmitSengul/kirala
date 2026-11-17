@@ -17,7 +17,8 @@ public sealed class OutboxDispatcher(
     IOptions<OutboxOptions> options,
     OutboxMetrics metrics,
     TimeProvider timeProvider,
-    ILogger<OutboxDispatcher> logger) : BackgroundService
+    ILogger<OutboxDispatcher> logger,
+    string? sourceKey = null) : BackgroundService
 {
     /// <summary>Tek tur: en fazla <see cref="OutboxOptions.BatchSize"/> satır; ilk hatada tur biter (head-of-line).</summary>
     /// <returns>Onaylanan ve işaretlenen satır sayısı.</returns>
@@ -26,7 +27,11 @@ public sealed class OutboxDispatcher(
         var settings = options.Value;
 
         await using var scope = scopeFactory.CreateAsyncScope();
-        var source = scope.ServiceProvider.GetRequiredService<IOutboxSource>();
+        // K3: tek host'ta modül başına publisher. Kaynak keyed ise yalnız o modülün outbox'ı okunur
+        // (son kayıt kazanır hatası imkânsız); null ise eski tek-modül davranışı korunur.
+        var source = sourceKey is null
+            ? scope.ServiceProvider.GetRequiredService<IOutboxSource>()
+            : scope.ServiceProvider.GetRequiredKeyedService<IOutboxSource>(sourceKey);
 
         var batch = await source.ReadBatchAsync(settings.BatchSize, cancellationToken);
         if (batch.Count == 0)

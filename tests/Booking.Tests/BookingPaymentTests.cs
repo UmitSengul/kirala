@@ -5,15 +5,10 @@ using Booking.Api.Booking.Clients;
 using Booking.Api.Booking.Payments;
 using Booking.Api.Booking.Ports;
 using Booking.Tests.Infrastructure;
-using Google.Protobuf.WellKnownTypes;
-using Grpc.Core;
-using Grpc.Net.Client;
-using Kirala.Contracts.Availability.V1;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
-using AvailabilityPeriod = Kirala.Contracts.Availability.V1.Period;
 
 namespace Booking.Tests;
 
@@ -35,13 +30,11 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
         var start = TimeProvider.System.GetUtcNow().AddDays(2);
         var end = start.AddHours(2);
 
-        using var channel = CreateChannel();
-        var availability = CreateAvailabilityGateway(channel);
         var catalog = CreateCatalogClient();
 
         using var factory = CreateFactory(
             catalog,
-            availability,
+            availabilityConnectionString: hosts.Availability.ConnectionString,
             primaryHandler: () => hosts.Payment.Server.CreateHandler());
         using var client = factory.CreateClient();
 
@@ -76,7 +69,7 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
         Assert.Equal("confirmed", await HoldScalarAsync(stored.HoldId!.Value, "status"));
 
         // Onaylı rezervasyon aralığı kapatır.
-        Assert.False(await IsAvailableAsync(channel, PaymentIntegrationHosts.DeItemId, start, end));
+        Assert.False(await IsAvailableAsync(PaymentIntegrationHosts.DeItemId, start, end));
     }
 
     [Fact]
@@ -86,13 +79,11 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
         var start = TimeProvider.System.GetUtcNow().AddDays(2);
         var end = start.AddHours(2);
 
-        using var channel = CreateChannel();
-        var availability = CreateAvailabilityGateway(channel);
         var catalog = CreateCatalogClient();
 
         using var factory = CreateFactory(
             catalog,
-            availability,
+            availabilityConnectionString: hosts.Availability.ConnectionString,
             primaryHandler: () => hosts.Payment.Server.CreateHandler(),
             messageHandler: () => new PaymentSimulationHandler("timeout", "/capture"));
         using var client = factory.CreateClient();
@@ -121,8 +112,7 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
 
         // Hold onaylanmıştı; capture hatasında CancelReservation ile bırakılır.
         Assert.Equal("cancelled", await HoldScalarAsync(stored.HoldId!.Value, "status"));
-        Assert.True(await IsAvailableAsync(
-            channel, PaymentIntegrationHosts.DeItemId2, start, end));
+        Assert.True(await IsAvailableAsync(PaymentIntegrationHosts.DeItemId2, start, end));
 
         // payment.captured olayı yazılmadı (capture sağlayıcı zaman aşımında geri alındı).
         var outbox = await hosts.Payment.GetOutboxPayloadsAsync();
@@ -136,13 +126,11 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
         var start = TimeProvider.System.GetUtcNow().AddDays(2);
         var end = start.AddHours(2);
 
-        using var channel = CreateChannel();
-        var availability = CreateAvailabilityGateway(channel);
         var catalog = CreateCatalogClient();
 
         using var factory = CreateFactory(
             catalog,
-            availability,
+            availabilityConnectionString: hosts.Availability.ConnectionString,
             primaryHandler: () => hosts.Payment.Server.CreateHandler());
         using var client = factory.CreateClient();
 
@@ -187,8 +175,7 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
             Assert.Equal("cancelled", await HoldScalarAsync(stored.HoldId!.Value, "status"));
         }
 
-        Assert.True(await IsAvailableAsync(
-            channel, PaymentIntegrationHosts.DeItemId3, start, end));
+        Assert.True(await IsAvailableAsync(PaymentIntegrationHosts.DeItemId3, start, end));
 
         var outbox = await hosts.Payment.GetOutboxPayloadsAsync();
         Assert.True(HasOutboxEvent(outbox, "payment.refunded", refunded.Id));
@@ -218,14 +205,12 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
         var start = TimeProvider.System.GetUtcNow().AddDays(2);
         var end = start.AddHours(2);
 
-        using var channel = CreateChannel();
-        var availability = CreateAvailabilityGateway(channel);
         var catalog = CreateCatalogClient();
 
         // Ölü port: bağlantı reddedilir; istemci timeout kadar beklemeden Unavailable döner.
         using var factory = CreateFactory(
             catalog,
-            availability,
+            availabilityConnectionString: hosts.Availability.ConnectionString,
             paymentBaseUrl: "http://127.0.0.1:1");
         using var client = factory.CreateClient();
 
@@ -247,8 +232,7 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
 
         // Hold açık kalmaz: authorize başarısızken ReleaseHold ile bırakılır.
         Assert.Equal("released", await HoldScalarAsync(stored.HoldId!.Value, "status"));
-        Assert.True(await IsAvailableAsync(
-            channel, PaymentIntegrationHosts.DeItemId4, start, end));
+        Assert.True(await IsAvailableAsync(PaymentIntegrationHosts.DeItemId4, start, end));
     }
 
     [Fact]
@@ -324,45 +308,39 @@ public sealed class BookingPaymentTests(BookingFixture fixture, PaymentIntegrati
 
     private WebApplicationFactory<Program> CreateFactory(
         ICatalogClient catalog,
-        IAvailabilityGateway availability,
+        string availabilityConnectionString,
         Func<HttpMessageHandler>? primaryHandler = null,
         Func<DelegatingHandler>? messageHandler = null,
         string paymentBaseUrl = PaymentBaseUrl)
         => new BookingApiFactory(fixture.Database.ConnectionString)
-            .WithPorts(catalog, availability)
+            .WithPorts(catalog, availabilityConnectionString: availabilityConnectionString)
             .WithRealPayment(paymentBaseUrl, primaryHandler, messageHandler);
-
-    private GrpcChannel CreateChannel()
-        => hosts.Availability.CreateChannel();
-
-    private static AvailabilityGrpcGateway CreateAvailabilityGateway(GrpcChannel channel)
-        => new(channel, TimeProvider.System, NullLogger<AvailabilityGrpcGateway>.Instance);
 
     private CatalogHttpClient CreateCatalogClient()
         => new(hosts.Catalog.Client, NullLogger<CatalogHttpClient>.Instance);
 
+    /// <summary>
+    /// K3: Availability süreç içi; "aralık müsait mi" sorusu gRPC yerine doğrudan Availability
+    /// şemasından okunur (aynı kanıt: held/confirmed çakışan satır yoksa müsait).
+    /// </summary>
     private async Task<bool> IsAvailableAsync(
-        GrpcChannel channel,
         Guid itemId,
         DateTimeOffset start,
         DateTimeOffset end)
     {
-        var client = new AvailabilityService.AvailabilityServiceClient(channel);
+        await using var connection = new NpgsqlConnection(hosts.Availability.ConnectionString);
+        await connection.OpenAsync();
 
-        var response = await client.CheckAvailabilityAsync(
-            new CheckAvailabilityRequest
-            {
-                ItemId = itemId.ToString(),
-                Period = new AvailabilityPeriod
-                {
-                    Start = Timestamp.FromDateTimeOffset(start),
-                    End = Timestamp.FromDateTimeOffset(end),
-                },
-            },
-            new CallOptions(
-                deadline: TimeProvider.System.GetUtcNow().UtcDateTime.AddSeconds(10)));
+        await using var command = new NpgsqlCommand(
+            "SELECT NOT EXISTS (SELECT 1 FROM holds " +
+            "WHERE item_id = @id AND status::text IN ('held', 'confirmed') " +
+            "AND start_at < @end AND end_at > @start)",
+            connection);
+        command.Parameters.AddWithValue("id", itemId);
+        command.Parameters.AddWithValue("start", start.ToUniversalTime());
+        command.Parameters.AddWithValue("end", end.ToUniversalTime());
 
-        return response.Available;
+        return (bool)(await command.ExecuteScalarAsync())!;
     }
 
     private async Task<string?> HoldScalarAsync(Guid holdId, string column)

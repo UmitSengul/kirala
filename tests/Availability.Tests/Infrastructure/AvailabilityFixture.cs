@@ -1,5 +1,7 @@
+using Availability.Api;
 using Availability.Api.Availability;
 using Availability.Api.Data;
+using Kirala.Contracts.Availability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,6 +22,10 @@ public sealed class AvailabilityFixture : IAsyncLifetime
     public FakeTimeProvider CreateClock() => new(Now);
 
     public AvailabilityDbContext CreateDbContext() => Database.CreateDbContext();
+
+    /// <summary>K3: süreç içi sözleşme (adapter + HoldService) — her çağrı için taze DbContext.</summary>
+    public IAvailabilityService CreateAvailabilityService(TimeProvider timeProvider)
+        => new AvailabilityServiceAdapter(new HoldService(CreateDbContext(), timeProvider));
 
     /// <summary>AC-4 için: her göreve ayrı DI scope'u ve ayrı <see cref="AvailabilityDbContext"/>.</summary>
     public ServiceProvider BuildServiceProvider(TimeProvider timeProvider)

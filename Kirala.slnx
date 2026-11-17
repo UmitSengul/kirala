@@ -14,7 +14,7 @@
     <Project Path="src/Services/Availability/Availability.Module/Availability.Module.csproj" />
   </Folder>
   <Folder Name="/src/Services/Booking/">
-    <Project Path="src/Services/Booking/Booking.Api/Booking.Api.csproj" />
+    <Project Path="src/Services/Booking/Booking.Module/Booking.Module.csproj" />
   </Folder>
   <Folder Name="/src/Services/Catalog/">
     <Project Path="src/Services/Catalog/Catalog.Module/Catalog.Module.csproj" />

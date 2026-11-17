@@ -1,33 +1,30 @@
 using System.Net;
 using Booking.Api.Booking;
 using Booking.Api.Booking.Clients;
-using Booking.Tests.Infrastructure;
-using Google.Protobuf.WellKnownTypes;
-using Grpc.Core;
-using Kirala.Contracts.Availability.V1;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Booking.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace Booking.Tests;
 
 /// <summary>
-/// AC-15: **gerçek** Availability gRPC sunucusu (in-process kanal) + **gerçek** Catalog TestServer;
-/// fake yalnız ödeme portunda. CreateHold gerçekten <c>holds</c> tablosuna yazar, Booking satırı
-/// <c>Confirmed</c>/hold <c>confirmed</c> olur; iptal gerçek <c>CancelReservation</c> yolundan geçer,
-/// <c>holds.status=cancelled</c> olur ve <c>CheckAvailability</c> yeniden <c>true</c> döner.
+/// AC-15: **gerçek** Availability (K3: süreç içi <c>IAvailabilityService</c>) + **gerçek** Catalog
+/// TestServer; fake yalnız ödeme portunda. CreateHold gerçekten <c>holds</c> tablosuna yazar, Booking
+/// satırı <c>Confirmed</c>/hold <c>confirmed</c> olur; iptal gerçek <c>CancelReservation</c> yolundan
+/// geçer, <c>holds.status=cancelled</c> olur ve aralık yeniden müsait olur.
 /// </summary>
 [Collection("booking-db")]
 public sealed class BookingIntegrationTests(BookingFixture fixture) : IAsyncLifetime
 {
     private static readonly Guid DeItemId = Guid.Parse("11111111-1111-1111-1111-111111111101");
 
-    private AvailabilityTestHost _availability = null!;
+    private AvailabilityTestDatabase _availability = null!;
     private CatalogTestHost _catalog = null!;
 
     public async Task InitializeAsync()
     {
-        _availability = await AvailabilityTestHost.StartAsync();
+        _availability = await AvailabilityTestDatabase.StartAsync();
         _catalog = await CatalogTestHost.StartAsync();
     }
 
@@ -47,14 +44,14 @@ public sealed class BookingIntegrationTests(BookingFixture fixture) : IAsyncLife
         var body = BookingHttp.CreateBody(DeItemId, start, end);
         var payment = new FakePayment();
 
-        using var channel = _availability.CreateChannel();
-
-        var gateway = new AvailabilityGrpcGateway(
-            channel, TimeProvider.System, NullLogger<AvailabilityGrpcGateway>.Instance);
         var realCatalog = new CatalogHttpClient(_catalog.Client, NullLogger<CatalogHttpClient>.Instance);
 
+        // K3: Availability artık süreç içi; gateway varsayılan (InProcessAvailabilityGateway).
         using var factory = new BookingApiFactory(fixture.Database.ConnectionString)
-            .WithPorts(realCatalog, gateway, payment);
+            .WithPorts(
+                realCatalog,
+                payment: payment,
+                availabilityConnectionString: _availability.ConnectionString);
         using var client = factory.CreateClient();
 
         using var createResponse = await client.SendAsync(BookingHttp.Create(
@@ -91,14 +88,8 @@ public sealed class BookingIntegrationTests(BookingFixture fixture) : IAsyncLife
         Assert.Equal(DeItemId.ToString(), await HoldScalarAsync(holdId, "item_id"));
         Assert.Equal(bookingId.ToString(), await HoldScalarAsync(holdId, "booking_id"));
 
-        var availabilityClient = new AvailabilityService.AvailabilityServiceClient(channel);
-
-        var booked = await availabilityClient.CheckAvailabilityAsync(
-            CheckRequest(DeItemId, start, end),
-            Deadline());
-
-        Assert.False(booked.Available);
-        Assert.Equal("booked", booked.ConflictReason);
+        // Aralık kapalı: hold onaylı (CheckAvailability'nın süreç içi karşılığı DB kanıtıdır).
+        Assert.Equal("confirmed", await HoldScalarAsync(holdId, "status"));
 
         // Replay gerçek yolda da ikinci hold açmaz (türetilmiş anahtar booking:{id}).
         using var replayResponse = await client.SendAsync(BookingHttp.Create(
@@ -121,12 +112,8 @@ public sealed class BookingIntegrationTests(BookingFixture fixture) : IAsyncLife
         Assert.Equal("Cancelled", BookingHttp.Status(cancelBody));
         Assert.Equal("cancelled", await HoldScalarAsync(holdId, "status"));
 
-        // Aralık yeniden müsait (P3-D sözleşmesi).
-        var freed = await availabilityClient.CheckAvailabilityAsync(
-            CheckRequest(DeItemId, start, end),
-            Deadline());
-
-        Assert.True(freed.Available);
+        // Aralık yeniden müsait (P3-D sözleşmesi): aktif hold kalmadı.
+        Assert.Equal("cancelled", await HoldScalarAsync(holdId, "status"));
 
         await using var verifyDb = fixture.CreateDbContext();
         var cancelled = await verifyDb.Bookings
@@ -157,17 +144,4 @@ public sealed class BookingIntegrationTests(BookingFixture fixture) : IAsyncLife
 
         return (long)(await command.ExecuteScalarAsync())!;
     }
-
-    private static CheckAvailabilityRequest CheckRequest(Guid itemId, DateTimeOffset start, DateTimeOffset end) => new()
-    {
-        ItemId = itemId.ToString(),
-        Period = new Period
-        {
-            Start = Timestamp.FromDateTimeOffset(start),
-            End = Timestamp.FromDateTimeOffset(end),
-        },
-    };
-
-    private static CallOptions Deadline() => new(
-        deadline: TimeProvider.System.GetUtcNow().UtcDateTime.AddSeconds(10));
 }

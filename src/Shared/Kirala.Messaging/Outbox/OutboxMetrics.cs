@@ -18,13 +18,16 @@ public class OutboxMetrics
     private readonly Counter<long> _publishedTotal;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _timeProvider;
+    private readonly string? _sourceKey;
 
     public OutboxMetrics(
         IMeterFactory meterFactory,
         IServiceScopeFactory scopeFactory,
         TimeProvider timeProvider,
-        string meterName)
+        string meterName,
+        string? sourceKey = null)
     {
+        _sourceKey = sourceKey;
         _scopeFactory = scopeFactory;
         _timeProvider = timeProvider;
 
@@ -48,7 +51,9 @@ public class OutboxMetrics
         try
         {
             using var scope = _scopeFactory.CreateScope();
-            var source = scope.ServiceProvider.GetRequiredService<IOutboxSource>();
+            var source = _sourceKey is null
+                ? scope.ServiceProvider.GetRequiredService<IOutboxSource>()
+                : scope.ServiceProvider.GetRequiredKeyedService<IOutboxSource>(_sourceKey);
 
             // ObservableGauge senkron bir geri çağrıdır; EF/Npgsql async hattı sync-context
             // yakalamadığı için burada beklemek güvenlidir. Sorgu en eski satırı döndürür.

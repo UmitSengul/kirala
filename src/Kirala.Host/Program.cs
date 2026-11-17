@@ -1,4 +1,3 @@
-using System.Net;
 using Kirala.Auth;
 using Kirala.Host.Health;
 using Kirala.Host.Modules;
@@ -10,16 +9,12 @@ using Microsoft.Extensions.DependencyInjection;
 var builder = WebApplication.CreateBuilder(args);
 
 const int HttpPort = 8080;
-const int GrpcPort = 8081;
 
 builder.WebHost.ConfigureKestrel(options =>
 {
-    // 8080: HTTP/1.1 + h2c. Edge/health'in yanı sıra h2c gRPC de bu porttan erişilebilir.
+    // 8080: HTTP/1.1 + h2c (edge/health + HTTP uçları). K3: ayrı gRPC portu (8081) kaldırıldı;
+    // Booking → Availability artık süreç içi IAvailabilityService ile çalışır.
     options.ListenAnyIP(HttpPort, listen => listen.Protocols = HttpProtocols.Http1AndHttp2);
-
-    // K2: eski Availability gRPC portu korunur; YALNIZ loopback (127.0.0.1) — ağdan erişilemez.
-    // K3: 8081 kaldirilacak (Booking surec ici). O zaman gRPC yüzeyi yalnız 8080 h2c'de kalır.
-    options.Listen(IPAddress.Loopback, GrpcPort, listen => listen.Protocols = HttpProtocols.Http2);
 });
 
 // Tek JWT doğrulaması: modüller AddKiralaAuth ÇAĞIRMAZ, yalnız politika ekler.

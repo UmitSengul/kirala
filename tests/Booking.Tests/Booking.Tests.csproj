@@ -20,7 +20,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Services\Booking\Booking.Api\Booking.Api.csproj" />
+    <!-- K3: metrik/paylasilan-kaynak testleri (MeterListener) tek tek kosar; zamanlama izolasyonu. -->
+    <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Services\Booking\Booking.Module\Booking.Module.csproj" />
     <!-- AC-14/15: gerçek servis host'ları. Alias: servislerin global "Program" tanımları
          Booking.Api'nin Program'ını (mevcut PaymentsModeTests) bozmadan ayırır. -->
     <!-- K2: Availability artık modül (Program yok) → alias gerekmez; AC-15 host'u Kirala.Host'tur. -->
@@ -28,7 +33,7 @@
     <ProjectReference Include="..\..\src\Services\Payment\Payment.Api\Payment.Api.csproj" Aliases="paymentapi" />
     <!-- K1: Catalog artık modül (Program yok) → alias gerekmez; AC-14 host'u Kirala.Host'tur. -->
     <ProjectReference Include="..\..\src\Services\Catalog\Catalog.Module\Catalog.Module.csproj" />
-    <ProjectReference Include="..\..\src\Kirala.Host\Kirala.Host.csproj" Aliases="hostapi" />
+    <ProjectReference Include="..\..\src\Kirala.Host\Kirala.Host.csproj" />
   </ItemGroup>
 
 </Project>

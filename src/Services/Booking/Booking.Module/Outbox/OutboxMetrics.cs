@@ -14,8 +14,9 @@ public sealed class OutboxMetrics : Kirala.Messaging.Outbox.OutboxMetrics
     public OutboxMetrics(
         IMeterFactory meterFactory,
         IServiceScopeFactory scopeFactory,
-        TimeProvider timeProvider)
-        : base(meterFactory, scopeFactory, timeProvider, MeterName)
+        TimeProvider timeProvider,
+        string? sourceKey = null)
+        : base(meterFactory, scopeFactory, timeProvider, MeterName, sourceKey)
     {
     }
 }

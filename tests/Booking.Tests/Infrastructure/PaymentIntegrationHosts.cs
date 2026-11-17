@@ -1,8 +1,9 @@
 namespace Booking.Tests.Infrastructure;
 
 /// <summary>
-/// P5-B gerçek entegrasyon host'ları: Payment + Availability + Catalog (her biri kendi geçici
-/// DB'siyle). Sınıf başına bir kez başlatılır; testler Booking DB'sini <see cref="BookingFixture"/>'dan alır.
+/// P5-B gerçek entegrasyon host'ları: Payment + Catalog (kendi geçici DB'leriyle) ve K3'te süreç içi
+/// Availability için geçici veritabanı. Sınıf başına bir kez başlatılır; testler Booking DB'sini
+/// <see cref="BookingFixture"/>'dan alır.
 /// </summary>
 public sealed class PaymentIntegrationHosts : IAsyncLifetime
 {
@@ -17,14 +18,14 @@ public sealed class PaymentIntegrationHosts : IAsyncLifetime
 
     public PaymentTestHost Payment { get; private set; } = null!;
 
-    public AvailabilityTestHost Availability { get; private set; } = null!;
+    public AvailabilityTestDatabase Availability { get; private set; } = null!;
 
     public CatalogTestHost Catalog { get; private set; } = null!;
 
     public async Task InitializeAsync()
     {
         Payment = await PaymentTestHost.StartAsync();
-        Availability = await AvailabilityTestHost.StartAsync();
+        Availability = await AvailabilityTestDatabase.StartAsync();
         Catalog = await CatalogTestHost.StartAsync();
     }
 

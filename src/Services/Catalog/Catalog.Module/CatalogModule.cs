@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Catalog.Api;
 
@@ -25,6 +26,9 @@ public static class CatalogModule
     /// edilen audience'ları modüllerden toplar; izolasyon politika düzeyinde <c>HasAudience</c> ile sürer.
     /// </summary>
     public const string Audience = "kirala-api";
+
+    /// <summary>K3: tek host'ta modül başına outbox publisher; keyed kaynak/taşıma anahtarı.</summary>
+    private const string OutboxKey = "catalog";
 
     /// <summary>
     /// Bağlantı dizesi ilk istekte okunur; böylece testler host'u kendi veritabanına yönlendirebilir.
@@ -58,18 +62,32 @@ public static class CatalogModule
         // Outbox:Enabled=false iken arka plan döngüsü çalışmaz; test host'ları bunu kullanır.
         services.AddMetrics();
         services.Configure<OutboxOptions>(configuration.GetSection(OutboxOptions.SectionName));
-        services.PostConfigure<OutboxOptions>(options => options.ConnectionName = "catalog-outbox");
-        services.AddSingleton(provider => new Kirala.Messaging.Outbox.OutboxMetrics(
-            provider.GetRequiredService<IMeterFactory>(),
+
+        // K3: tek host'ta iki modülün outbox'ı da yayınlanır. Kaynak/taşıma keyed'dir; "son kayıt
+        // kazanır" hatası (bir modülün outbox'ının hiç yayınlanmaması) imkânsız hale gelir.
+        services.AddKeyedScoped<IOutboxSource, CatalogOutboxSource>(OutboxKey);
+        services.AddKeyedSingleton<IOutboxTransport>(OutboxKey, (provider, _) =>
+            new RabbitMqOutboxTransport(
+                provider.GetRequiredService<IConfiguration>(),
+                provider.GetRequiredService<TimeProvider>(),
+                provider.GetRequiredService<ILogger<RabbitMqOutboxTransport>>(),
+                provider.GetRequiredService<IOptions<OutboxOptions>>()));
+        services.AddSingleton<IHostedService>(provider => new OutboxDispatcher(
             provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredKeyedService<IOutboxTransport>(OutboxKey),
+            provider.GetRequiredService<IOptions<OutboxOptions>>(),
+            new Kirala.Messaging.Outbox.OutboxMetrics(
+                provider.GetRequiredService<IMeterFactory>(),
+                provider.GetRequiredService<IServiceScopeFactory>(),
+                provider.GetRequiredService<TimeProvider>(),
+                "Kirala.Catalog",
+                OutboxKey),
             provider.GetRequiredService<TimeProvider>(),
-            "Kirala.Catalog"));
-        services.AddSingleton<IOutboxTransport, RabbitMqOutboxTransport>();
-        services.AddScoped<IOutboxSource, CatalogOutboxSource>();
+            provider.GetRequiredService<ILogger<OutboxDispatcher>>(),
+            OutboxKey));
 
         // D-P4-3: seed ürün + item.upserted olaylarını aynı transaction'da yazar (CatalogSeed:Enabled).
         services.AddHostedService<CatalogSeederService>();
-        services.AddHostedService<OutboxDispatcher>();
 
         return services;
     }

@@ -1,5 +1,3 @@
-extern alias hostapi;
-
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -19,12 +17,12 @@ namespace Booking.Tests.Infrastructure;
 public sealed class CatalogTestHost : IAsyncDisposable
 {
     private readonly TempDatabase _database;
-    private readonly WebApplicationFactory<hostapi::Program> _factory;
+    private readonly WebApplicationFactory<Program> _factory;
 
     private CatalogTestHost(TempDatabase database)
     {
         _database = database;
-        _factory = new WebApplicationFactory<hostapi::Program>().WithWebHostBuilder(builder =>
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Development");
             builder.UseSetting("Modules:Enabled:0", "Catalog");

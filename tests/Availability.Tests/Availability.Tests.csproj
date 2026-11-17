@@ -21,9 +21,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- K2: tipler modülden, entry point (WebApplicationFactory) host'tan. -->
+    <!-- K2'den devam: xUnit koleksiyon paralelligi kapali (HoldConcurrencyTests zamanlama izolasyonu). -->
+    <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- K3: Availability testleri saf servis/adapter testleridir; host gerekmez. -->
     <ProjectReference Include="..\..\src\Services\Availability\Availability.Module\Availability.Module.csproj" />
-    <ProjectReference Include="..\..\src\Kirala.Host\Kirala.Host.csproj" />
   </ItemGroup>
 
 </Project>
