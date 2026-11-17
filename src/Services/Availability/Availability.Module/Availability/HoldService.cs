@@ -2,6 +2,7 @@ using Availability.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using System.Data.Common;
 using Npgsql;
 
 namespace Availability.Api.Availability;
@@ -19,6 +20,9 @@ public sealed class HoldService(
     public const int MinTtlSeconds = 60;
     public const int MaxTtlSeconds = 900;
     public const int MaxIdempotencyKeyLength = 128;
+
+    /// <summary>K4: eşzamanlı hold yarışında deadlock/serialization için sınırlı deneme.</summary>
+    private const int CreateHoldMaxAttempts = 5;
 
     /// <summary>Verilen aralık için tek cevap: müsait mi, değilse neden (AC-1, AC-2).</summary>
     public async Task<Result<AvailabilityCheck>> CheckAvailabilityAsync(
@@ -56,14 +60,59 @@ public sealed class HoldService(
         return Result<AvailabilityCheck>.Success(new AvailabilityCheck(false, reason));
     }
 
-    /// <summary>Müsait aralıkta hold oluşturur; yarışta kaybeden <c>already_exists</c> alır (AC-3, AC-4).</summary>
-    public async Task<Result<Hold>> CreateHoldAsync(
+    /// <summary>
+    /// Müsait aralıkta hold oluşturur; yarışta kaybeden <c>already_exists</c> alır (AC-3, AC-4).
+    /// <para>
+    /// K4 düzeltmesi: aynı item'a eşzamanlı create hold'lar Postgres EXCLUDE kısıtında deadlock
+    /// fırtınası üretiyordu (50 paralel istekte binlerce <c>40P01</c>). İşlem item bazlı
+    /// <c>pg_advisory_xact_lock</c> ile serileştirilir; ayrıca sınırlı (5) yeniden deneme vardır.
+    /// Farklı item'lar paralel kalır; kalıcı çakışma yine <c>already_exists</c>'e döner.
+    /// </para>
+    /// </summary>
+    public Task<Result<Hold>> CreateHoldAsync(
         string itemId,
         Period period,
         string customerId,
         int ttlSeconds,
         string idempotencyKey,
         CancellationToken cancellationToken = default)
+        => CreateHoldWithRetryAsync(itemId, period, customerId, ttlSeconds, idempotencyKey, cancellationToken);
+
+    private async Task<Result<Hold>> CreateHoldWithRetryAsync(
+        string itemId,
+        Period period,
+        string customerId,
+        int ttlSeconds,
+        string idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await CreateHoldCoreAsync(
+                    itemId, period, customerId, ttlSeconds, idempotencyKey, cancellationToken);
+            }
+            catch (Exception exception) when (
+                attempt < CreateHoldMaxAttempts
+                && !cancellationToken.IsCancellationRequested
+                && IsRetryableConcurrencyFailure(exception))
+            {
+                // Abort edilen transaction sonrası tracker temizlenir; bir sonraki deneme
+                // idempotency/EXCLUDE kontrollerini yeniden yapar.
+                db.ChangeTracker.Clear();
+                await Task.Delay(TimeSpan.FromMilliseconds(10 * attempt), cancellationToken);
+            }
+        }
+    }
+
+    private async Task<Result<Hold>> CreateHoldCoreAsync(
+        string itemId,
+        Period period,
+        string customerId,
+        int ttlSeconds,
+        string idempotencyKey,
+        CancellationToken cancellationToken)
     {
         if (!period.TryValidate(out var periodError))
         {
@@ -87,6 +136,14 @@ public sealed class HoldService(
         {
             return Result<Hold>.Failure("item_not_found");
         }
+
+        // K4: aynı item üzerinde eşzamanlı create hold'lar EXCLUDE kısıtında deadlock fırtınası
+        // üretiyordu (ölçüm: 50 paralel istekte 5 binlerce 40P01). İşlem, item bazlı advisory
+        // xact lock ile serileştirilir: farklı item'lar paralel kalır, aynı item zaten çakışır.
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT pg_advisory_xact_lock(hashtext({itemId}))",
+            cancellationToken);
 
         await ExpireOverdueAsync(cancellationToken);
 
@@ -125,6 +182,7 @@ public sealed class HoldService(
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return Result<Hold>.Success(hold);
         }
         catch (DbUpdateException exception) when (HasSqlState(exception, "23P01"))
@@ -325,6 +383,29 @@ public sealed class HoldService(
             && existing.EndAt == period.End
             ? Result<Hold>.Success(existing)
             : Result<Hold>.Failure("already_exists");
+
+    /// <summary>
+    /// 40001 (serialization_failure) ve 40P01 (deadlock_detected) geçicidir. EF, retry stratejisi
+    /// yokken bu hataları <see cref="InvalidOperationException"/> ("transient failure") içine sarar;
+    /// bu yüzden iç zincirde <see cref="DbException.IsTransient"/> da kabul edilir.
+    /// </summary>
+    private static bool IsRetryableConcurrencyFailure(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException { SqlState: "40001" or "40P01" })
+            {
+                return true;
+            }
+
+            if (current is DbException { IsTransient: true })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool HasSqlState(Exception exception, string sqlState)
     {
