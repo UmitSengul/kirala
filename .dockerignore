@@ -4,6 +4,12 @@
 **/bin
 **/obj
 **/node_modules
+frontend
+tests
+deploy
+infra
+specs
+scripts
 frontend/.next
 frontend/public/.next
 .nuget-packages

@@ -609,7 +609,7 @@ if [[ "$generate_availability" -eq 1 ]]; then
 fi
 
 if [[ "$generate_payment" -eq 1 ]]; then
-  # IP SAN'ı yalnız smoke'un laptop'tan 10.200.0.2:5083'e gidebilmesi için (dev kolaylığı).
+  # IP SAN'ı yalnız smoke'un laptop'tan 10.200.0.2:5080'e gidebilmesi için (dev kolaylığı).
   issue_server_cert payment "DNS:payment, DNS:localhost, IP:10.200.0.2"
   install_server_set payment
 fi

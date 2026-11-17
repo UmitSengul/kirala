@@ -14,7 +14,7 @@
 # NOT: docker sandbox'ta yok; bu betik lead tarafından desktop'ta koşulacak.
 set -euo pipefail
 
-BASE_URL="${BASE_URL:-http://localhost:5086}"
+BASE_URL="${BASE_URL:-http://localhost:5080}"
 
 # DE pazarındaki sabit seed ürün (CatalogSeed: "Kamera", 45.00 EUR).
 DE_CAMERA_ID="${DE_CAMERA_ID:-11111111-1111-1111-1111-111111111101}"

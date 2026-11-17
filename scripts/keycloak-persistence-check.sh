@@ -10,7 +10,7 @@
 #   KC_URL             varsayılan https://10.200.0.2:8443 (P12-A: Keycloak HTTPS)
 #   KC_ADMIN_USER      varsayılan admin
 #   KC_ADMIN_PASSWORD  varsayılan change_me (canlıda env ile geçin)
-#   BOOKING_URL        varsayılan http://10.200.0.2:5082
+#   BOOKING_URL        varsayılan http://10.200.0.2:5080
 #   EXPECTED_BOOKINGS  opsiyonel; verilirse demo satır sayısıyla eşitlik aranır (örn. 7)
 #
 # Kontroller:
@@ -27,7 +27,7 @@ set -euo pipefail
 KC_URL="${KC_URL:-https://10.200.0.2:8443}"
 KC_ADMIN_USER="${KC_ADMIN_USER:-admin}"
 KC_ADMIN_PASSWORD="${KC_ADMIN_PASSWORD:-change_me}"
-BOOKING_URL="${BOOKING_URL:-http://10.200.0.2:5082}"
+BOOKING_URL="${BOOKING_URL:-http://10.200.0.2:5080}"
 
 REALM="kirala"
 BOOKING_CLIENT_ID="kirala-smoke"

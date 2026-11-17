@@ -4,7 +4,7 @@
 #   docker compose -f deploy/compose/compose.yaml --profile single up -d --build
 #   scripts/keycloak-smoke.sh                      # realm + kullanıcılar + client secret hazır
 #   KC_URL=https://10.200.0.2:8443 KC_ADMIN_PASSWORD=change_me \
-#     CA_FILE=deploy/certs/ca.crt BASE_URL=http://localhost:5082 ./scripts/booking-smoke.sh
+#     CA_FILE=deploy/certs/ca.crt BASE_URL=http://localhost:5080 ./scripts/booking-smoke.sh
 #
 # P12-A: Keycloak çağrıları HTTPS + dev CA (`--cacert`); `-k` yok. CA_FILE varsayılanı
 # <repo>/deploy/certs/ca.crt; eksikse net hata.
@@ -22,7 +22,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BASE_URL="${BASE_URL:-http://localhost:5082}"
+BASE_URL="${BASE_URL:-http://localhost:5080}"
 KC_URL="${KC_URL:-https://10.200.0.2:8443}"
 CA_FILE="${CA_FILE:-$ROOT/deploy/certs/ca.crt}"
 KC_REALM="${KC_REALM:-kirala}"

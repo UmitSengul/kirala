@@ -2,13 +2,13 @@
 # P6-B — BFF oturumu uçtan uca smoke (gerçek Keycloak login formu).
 #
 # Kullanım (laptop dev; Keycloak + edge desktop'ta, HTTPS + dev CA):
-#   WEB_URL=https://10.200.0.2 BOOKING_URL=http://10.200.0.2:5082 \
+#   WEB_URL=https://10.200.0.2 BOOKING_URL=http://10.200.0.2:5080 \
 #   KC_ADMIN_PASSWORD=change_me CA_FILE=deploy/certs/ca.crt ./scripts/auth-smoke.sh
 #
 # Ortam değişkenleri:
 #   WEB_URL              varsayılan https://10.200.0.2 (P12-B edge TLS; port yok)
 #   WEB_HTTP_URL         varsayılan http://10.200.0.2:8080 (P12-B http→https 301 testi)
-#   BOOKING_URL          varsayılan http://localhost:5082
+#   BOOKING_URL          varsayılan http://localhost:5080
 #   KC_URL               varsayılan https://10.200.0.2:8443 (P12-A)
 #   CA_FILE              varsayılan <repo>/deploy/certs/ca.crt; zorunlu, Keycloak **ve web**
 #                        çağrıları --cacert ile doğrulanır (`-k` yasak); BFF iç çağrıları değişmez
@@ -51,7 +51,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WEB_URL="${WEB_URL:-https://10.200.0.2}"
 WEB_HTTP_URL="${WEB_HTTP_URL:-http://10.200.0.2:8080}"
-BOOKING_URL="${BOOKING_URL:-http://localhost:5082}"
+BOOKING_URL="${BOOKING_URL:-http://localhost:5080}"
 KC_URL="${KC_URL:-https://10.200.0.2:8443}"
 CA_FILE="${CA_FILE:-$ROOT/deploy/certs/ca.crt}"
 KC_REALM="${KC_REALM:-kirala}"

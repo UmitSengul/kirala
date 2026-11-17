@@ -118,234 +118,74 @@ services:
       # P15: ilk açılışta Liquibase migration + realm import uzun sürebilir (30s → 60s).
       start_period: 60s
 
-  catalog:
+  # K5: tek Kirala süreci. Eski 6 servis (catalog/availability/booking/payment/search/settlement)
+  # bu imajın modülleridir; dış yüzey tek port 8080, edge arkasında.
+  kirala-api:
     build:
       context: ../..
-      dockerfile: src/Services/Catalog/Catalog.Api/Dockerfile
+      dockerfile: src/Kirala.Host/Dockerfile
       # Docker Desktop köprü ağında dış DNS bozuk (INC-27): restore için host ağı.
       network: host
     environment:
-      ConnectionStrings__Catalog: Host=postgres;Port=5432;Database=catalog;Username=catalog;Password=${CATALOG_DB_PASSWORD:-catalog_dev}
-      # Yerel geliştirme: boş şemayı migration ile kur (üretimde kapalı).
+      # Yerel geliştirme: boş şemaları migration ile kur (üretimde kapalı).
+      ASPNETCORE_ENVIRONMENT: Development
       MigrateOnStartup: "true"
-      # D-P4-3: seed ürün + item.upserted olaylarını aynı transaction'da yazar; yayıncı açar.
+      # D-P4-3: seed ürün + item.upserted aynı transaction'da yazılır; yayıncı açar.
       CatalogSeed__Enabled: "true"
       Outbox__Enabled: "true"
-      RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
-      # P20-A (D-P25-2): satıcı uçları JWT ister; public GET'ler anonim kalır. Booking/Payment
-      # ile aynı iç/dış issuer ve dev CA (INC-46/47). Audience web BFF ve smoke token'larıyla aynı.
-      Auth__Issuer: https://keycloak:8443/realms/kirala
-      Auth__Issuers__0: https://keycloak:8443/realms/kirala
-      Auth__Issuers__1: https://10.200.0.2:8443/realms/kirala
-      Auth__CaPath: /certs/ca.crt
-      Auth__Audience: kirala-api
-    volumes:
-      # P12-A deseni: dev CA salt okunur (JWKS/discovery HTTPS); sertifikalar repoda değil.
-      - ../../deploy/certs:/certs:ro,Z
-    # P20-A: seller-smoke host'tan erişsin diye (booking 5082 / payment 5083 / search 5086 deseni).
-    ports: ["5080:8080"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-
-  availability:
-    build:
-      context: ../..
-      dockerfile: src/Services/Availability/Availability.Api/Dockerfile
-      network: host
-    environment:
+      # Ayrı veritabanları değişmedi (docs/data-ownership.md).
+      ConnectionStrings__Catalog: Host=postgres;Port=5432;Database=catalog;Username=catalog;Password=${CATALOG_DB_PASSWORD:-catalog_dev}
       ConnectionStrings__Availability: Host=postgres;Port=5432;Database=availability;Username=availability;Password=${AVAILABILITY_DB_PASSWORD:-availability_dev}
-      MigrateOnStartup: "true"
-      # P8-A (D-P8-2): 8081 = TLS + HTTP/2 (gRPC), 8080 = HTTP/1.1 (/health) değişmez.
-      # Kestrel sertifikayı mount edilen PFX'ten yükler; parola yalnız .env'den.
-      # ASPNETCORE_URLS bu açık uç noktaları geçersiz kılar.
-      Kestrel__Endpoints__Http__Url: http://+:8080
-      Kestrel__Endpoints__Http__Protocols: Http1
-      Kestrel__Endpoints__Grpc__Url: https://+:8081
-      Kestrel__Endpoints__Grpc__Protocols: Http2
-      Kestrel__Endpoints__Grpc__Certificate__Path: /certs/availability.pfx
-      Kestrel__Endpoints__Grpc__Certificate__Password: ${GRPC_CERT_PASSWORD:-change_me_cert}
-      # P13 (D-P13-2/4): iç hat mTLS yalnız gRPC 8081 HTTPS endpoint'inde istemci sertifikası ister;
-      # HTTP 8080 (/health) etkilenmez. CA yok/yanlışsa el sıkışmalar reddedilir (fail-closed).
-      Mtls__Enabled: "true"
-      Mtls__CaPath: /certs/ca.crt
-      # P6-C2 (D-P6C-13): gRPC yüzeyi aud=availability-api + role=service ister; /health anonim.
-      # P12-A (D-P12A-3): JWKS/discovery HTTPS + yalnız dev CA; iç/dış issuer https (INC-46/47).
-      Auth__Issuer: https://keycloak:8443/realms/kirala
-      Auth__Issuers__0: https://keycloak:8443/realms/kirala
-      Auth__Issuers__1: https://10.200.0.2:8443/realms/kirala
-      Auth__CaPath: /certs/ca.crt
-      Auth__Audience: availability-api
-    volumes:
-      # P8-A: dev CA + sunucu PFX salt okunur; sertifikalar repoda değil (deploy/certs gitignore).
-      - ../../deploy/certs:/certs:ro,Z
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  booking:
-    build:
-      context: ../..
-      dockerfile: src/Services/Booking/Booking.Api/Dockerfile
-      network: host
-    environment:
       ConnectionStrings__Booking: Host=postgres;Port=5432;Database=booking;Username=booking;Password=${BOOKING_DB_PASSWORD:-booking_dev}
-      MigrateOnStartup: "true"
-      # D-P5-8: Booking gerçek Payment istemcisini kullanır; fake yalnız testlerde.
-      ASPNETCORE_ENVIRONMENT: Development
-      Payments__Mode: real
-      # P8-B (D-P8B-3): Booking -> Payment HTTPS; özel CA mount edilen dizinden doğrulanır.
-      # CA yok/yanlışsa startup çökmez, ilk çağrı payment.unavailable (503) olur (insecure yok).
-      Payment__BaseUrl: https://payment:8080
-      Payment__CaPath: /certs/ca.crt
-      Catalog__BaseUrl: http://catalog:8080
-      # P8-A (D-P8-3 rev 2): Booking -> Availability gRPC TLS; özel CA mount edilen dizindeki ca.crt.
-      # Yanlış/eksik CA'da insecure'e düşülmez; ilk çağrı availability.unavailable (503) olur.
-      Availability__GrpcAddress: https://availability:8081
-      Availability__Grpc__CaPath: /certs/ca.crt
-      # P13 (D-P13-3/5): Booking iki iç hatta da aynı istemci kimliğini (booking-client) sunar.
-      # PFX mount edilen /certs'ten; parola yalnız .env'den. Sertifika yüklenemezse çağrı mevcut
-      # availability/payment.unavailable (503) eşlemesine düşer; insecure fallback yok.
-      Mtls__ClientCertPath: /certs/booking-client.pfx
-      Mtls__ClientCertPassword: ${GRPC_CERT_PASSWORD:-change_me_cert}
-      # P6-A/P6-A2: JWT doğrulaması. İç issuer JWKS/discovery için, dış issuer tarayıcı/smoke
-      # token'ları içindir (aynı realm, ortak imza anahtarları; D-P6-6 rev 3).
-      # P12-A (D-P12A-3): JWKS/discovery HTTPS + yalnız dev CA (insecure fallback yok).
-      Auth__Issuer: https://keycloak:8443/realms/kirala
-      Auth__Issuers__0: https://keycloak:8443/realms/kirala
-      Auth__Issuers__1: https://10.200.0.2:8443/realms/kirala
-      Auth__CaPath: /certs/ca.crt
-      Auth__Audience: kirala-api
-      # P6-C1 (D-P6C-4/7): Booking -> Payment client-credentials. Secret yalnız .env'den
-      # (KEYCLOAK_BOOKING_PAYMENT_SECRET); repoda secret yok, keycloak-smoke sıfırlar.
-      Auth__ServiceClients__Payment__ClientId: booking-payment
-      Auth__ServiceClients__Payment__ClientSecret: ${KEYCLOAK_BOOKING_PAYMENT_SECRET:-change_me_service}
-      Auth__ServiceClients__Payment__TokenUrl: http://keycloak:8081/realms/kirala/protocol/openid-connect/token
-      # P6-C2 (D-P6C-14/15): Booking -> Availability gRPC; token her çağrıda metadata'ya eklenir.
-      # Secret yalnız .env'den (KEYCLOAK_BOOKING_AVAILABILITY_SECRET); repoda secret yok.
-      Auth__ServiceClients__Availability__ClientId: booking-availability
-      Auth__ServiceClients__Availability__ClientSecret: ${KEYCLOAK_BOOKING_AVAILABILITY_SECRET:-change_me_service}
-      Auth__ServiceClients__Availability__TokenUrl: http://keycloak:8081/realms/kirala/protocol/openid-connect/token
-      # P3b outbox yayıncısı: olaylar durable topic exchange'e yayınlanır (D-P3b-1/2).
-      RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
-    volumes:
-      # P8-A: dev CA + PFX dizini salt okunur; sertifikalar repoda değil (deploy/certs gitignore).
-      # (Dizin mount'u, sertifika üretilmeden önce compose up edilirse host'ta dosya yerine
-      #  dizin oluşmasını da önler; eksik PFX'te Availability unhealthy olur.)
-      - ../../deploy/certs:/certs:ro,Z
-    # Smoke host'tan koşabilsin diye; nginx yönlendirmesi P3 kapsamı dışında (lead).
-    ports: ["5082:8080"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-      catalog:
-        condition: service_healthy
-      availability:
-        condition: service_healthy
-      payment:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-
-  payment:
-    build:
-      context: ../..
-      dockerfile: src/Services/Payment/Payment.Api/Dockerfile
-      network: host
-    environment:
       ConnectionStrings__Payment: Host=postgres;Port=5432;Database=payment;Username=payment;Password=${PAYMENT_DB_PASSWORD:-payment_dev}
-      MigrateOnStartup: "true"
-      # D-P5-1: simüle sağlayıcı yalnız Development'ta; Production'da startup hatası verir.
-      ASPNETCORE_ENVIRONMENT: Development
-      Payment__Provider__Mode: simulated
-      # P5: kendi outbox yayıncısı; olaylar durable topic exchange'e yayınlanır (D-P5-7).
-      RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
-      # P6-C1 (D-P6C-2/8): yalnız aud=payment-api + role=service. İç adres JWKS/discovery,
-      # dış adres iss doğrulaması içindir (INC-46/47). Secret gerekmez (yalnız doğrulama).
-      # P12-A (D-P12A-3): JWKS/discovery HTTPS + yalnız dev CA (insecure fallback yok).
-      Auth__Issuer: https://keycloak:8443/realms/kirala
-      Auth__Issuers__0: https://keycloak:8443/realms/kirala
-      Auth__Issuers__1: https://10.200.0.2:8443/realms/kirala
-      Auth__CaPath: /certs/ca.crt
-      Auth__Audience: payment-api
-      # P8-B (D-P8B-2): Payment 8080 yalnız HTTPS. Kestrel PFX'i mount edilen /certs'ten yükler;
-      # parola yalnız .env'den gelir. Dockerfile'daki healthcheck (bash /dev/tcp) TLS'ten bağımsız.
-      ASPNETCORE_URLS: https://+:8080
-      Kestrel__Certificates__Default__Path: /certs/payment.pfx
-      Kestrel__Certificates__Default__Password: ${GRPC_CERT_PASSWORD:-change_me_cert}
-      # P13 (D-P13-2/4): Payment'ın tek HTTPS endpoint'i istemci sertifikası ister (booking-client).
-      # CA yok/yanlışsa el sıkışmalar reddedilir (fail-closed); healthcheck TCP olduğu için etkilenmez.
-      Mtls__Enabled: "true"
-      Mtls__CaPath: /certs/ca.crt
-    volumes:
-      # P8-B: dev CA + payment PFX salt okunur; sertifikalar repoda değil (deploy/certs gitignore).
-      - ../../deploy/certs:/certs:ro,Z
-    # Smoke host'tan koşabilsin diye (scripts/payment-smoke.sh); port eşlemesi değişmedi.
-    ports: ["5083:8080"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-
-  search:
-    build:
-      context: ../..
-      dockerfile: src/Services/Search/Search.Api/Dockerfile
-      network: host
-    environment:
+      ConnectionStrings__Settlement: Host=postgres;Port=5432;Database=settlement;Username=settlement;Password=${SETTLEMENT_DB_PASSWORD:-settlement_dev}
       ConnectionStrings__Search: mongodb://mongo:27017
       Search__DatabaseName: kirala_search
-      # P4-B: item.upserted tüketicisi + boş indekste Catalog REST backfill'i (D-P4-5/7).
       Search__ConsumerEnabled: "true"
-      Search__BackfillOnStartup: "true"
+      # K5: backfill aynı sürece HTTP atacağı için kapalı; indeks item.upserted olaylarıyla dolar.
+      Search__BackfillOnStartup: "false"
       RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
-      Catalog__BaseUrl: http://catalog:8080
-      # DLQ replay ucu yalnız Development'ta açıktır (D-P4-6); yerel compose Development.
-      ASPNETCORE_ENVIRONMENT: Development
-    # Smoke host'tan koşabilsin diye (scripts/search-smoke.sh); host 5086 → konteyner 8080.
-    ports: ["5086:8080"]
-    depends_on:
-      mongo:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-      catalog:
-        condition: service_healthy
-
-  settlement:
-    build:
-      context: ../..
-      dockerfile: src/Services/Settlement/Settlement.Api/Dockerfile
-      network: host
-    environment:
-      # P20-B (D-P26-1): kendi Postgres veritabanı; canlı rol/DB init-single.sql'de tanımlı.
-      ConnectionStrings__Settlement: Host=postgres;Port=5432;Database=settlement;Username=settlement;Password=${SETTLEMENT_DB_PASSWORD:-settlement_dev}
-      MigrateOnStartup: "true"
-      # D-P26-7: tek kuyruk iki olay tipine bağlanır; DLQ adı servis ayarından gelir.
-      RabbitMq__Uri: amqp://kirala:${RABBITMQ_PASSWORD:-kirala_dev}@rabbitmq:5672/
-      # AC-2: pazar bazlı oranlar; varsayılan da 0.15. Bilinmeyen pazar varsayılana düşer.
+      # K4/K5: iç çağrılar süreç içi; dış ödeme sağlayıcısı simüle (yalnız Development).
+      Payments__Mode: inprocess
+      Payment__Provider__Mode: simulated
+      Settlement__ConsumerEnabled: "true"
+      # AC-2: pazar bazlı oranlar; varsayılan da 0.15.
       Settlement__CommissionRates__US: "0.15"
       Settlement__CommissionRates__DE: "0.15"
       Settlement__CommissionRates__TR: "0.15"
       Settlement__CommissionRates__RU: "0.15"
-      # D-P26-8: yalnız admin rolü; audience web admin oturumu ve smoke token'ıyla aynı.
+      # P12-A: JWKS/discovery HTTPS + yalnız dev CA (insecure fallback yok).
       Auth__Issuer: https://keycloak:8443/realms/kirala
       Auth__Issuers__0: https://keycloak:8443/realms/kirala
       Auth__Issuers__1: https://10.200.0.2:8443/realms/kirala
       Auth__CaPath: /certs/ca.crt
       Auth__Audience: kirala-api
     volumes:
-      # P12-A deseni: dev CA salt okunur (JWKS/discovery HTTPS); sertifikalar repoda değil.
+      # Sertifikalar repoda değil; yalnız dev CA (JWKS) salt okunur.
       - ../../deploy/certs:/certs:ro,Z
-    # P20-B: settlement-smoke host'tan koşsun diye (booking 5082 / search 5086 deseni).
-    ports: ["5087:8080"]
+    # Smoke betikleri host'tan erişsin diye; edge dışarıyı 443'te sonlandırır.
+    ports: ["5080:8080"]
+    healthcheck:
+      # curl yok; bash /dev/tcp ile /health 200 aranır.
+      test:
+        - CMD
+        - bash
+        - -c
+        - 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "HEAD /health HTTP/1.0
+
+" >&3 && IFS= read -r line <&3 && [[ "$$line" == *" 200 "* ]]'
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
+      mongo:
+        condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
 
   web:
@@ -355,12 +195,12 @@ services:
       network: host
     environment:
       # Sunucu tarafı fetch: tarayıcıya sızmaz.
-      CATALOG_API_URL: http://catalog:8080
+      CATALOG_API_URL: http://kirala-api:8080
       # P7 (D-P7-7): arama read model'i; web iç ağdan çağırır.
-      SEARCH_API_URL: http://search:8080
+      SEARCH_API_URL: http://kirala-api:8080
       # P20-C (D-P27-7): satıcı paneli hakediş özeti/ledger'ı Settlement'tan okur.
       # Settlement erişilemezse yalnız hakediş bölümü hata gösterir (ürün yönetimi sürer).
-      SETTLEMENT_API_URL: http://settlement:8080
+      SETTLEMENT_API_URL: http://kirala-api:8080
       # P6-B BFF: tarayıcı origin'i ve dış taşıma adresleri (D-P6-6).
       # P12-B (D-P12B-4): tarayıcının gördüğü origin port'suz https (443); BFF `cookieSecure`'i
       # şemadan türetir, `Origin`/`post_logout_redirect_uri` https olur. İç taşıma değişmez.
@@ -376,7 +216,7 @@ services:
       AUTH_END_SESSION_URL: https://10.200.0.2:8443/realms/kirala/protocol/openid-connect/logout
       # P12-A: Node fetch/undici bu dosyadaki dev CA'ya güvenir (sistem kökleri + bu CA).
       NODE_EXTRA_CA_CERTS: /certs/ca.crt
-      BOOKING_API_URL: http://booking:8080
+      BOOKING_API_URL: http://kirala-api:8080
       # P16 (D-P16-1): BFF oturum deposu. Token'lar tarayıcıya inmez; Redis'te
       # `bff:session:{sid}` altında tutulur (AOF + volume kalıcı).
       REDIS_URL: redis://redis:6379
@@ -384,17 +224,12 @@ services:
       # P12-A: dev CA salt okunur (NODE_EXTRA_CA_CERTS); sertifikalar repoda değil.
       - ../../deploy/certs:/certs:ro,Z
     depends_on:
-      catalog:
+      kirala-api:
         condition: service_healthy
       keycloak:
         condition: service_healthy
-      booking:
-        condition: service_healthy
       redis:
         condition: service_healthy
-      settlement:
-        # AC-7: yalnız sıralama; Settlement geç ayağa kalkarsa panel hata gösterir, web beklemez.
-        condition: service_started
 
   nginx:
     image: nginx:1.29

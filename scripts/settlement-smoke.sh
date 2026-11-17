@@ -4,8 +4,8 @@
 # Compose "settlement", "booking", "payment", "catalog", "keycloak" ayaktayken koşulur (lead/desktop):
 #   docker compose -f deploy/compose/compose.yaml --profile single up -d --build
 #   scripts/keycloak-smoke.sh                      # realm + kullanıcılar + client secret
-#   SETTLEMENT_URL=http://10.200.0.2:5087 \
-#   BOOKING_URL=http://10.200.0.2:5082 \
+#   SETTLEMENT_URL=http://10.200.0.2:5080 \
+#   BOOKING_URL=http://10.200.0.2:5080 \
 #   KC_URL=https://10.200.0.2:8443 KC_ADMIN_PASSWORD=change_me \
 #     CA_FILE=deploy/certs/ca.crt ./scripts/settlement-smoke.sh
 #
@@ -16,8 +16,8 @@
 #   netEarnings 0 → token'sız 401 auth.unauthenticated → customer token 403 auth.forbidden.
 #
 # Ortam değişkenleri:
-#   SETTLEMENT_URL   varsayılan http://10.200.0.2:5087 (host port eşlemesi; HTTP)
-#   BOOKING_URL      varsayılan http://10.200.0.2:5082
+#   SETTLEMENT_URL   varsayılan http://10.200.0.2:5080 (host port eşlemesi; HTTP)
+#   BOOKING_URL      varsayılan http://10.200.0.2:5080
 #   KC_URL           varsayılan https://10.200.0.2:8443
 #   CA_FILE          varsayılan <repo>/deploy/certs/ca.crt; Keycloak çağrıları --cacert
 #   KC_CLIENT_ID     varsayılan kirala-smoke (direct grant; secret admin API'den okunur)
@@ -31,8 +31,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SETTLEMENT_URL="${SETTLEMENT_URL:-http://10.200.0.2:5087}"
-BOOKING_URL="${BOOKING_URL:-http://10.200.0.2:5082}"
+SETTLEMENT_URL="${SETTLEMENT_URL:-http://10.200.0.2:5080}"
+BOOKING_URL="${BOOKING_URL:-http://10.200.0.2:5080}"
 KC_URL="${KC_URL:-https://10.200.0.2:8443}"
 CA_FILE="${CA_FILE:-$ROOT/deploy/certs/ca.crt}"
 KC_REALM="${KC_REALM:-kirala}"

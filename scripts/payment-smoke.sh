@@ -28,7 +28,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BASE_URL="${BASE_URL:-https://localhost:5083}"
+BASE_URL="${BASE_URL:-http://localhost:5080}"
 CA_FILE="${CA_FILE:-$ROOT/deploy/certs/ca.crt}"
 # P13: Payment mTLS istemcisi (bkz. scripts/gen-dev-certs.sh → booking-client seti).
 CLIENT_CERT="${CLIENT_CERT:-$ROOT/deploy/certs/booking-client.crt}"
