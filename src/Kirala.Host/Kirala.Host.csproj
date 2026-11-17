@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Kirala.Host</RootNamespace>
+  </PropertyGroup>
+
+  <!--
+    K0: bos iskelet. Modul projeleri K1'den itibaren buraya referans olarak eklenir.
+    Tek Kestrel, tek port (8080): HTTP/1.1 + h2c (gRPC) ayni portta.
+  -->
+
+</Project>

@@ -1,5 +1,7 @@
 <Solution>
-  <Folder Name="/src/" />
+  <Folder Name="/src/">
+    <Project Path="src/Kirala.Host/Kirala.Host.csproj" />
+  </Folder>
   <Folder Name="/src/Contracts/">
     <Project Path="src/Contracts/Kirala.Contracts.Availability/Kirala.Contracts.Availability.csproj" />
   </Folder>
