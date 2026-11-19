@@ -18,6 +18,14 @@ export async function SiteHeader({ locale }: { locale: string }) {
         <Link href="/" className="text-2xl font-extrabold tracking-tight">
           kirala<span className="text-[var(--brand)]">.</span>
         </Link>
+        {/* Platform ana sayfasina donus */}
+        <a
+          href={process.env.NEXT_PUBLIC_PORTAL_URL ?? "https://umitsengul.online"}
+          className="hidden text-xs text-[var(--muted)] hover:underline md:inline"
+          title="umitsengul.online"
+        >
+          &larr; umitsengul.online
+        </a>
         <nav className="hidden gap-6 text-sm text-[var(--muted)] md:flex" aria-label="Main">
           <Link href="/">{t("discover")}</Link>
           <Link href="/search">{t("search")}</Link>
